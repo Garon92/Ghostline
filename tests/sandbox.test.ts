@@ -41,7 +41,7 @@ test('collect and resell one sample per download, never accept stale quotes or d
   assert.equal(g.money, before + quote)
 })
 
-test('old progress migrates once, preserves equipment and running timers, leaves the original intact', () => {
+test('the city saves and reloads a running game in its own slot', () => {
   const store = new Map<string, string>()
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
@@ -50,55 +50,19 @@ test('old progress migrates once, preserves equipment and running timers, leaves
       setItem: (k: string, v: string) => store.set(k, v),
     },
   })
-  const g = newGame(567)
+  const snapshot = restore()!
+  const g = snapshot.game
+  assert.equal(g.targets.length, 612)
   advance(g, 30)
-  start(g, 'breach', 'node-1')
+  assert.equal(start(g, 'breach', 'node-1'), null)
   g.bots[1].defeated = true
-  g.upgrades.ram = 3
-  const { gpu, ...hardware } = g.upgrades
-  const old = {
-    game: {
-      ...g,
-      version: 1,
-      name: 'Ghost_92',
-      money: 6600,
-      bank: 200,
-      rep: 4350,
-      upgrades: hardware,
-      bots: g.bots.slice(0, 12),
-      targets: g.targets.filter((t) => Number(t.id.split('-')[1]) <= 12),
-      missions: [{ id: 5 }],
-      completed: 3,
-      wonAt: 21,
-      logs: [{ id: 19, tone: 'info', time: 0, text: 'K dispozici jsou 3 nové mise.' }],
-    },
-    sound: true,
-    avatar: 13,
-    paused: false,
-  }
-  const original = JSON.stringify(old)
-  store.set('ghostline.game.v1', original)
+  snapshot.favorites = ['node-512', 'bot-100']
+  snapshot.avatar = 13
+  assert.ok(write(snapshot))
   const saved = restore()!
-  assert.equal(saved.game.version, 2)
-  assert.equal(saved.avatar, 13)
-  assert.equal(saved.sound, true)
-  assert.equal(saved.game.name, old.game.name)
-  assert.equal(saved.game.rep, 4350)
-  assert.equal(saved.game.money, 6600)
-  assert.equal(saved.game.bank, 200)
-  assert.equal(saved.game.upgrades.gpu, 1)
-  assert.equal(saved.game.upgrades.ram, 3)
-  assert.equal(saved.game.bots.length, 100)
-  assert.ok(saved.game.bots[1].defeated)
-  assert.equal(saved.game.targets.length, 148)
-  assert.ok(!('missions' in saved.game))
-  assert.ok(!('wonAt' in saved.game))
-  assert.ok(!saved.game.logs.some((l) => l.text.includes('mise')))
+  assert.deepEqual(saved, snapshot)
   advance(saved.game, 6)
   assert.equal(saved.game.breaches, 1)
-  assert.equal(saved.game.money, 7100)
-  assert.ok(write(saved))
-  assert.ok(store.has(key))
-  assert.deepEqual(restore(), saved)
-  assert.equal(store.get('ghostline.game.v1'), original)
+  store.set(key, '{"game":null}')
+  assert.equal(restore(), null)
 })

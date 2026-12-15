@@ -1,7 +1,9 @@
 .net-map {
-  --lines: #ad99ff;
+  --server: #8eb6bf;
+  --bot: #df6556;
+  --local: #9bcab9;
+  --grid: rgb(139 170 178 / 8%);
   font-family: var(--mono);
-  --grid: rgb(147 157 239 / 5%);
   width: 100%;
   height: 100%;
   aspect-ratio: 2.5;
@@ -12,7 +14,23 @@
     url('./earth.svg') center / 100% 100% no-repeat,
     linear-gradient(to right, var(--grid) 1px, transparent 1px) center / 8.33333% 100%,
     linear-gradient(to bottom, var(--grid) 1px, transparent 1px) center / 100% 20%,
-    radial-gradient(ellipse at center, #27205938, transparent 75%);
+    radial-gradient(ellipse at center, #172329, #0b1216 72%, #080d0f);
+}
+
+/* Surface lines and etched scale along the edges of the display. */
+.net-map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, #9fb6bf42 0 1px, transparent 1px 2.08333%) center top / 100% 3px
+      no-repeat,
+    repeating-linear-gradient(90deg, #9fb6bf42 0 1px, transparent 1px 2.08333%) center bottom / 100% 3px
+      no-repeat,
+    repeating-linear-gradient(0deg, #00000014 0 1px, transparent 1px 4px);
+  box-shadow: inset 0 0 26px #02050858;
+  z-index: -1;
 }
 
 .net-map > svg {
@@ -22,39 +40,36 @@
   position: absolute;
   pointer-events: none;
   fill: none;
-  stroke: var(--lines);
+  stroke: var(--server);
 }
 
 .net-map > svg path {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
-  stroke-linecap: round;
-  opacity: 0.58;
+  opacity: 0.49;
 }
 
 .net-map .is-direct path {
-  opacity: 0.86;
+  opacity: 0.78;
 }
 .net-map .is-selected path {
-  stroke: #41eac1;
+  stroke: var(--local);
   opacity: 1;
   stroke-width: 1.5;
 }
-
 .net-map .net-packet {
   stroke-dasharray: 3 97;
-  stroke: #edeaff;
-  stroke-width: 2;
-  animation: net-flow 3.45s linear infinite;
+  stroke: #d4edea;
+  stroke-width: 1.7;
+  animation: net-flow 5.2s linear infinite;
 }
-
 .net-map .is-selected .net-packet {
   stroke: #fff;
-  animation-duration: 1.7s;
+  animation-duration: 2.5s;
 }
 
 .net-map .net-pin {
-  --node: #a687ff;
+  --node: var(--server);
   display: grid;
   place-items: center;
   position: absolute;
@@ -63,7 +78,6 @@
   width: clamp(24px, 6cqw, 36px);
   height: clamp(24px, 6cqw, 36px);
   border: 0;
-  border-radius: 50%;
   color: var(--node);
   background: transparent;
   translate: -50% -50%;
@@ -71,10 +85,10 @@
 }
 
 .net-map .is-bot {
-  --node: #fb779c;
+  --node: var(--bot);
 }
 .net-map .is-home {
-  --node: #41eac1;
+  --node: var(--local);
   cursor: help;
 }
 
@@ -82,14 +96,16 @@
   display: grid;
   place-items: center;
   position: relative;
-  width: clamp(6px, 1.4cqw, 9px);
-  height: clamp(6px, 1.4cqw, 9px);
-  border-radius: 50%;
+  width: clamp(6px, 1.3cqw, 9px);
+  height: clamp(6px, 1.3cqw, 9px);
   background: var(--node);
   box-shadow:
-    0 0 7px var(--node),
-    0 0 18px var(--node);
-  transition: transform 160ms ease;
+    0 0 0 1px #05090b,
+    0 0 8px color-mix(in srgb, var(--node) 70%, transparent);
+  transition: transform 150ms ease;
+}
+.net-pin.is-bot:not(.is-cluster) .net-beacon {
+  rotate: 45deg;
 }
 
 .net-beacon::before,
@@ -98,32 +114,53 @@
   position: absolute;
   inset: -4px;
   border: 1px solid var(--node);
-  border-radius: 50%;
-  opacity: 0.68;
+  opacity: 0.7;
 }
-
+.net-beacon::before {
+  clip-path: polygon(
+    0 0,
+    28% 0,
+    28% 35%,
+    72% 35%,
+    72% 0,
+    100% 0,
+    100% 28%,
+    70% 28%,
+    70% 72%,
+    100% 72%,
+    100% 100%,
+    72% 100%,
+    72% 70%,
+    28% 70%,
+    28% 100%,
+    0 100%,
+    0 72%,
+    30% 72%,
+    30% 28%,
+    0 28%
+  );
+}
 .net-beacon::after {
   display: none;
 }
 .is-busy .net-beacon::after,
 .is-home .net-beacon::after {
   display: block;
-  animation: net-ping 2.7s ease-out infinite;
+  animation: net-ping 3.8s ease-out infinite;
 }
-
 .is-home .net-beacon {
   width: clamp(18px, 4cqw, 23px);
   height: clamp(18px, 4cqw, 23px);
-  background: #102c32;
-  border: 1.5px solid var(--node);
-  box-shadow: 0 0 15px #41eac18a;
+  background: #102422;
+  border: 1px solid var(--node);
+  box-shadow: 0 0 16px #91ccb54d;
 }
 
 .net-pin:is(:focus, :hover) {
   z-index: 1;
 }
 .net-pin:is(:focus, :hover) .net-beacon {
-  transform: scale(1.2);
+  transform: scale(1.12);
 }
 .net-pin:focus-visible {
   outline: 1px dashed var(--node);
@@ -138,9 +175,8 @@
   translate: -50%;
   min-width: max-content;
   white-space: nowrap;
-  border-radius: 0;
-  background: #0c0d19;
-  border: 1px solid #3c425c;
+  background: #0b1114;
+  border: 1px solid #46565e;
   box-shadow: 0 2px 8px #0006;
   padding: 7px 10px;
   color: var(--node);
@@ -150,13 +186,10 @@
   text-align: left;
   pointer-events: none;
 }
-
 .net-hint small {
   display: block;
-  color: #d3d5eb;
-  font:
-    11px/1.5 'JetBrains Mono Variable',
-    monospace;
+  color: #cad5d6;
+  font: 11px/1.5 var(--mono);
 }
 .net-hint.below {
   top: 100%;
@@ -177,65 +210,63 @@
 
 @keyframes net-ping {
   from {
-    transform: scale(0.9);
-    opacity: 0.75;
+    transform: scale(0.97);
+    opacity: 0.7;
   }
   to {
-    transform: scale(1.9);
+    transform: scale(1.7);
     opacity: 0;
   }
 }
-
 @keyframes net-flow {
   to {
     stroke-dashoffset: -100;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .net-map .net-packet,
   .net-map .net-beacon::after {
     animation: none;
   }
 }
-
 .net-map .is-cluster .net-beacon {
-  width: clamp(21px, 4.4cqw, 31px);
-  height: clamp(21px, 4.4cqw, 31px);
+  width: clamp(21px, 4.4cqw, 32px);
+  height: clamp(18px, 3.8cqw, 26px);
   background: var(--node);
-  box-shadow: 0 0 13px color-mix(in srgb, var(--node) 45%, transparent);
+  box-shadow:
+    0 0 0 1px #05090b,
+    0 1px 8px #030607a1;
 }
-
 .is-cluster .net-beacon::before {
   display: none;
 }
-
 .is-cluster .net-beacon b {
   position: absolute;
-  inset: 2px;
+  inset: 1px 1px 2px;
   display: grid;
   place-items: center;
-  font: 700 clamp(10px, 2cqw, 13px) var(--mono);
+  font: 650 clamp(10px, 2cqw, 13px) var(--mono);
+  color: #d5e0e1;
+  background: #101a1f;
+}
+.net-pin:is(:hover, :focus-visible) .net-beacon b {
+  background: #223439;
   color: #fff;
-  background: #1a192f;
-  border-radius: 50%;
 }
 
 .net-city {
   position: absolute;
-  top: 100%;
+  top: calc(100% - 3px);
   display: none;
-  padding: 2px 6px;
-  border-radius: 0;
+  padding: 2px 5px;
   font-size: 10px;
   text-transform: uppercase;
   line-height: 1.4;
-  color: #e2defe;
+  color: #c2d0d2;
   white-space: nowrap;
-  background: #11121edd;
+  background: #091115e8;
   pointer-events: none;
 }
-
 .net-zoom {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -246,31 +277,52 @@
     cover;
   padding-inline: 5px;
 }
-
 .net-title {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: clamp(12px, 2.4cqw, 16px);
-  padding: 0 5px;
-  text-shadow: 0 1px 5px #090915;
+  font-size: clamp(11px, 2.4cqw, 15px);
+  padding: 0 3px;
+  text-shadow: 0 1px 5px #030606;
+  color: #d9e8e8;
 }
-
-.net-back {
+.net-title strong {
+  text-transform: uppercase;
+}
+.net-back,
+.net-pages button {
   min-height: 32px;
-  color: #c9b5ff;
-  gap: 5px;
+  color: #a5c2c7;
+  gap: 4px;
 }
-
-.net-back:hover {
-  color: #fff;
+.net-pages {
+  display: flex;
+  align-items: center;
+  gap: 3px;
 }
-
+.net-pages button {
+  min-width: 30px;
+}
+.net-pages button:disabled {
+  color: #465455;
+}
+.net-page {
+  color: #c4cfd3;
+  font-size: 12px;
+}
+.net-title button:hover:not(:disabled) {
+  color: white;
+}
+.net-title button:focus-visible,
+.net-endpoint:focus-visible {
+  outline: 1px dashed var(--local);
+  outline-offset: -2px;
+}
 .net-zoom::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: #10101e77;
+  background: #06101399;
   z-index: -1;
 }
 
@@ -281,7 +333,6 @@
   padding: 4px 0;
   align-items: center;
 }
-
 .net-endpoints svg {
   position: absolute;
   inset: 0;
@@ -290,32 +341,32 @@
   z-index: -1;
 }
 .net-endpoints path {
-  stroke: var(--lines);
+  stroke: var(--server);
   stroke-width: 1;
-  opacity: 0.63;
+  opacity: 0.5;
   vector-effect: non-scaling-stroke;
 }
 
 .net-map .net-endpoint {
-  --node: #a687ff;
+  --node: var(--server);
   display: grid;
   align-content: center;
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   width: 100%;
-  max-width: 190px;
+  max-width: 208px;
   justify-self: center;
   height: 100%;
-  max-height: 88px;
-  background: #101320f7;
+  max-height: 86px;
+  background: #0e161af7;
+  color: #dce1e0;
   border: 1px solid color-mix(in srgb, var(--node) 34%, transparent);
-  border-radius: 0;
+  border-left: 2px solid var(--node);
   font-size: clamp(11px, 2.5cqw, 15px);
   line-height: 1.45;
 }
-
 .net-endpoint.is-bot {
-  --node: #fb779c;
+  --node: var(--bot);
 }
 .net-endpoint b {
   overflow: hidden;
@@ -323,27 +374,40 @@
   white-space: nowrap;
 }
 .net-endpoint small {
+  white-space: nowrap;
   font-size: clamp(10px, 2cqw, 12px);
   color: var(--node);
 }
 .net-endpoint span {
   display: none;
   font: 11px var(--mono);
-  color: #b6b9dc;
+  color: #acb9be;
   margin-top: 3px;
 }
 .net-endpoint:hover,
 .net-endpoint:focus-visible {
   border-color: var(--node);
-  background: #202239;
+  background: #1b292e;
 }
-
 .net-endpoint.is-busy {
-  border-color: #41eac1;
-  box-shadow: 0 0 12px #41eac14d;
+  border-color: var(--local);
+  box-shadow: inset 0 0 16px #9bcab92e;
 }
 
+@container (max-width: 360px) {
+  .net-endpoint b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.1;
+  }
+  .net-endpoint small {
+    line-height: 1.2;
+  }
+}
 @container (min-width: 830px) {
+  .net-endpoint small::after {
+    content: ' · ' attr(data-specialty);
+  }
   .net-city {
     display: block;
   }
@@ -355,7 +419,9 @@
   .net-title {
     padding: 0 6%;
   }
-  .net-back {
+  .net-back,
+  .net-pages button {
+    min-width: 38px;
     min-height: 40px;
   }
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import {
   Activity,
   ArrowRight,
-  ChevronLeft,
+  Radio,
   ChevronRight,
   CircleCheck,
   Cpu,
@@ -14,14 +14,13 @@ import {
   Pickaxe,
   ShieldCheck,
   Gpu,
-  UsersRound,
   Terminal,
   Trophy,
   Unlock,
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { income, upgrades, cancel, ranking, shield, slots, type Task, type Tone } from './game'
+import { income, upgrades, cancel, ranking, shield, slots, type Target, type Task, type Tone } from './game'
 import { Avatar, PanelTitle, left, money, num, opText, pct, time, useGame } from './ui'
 import { Terminal as Console } from './Terminal'
 import { NetworkMap } from './NetworkMap'
@@ -50,15 +49,11 @@ export function TaskBar({ task }: { task: Task }) {
     </div>
   )
 }
-function Featured() {
-  const { g, open } = useGame()
-  const [position, setPosition] = useState(0)
-  const rivals = g.bots.filter((b) => b.power <= g.upgrades.decoder && !b.defeated)
-  const bots = rivals.length ? rivals : g.bots
-  const next = (n: number) => setPosition((position + n + bots.length) % bots.length)
+function Featured({ signal }: { signal: Target }) {
+  const { g } = useGame()
   return (
     <>
-      <Console />
+      <Console signal={signal} />
       {g.tasks.length > 0 && (
         <div className="panel running">
           <PanelTitle icon={Activity} to="processes" label="Procesy">
@@ -69,31 +64,6 @@ function Featured() {
           ))}
         </div>
       )}
-      <section className="panel contacts">
-        <div className="contacts-title">
-          <UsersRound size={17} />
-          <span>V dosahu</span>
-        </div>
-        <button className="icon-btn" aria-label="Předchozí soupeř" onClick={() => next(-1)}>
-          <ChevronLeft size={17} />
-        </button>
-        <div className="people">
-          {Array.from({ length: Math.min(bots.length, 6) }, (_, n) => bots[(position + n) % bots.length]).map(
-            (b) => (
-              <button key={b.id} onClick={() => open(b.id)} title={b.name + ' · ' + b.strategy}>
-                <Avatar id={b.id} />
-                <span>
-                  <b>{b.name}</b>
-                  <small>{b.style}</small>
-                </span>
-              </button>
-            ),
-          )}
-        </div>
-        <button className="icon-btn" aria-label="Další soupeř" onClick={() => next(1)}>
-          <ChevronRight size={17} />
-        </button>
-      </section>
     </>
   )
 }
@@ -113,11 +83,11 @@ export function MapPanel({ expanded = false, visibleIds }: { expanded?: boolean;
           Ty
         </span>
         <span>
-          <i className="dot purple" />
+          <i className="dot steel" />
           Servery
         </span>
         <span>
-          <i className="dot pink" />
+          <i className="dot rust" />
           Boti
         </span>
       </div>
@@ -169,7 +139,7 @@ function SystemStatus() {
           amount={g.upgrades.cpu / 8}
           hint="Procesor"
           value={gear('cpu').current}
-          color="purple"
+          color="steel"
           action={() => go('hardware')}
         />
         <Meter
@@ -187,7 +157,7 @@ function SystemStatus() {
           amount={g.upgrades.gpu / 8}
           hint="Grafická karta a těžba"
           value={gear('gpu').current}
-          color="pink"
+          color="rust"
           action={() => go('hardware')}
         />
         <Meter
@@ -205,7 +175,7 @@ function SystemStatus() {
           amount={g.trace / 100}
           hint="Smaž stopy na navštívených uzlech"
           value={g.trace + ' %'}
-          color={g.trace < 75 ? 'amber' : 'pink'}
+          color={g.trace < 75 ? 'amber' : 'rust'}
           action={() => go('network')}
         />
       </div>
@@ -253,47 +223,61 @@ export function Log({ small = false }: { small?: boolean }) {
     </section>
   )
 }
-export function Ranking({ small = false }: { small?: boolean }) {
+function Signal({ source }: { source: Target }) {
+  const { g, open } = useGame()
+  return (
+    <section className="panel signal">
+      <PanelTitle icon={Radio} extra={<small className="mono">{time(g.time - (g.time % 60))}</small>}>
+        Zachycený signál
+      </PanelTitle>
+      <button onClick={() => open(source.id)}>
+        <span className="signal-band mono">
+          <i />
+          {source.district} · {source.ip}
+        </span>
+        <b>
+          {source.name} <ArrowRight size={17} />
+        </b>
+        <span>{source.description}</span>
+      </button>
+    </section>
+  )
+}
+
+export function Ranking() {
   const { g, open, go } = useGame()
   const list = ranking(g)
   const me = list.find((r) => r.id === 'player')!
-  const rows = small ? list.slice(0, 3) : list
   return (
-    <div className={'ranking ' + (small ? 'mini' : 'stack')}>
-      {!small && (
-        <section className="panel inset stand">
-          <div className="split">
-            <h2>
-              #{me.rank} · {g.name}
-            </h2>
-            <strong className="purple mono">{num(g.rep)} REP</strong>
-          </div>
-          <p>
-            {me.rank === 1
-              ? 'Vedeš žebříček.'
-              : 'Na posun o příčku výš potřebuješ ještě ' +
-                num(list[me.rank - 2].rep - g.rep + 1) +
-                ' REP.'}{' '}
-            Kliknutím na soupeře zobrazíš jeho schopnosti a můžeš ho vyzvat na souboj.
-          </p>
-        </section>
-      )}
+    <div className="ranking stack">
+      <section className="panel inset stand">
+        <div className="split">
+          <h2>
+            #{me.rank} · {g.name}
+          </h2>
+          <strong className="steel mono">{num(g.rep)} REP</strong>
+        </div>
+        <p>
+          {me.rank === 1
+            ? 'Vedeš žebříček.'
+            : 'Na posun o příčku výš potřebuješ ještě ' +
+              num(list[me.rank - 2].rep - g.rep + 1) +
+              ' REP.'}{' '}
+          Kliknutím na soupeře zobrazíš jeho schopnosti a můžeš ho vyzvat na souboj.
+        </p>
+      </section>
       <section className="panel rank-panel">
         <PanelTitle
           icon={Trophy}
-          to={small ? 'ranking' : undefined}
-          label="Žebříček"
           extra={
-            !small && (
-              <span className="tag purple">
-                Výhry {g.bots.filter((b) => b.defeated).length}/{g.bots.length}
-              </span>
-            )
+            <span className="tag steel">
+              Výhry {g.bots.filter((b) => b.defeated).length}/{g.bots.length}
+            </span>
           }
         >
-          {small ? 'Nejlepší hackeři' : 'Pořadí v síti'}
+          Pořadí v síti
         </PanelTitle>
-        {rows.map((r) => (
+        {list.map((r) => (
           <button
             key={r.id}
             className={'rank-row ' + (r.id === 'player' ? 'me' : '')}
@@ -305,18 +289,13 @@ export function Ranking({ small = false }: { small?: boolean }) {
               {r.name}
               {r.id === 'player' && ' (ty)'}
             </strong>
-            {!small && <small>{g.bots.find((b) => b.id === r.id)?.style || 'Hráč'}</small>}
-            {!small && g.bots.find((b) => b.id === r.id)?.defeated && (
+            <small>{g.bots.find((b) => b.id === r.id)?.style || 'Hráč'}</small>
+            {g.bots.find((b) => b.id === r.id)?.defeated && (
               <CircleCheck size={16} aria-label="Poražen" className="cash" />
             )}
             <span className="rank-rep">{num(r.rep)} REP</span>
           </button>
         ))}
-        {small && me.rank > 3 && (
-          <button className="your-rank" onClick={() => go('ranking')}>
-            Tvoje pozice <b>#{me.rank}</b>
-          </button>
-        )}
       </section>
     </div>
   )
@@ -338,10 +317,13 @@ export function DuelReminder() {
 }
 export function Dashboard() {
   const { g, open } = useGame()
+  const available = g.targets.filter((t) => t.district && t.level <= g.upgrades.decoder)
+  // 17 is coprime to every tier's pool size (58 × level). Visit all sources before repeating.
+  const source = available[(Math.floor(g.time / 60) * 17) % available.length]
   const active = g.targets.filter((t) => t.accessUntil > g.time).sort((a, b) => b.accessUntil - a.accessUntil)
   return (
     <div className="dash">
-      <Featured />
+      <Featured signal={source} />
       {active.length > 0 && (
         <div className="panel links">
           <span>
@@ -360,7 +342,7 @@ export function Dashboard() {
       <MapPanel />
       <SystemStatus />
       <Log small />
-      <Ranking small />
+      <Signal source={source} />
     </div>
   )
 }
@@ -374,7 +356,7 @@ export function Processes() {
         <PanelTitle
           icon={Activity}
           extra={
-            <span className="purple mono">
+            <span className="steel mono">
               {g.tasks.length} / {slots(g)}
             </span>
           }

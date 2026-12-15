@@ -35,7 +35,7 @@ function Quote({ category, index }: { category: Category; index: number }) {
     i * 10,
     48 - (price(g, category, i - 15) / category.base - 0.3) * 32,
   ])
-  const color = diff >= 0 ? 'cash' : 'pink'
+  const color = diff >= 0 ? 'cash' : 'rust'
   function trade(amount: number) {
     commit(sell(g, category, amount, current), 'Prodáno · +' + money(amount * current))
   }
@@ -108,7 +108,7 @@ export function Market() {
         <PanelTitle
           icon={ChartNoAxesCombined}
           extra={
-            <span className="mono purple">
+            <span className="mono steel">
               <Clock3 size={15} />
               {left((marketMinute(g) + 1) * 60, g.time)}
             </span>

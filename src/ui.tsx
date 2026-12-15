@@ -89,6 +89,7 @@ export type UI = {
 export const Context = createContext<UI>(null!)
 export const useGame = () => useContext(Context)
 export const num = (n: number) => Math.floor(n).toLocaleString('cs-CZ')
+export const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 export const money = (n: number) => '$' + num(n)
 export const time = (n: number) =>
   [n / 3600, (n / 60) % 60, n % 60].map((s) => String(Math.max(0, Math.floor(s))).padStart(2, '0')).join(':')
@@ -96,19 +97,17 @@ export const left = (end: number, now: number) => Math.max(0, Math.ceil(end - no
 export const pct = (n: number) => Math.min(100, Math.max(0, n * 100)) + '%'
 export function Avatar({ id, index }: { id?: string; index?: number }) {
   const { avatar } = useGame()
-  // The original atlas reserves slots 0 and 13–15 for the player.
   const bot = id?.startsWith('bot-') ? Number(id.slice(4)) : 0
-  const portrait = index ?? (bot ? (bot > 12 ? bot + 3 : bot) : avatar)
-  const grid = portrait < 64 ? 4 : 5
-  const sheet = portrait < 64 ? Math.floor(portrait / 16) : 4 + Math.floor((portrait - 64) / 25)
-  const i = portrait < 64 ? portrait % 16 : (portrait - 64) % 25
+  const grid = bot ? 5 : 4
+  const sheet = bot ? 'identity-' + Math.ceil(bot / 25) : 'nomads'
+  const i = bot ? (bot - 1) % 25 : (index ?? avatar)
   const pct = 100 / (grid - 1)
   return (
     <span
       aria-hidden
       className="avatar"
       style={{
-        backgroundImage: sheet ? 'url("./art/rivals-' + sheet + '.webp")' : undefined,
+        backgroundImage: 'url("./art/' + sheet + '.webp")',
         backgroundSize: grid * 100 + '% ' + grid * 100 + '%',
         backgroundPosition: (i % grid) * pct + '% ' + Math.floor(i / grid) * pct + '%',
       }}
@@ -195,7 +194,7 @@ export function StatusTag({ level }: { level: number }) {
 export function TraceTag({ value }: { value: number }) {
   if (!value) return null
   return (
-    <span className={value > 0 ? 'pink' : 'cash'}>
+    <span className={value > 0 ? 'rust' : 'cash'}>
       <Radar size={14} />
       {value > 0 ? '+' : ''}
       {value} %

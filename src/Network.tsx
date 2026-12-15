@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
+  ChevronLeft,
   ChevronRight,
   Clock3,
   Database,
@@ -23,13 +24,16 @@ import {
   left,
   money,
   num,
+  normalize,
   opIcon,
   opText,
   useGame,
 } from './ui'
+import { targetRegion } from './NetworkMap'
 import { categories } from './exchange'
 import { MapPanel, TaskBar } from './Dashboard'
 
+const pageSize = 24
 const filters = ['Vše', 'Dostupné', 'Servery', 'Boti', 'Přístup', 'Moje stopy', 'Oblíbené']
 export function Network() {
   const { g, open, favorites } = useGame()
@@ -38,9 +42,35 @@ export function Network() {
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState('level')
   const [tier, setTier] = useState('')
-  const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const [district, setDistrict] = useState('')
+  const [page, setPage] = useState(0)
+  const list = useRef<HTMLElement>(null)
   const q = normalize(query.trim())
-  const bots = new Map(g.bots.map((b) => [b.id, b]))
+  // Index only static text. The game loop mutates timers and balances five times a second.
+  const { bots, districts, index } = useMemo(() => {
+    const bots = new Map(g.bots.map((b) => [b.id, b]))
+    const districts = [...new Set(g.targets.flatMap((t) => (t.district ? [t.district] : [])))].sort((a, b) =>
+      a.localeCompare(b, 'cs'),
+    )
+    const index = new Map(
+      g.targets.map((t) => [
+        t.id,
+        normalize(
+          [
+            t.name,
+            t.ip,
+            t.specialty,
+            t.district,
+            t.trait,
+            targetRegion(t),
+            bots.get(t.id)?.style,
+            t.description,
+          ].join(' '),
+        ),
+      ]),
+    )
+    return { bots, districts, index }
+  }, [g.targets, g.bots])
   const targets = g.targets.filter(
     (t) =>
       [
@@ -54,7 +84,8 @@ export function Network() {
       ][filter] &&
       (!tier || t.level === Number(tier)) &&
       (!category || t.specialty === category) &&
-      (!q || normalize([t.name, t.ip, t.specialty, bots.get(t.id)?.style].join(' ')).includes(q)),
+      (!district || t.district === district) &&
+      (!q || index.get(t.id)!.includes(q)),
   )
   targets.sort((a, b) => {
     switch (sort) {
@@ -72,7 +103,46 @@ export function Network() {
         return a.level - b.level
     }
   })
+  const pages = Math.ceil(targets.length / pageSize)
+  const current = Math.min(page, Math.max(0, pages - 1))
+  const offset = current * pageSize
+  function navigate(n: number) {
+    setPage(n)
+    list.current?.scrollIntoView({ block: 'start' })
+  }
+  const pager = pages > 1 && (
+    <div className="pager">
+      <span>
+        {offset + 1}–{Math.min(offset + pageSize, targets.length)} z {targets.length}
+      </span>
+      <button
+        className="icon-btn"
+        aria-label="Předchozí strana"
+        disabled={!current}
+        onClick={() => navigate(current - 1)}
+      >
+        <ChevronLeft size={17} />
+      </button>
+      <select aria-label="Strana adresáře" value={current} onChange={(e) => navigate(Number(e.target.value))}>
+        {Array.from({ length: pages }, (_, i) => (
+          <option key={i} value={i}>
+            {i + 1} / {pages}
+          </option>
+        ))}
+      </select>
+      <button
+        className="icon-btn"
+        aria-label="Další strana"
+        disabled={current === pages - 1}
+        onClick={() => navigate(current + 1)}
+      >
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  )
   function clear() {
+    setPage(0)
+    setDistrict('')
     setQuery('')
     setFilter(0)
     setCategory('')
@@ -82,7 +152,7 @@ export function Network() {
   return (
     <div className="stack">
       <MapPanel expanded visibleIds={targets.map((t) => t.id)} />
-      <section className="panel nodes">
+      <section className="panel nodes" ref={list}>
         <PanelTitle
           icon={Database}
           extra={
@@ -96,7 +166,16 @@ export function Network() {
         <div className="filters">
           <div>
             {filters.map((name, i) => (
-              <button key={i} className={filter === i ? 'tag selected' : 'tag'} onClick={() => setFilter(i)}>
+              <button
+                key={i}
+                className={filter === i ? 'tag selected' : 'tag'}
+                aria-pressed={filter === i}
+                onClick={() => {
+                  if (name === 'Boti') setDistrict('')
+                  setFilter(i)
+                  setPage(0)
+                }}
+              >
                 {name}
               </button>
             ))}
@@ -104,22 +183,53 @@ export function Network() {
           <label className="search">
             <Search size={16} />
             <input
-              aria-label="Hledat podle IP nebo názvu"
-              placeholder="Název, IP nebo styl"
+              aria-label="Hledat podle IP, názvu, oblasti nebo vlastností"
+              placeholder="Název, IP, oblast, styl…"
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setPage(0)
+              }}
             />
           </label>
         </div>
         <div className="node-tools">
-          <select aria-label="Specializace" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select
+            aria-label="Čtvrť"
+            value={district}
+            disabled={filters[filter] === 'Boti'}
+            onChange={(e) => {
+              setDistrict(e.target.value)
+              setPage(0)
+            }}
+          >
+            <option value="">Všechny čtvrti</option>
+            {districts.map((d) => (
+              <option key={d}>{d}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Specializace"
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value)
+              setPage(0)
+            }}
+          >
             <option value="">Všechny typy</option>
             {categories.map((c) => (
               <option key={c.id}>{c.id}</option>
             ))}
           </select>
-          <select aria-label="Úroveň" value={tier} onChange={(e) => setTier(e.target.value)}>
+          <select
+            aria-label="Úroveň"
+            value={tier}
+            onChange={(e) => {
+              setTier(e.target.value)
+              setPage(0)
+            }}
+          >
             <option value="">Všechny úrovně</option>
             {Array.from({ length: 8 }, (_, i) => (
               <option key={i} value={i + 1}>
@@ -127,7 +237,14 @@ export function Network() {
               </option>
             ))}
           </select>
-          <select aria-label="Řadit podle" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <select
+            aria-label="Řadit podle"
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value)
+              setPage(0)
+            }}
+          >
             <option value="level">Podle úrovně</option>
             <option value="fresh">Neprozkoumané</option>
             <option value="name">Podle názvu</option>
@@ -139,7 +256,8 @@ export function Network() {
             Zrušit filtry
           </button>
         </div>
-        {targets.map((t) => (
+        {pager}
+        {targets.slice(offset, offset + pageSize).map((t) => (
           <button key={t.id} className="node" onClick={() => open(t.id)}>
             {t.bot ? (
               <Avatar id={t.id} />
@@ -171,11 +289,12 @@ export function Network() {
                     ? left(t.refillAt, g.time)
                     : money(t.loot)}
             </span>
-            <small>{bots.get(t.id)?.style || 'Server'}</small>
+            <small>{bots.get(t.id)?.style || t.district || 'Server'}</small>
             <StatusTag level={t.level} />
             <ChevronRight size={17} />
           </button>
         ))}
+        {pager}
         {!targets.length && <p className="empty">Žádný uzel neodpovídá filtru.</p>}
       </section>
     </div>
@@ -201,7 +320,7 @@ function Duel({ id }: { id: string }) {
       </div>
       <div className="steps">
         {(d?.steps ?? offer.steps).map((op, i) => (
-          <span key={op} className={d ? (i < d.progress ? 'cash' : i === d.progress ? 'purple' : '') : ''}>
+          <span key={op} className={d ? (i < d.progress ? 'cash' : i === d.progress ? 'steel' : '') : ''}>
             {i + 1}. {opText[op]}
           </span>
         ))}
@@ -256,8 +375,11 @@ export function TargetDetails({
         <StatusTag level={t.level} />
       </div>
       <p>
+        <span className="location mono">
+          {t.district && t.district + ' · '}Brána {targetRegion(t)}
+        </span>
         {bot && (
-          <b className="purple">
+          <b className="steel">
             #{ranking(g).find((r) => r.id === id)?.rank} · {bot.style} · {num(bot.rep)} REP
             <br />
           </b>
@@ -286,6 +408,7 @@ export function TargetDetails({
         <strong>{t.specialty}</strong> · {feature.hint}
         <span>{t.visits ? 'Průniky · ' + num(t.visits) : 'Nový uzel'}</span>
       </div>
+      {t.trait && <div className="tradeoff">{t.trait}</div>}
       <div className="target-info">
         {access && (
           <span className="cash">
@@ -299,7 +422,7 @@ export function TargetDetails({
             Těžba {left(t.linkUntil, g.time)}
           </span>
         )}
-        <span className={g.trace >= 75 ? 'pink' : 'amber'}>
+        <span className={g.trace >= 75 ? 'rust' : 'amber'}>
           <Fingerprint size={15} />
           Stopa {g.trace} %
         </span>
@@ -342,7 +465,7 @@ export function TargetDetails({
               <Icon size={20} />
               <span>
                 <strong>
-                  {a.title} {duelOp === a.op && <small className="purple">· Souboj</small>}
+                  {a.title} {duelOp === a.op && <small className="steel">· Souboj</small>}
                 </strong>
                 <small>{done && !locked && !job ? a.disabled : a.description}</small>
                 {a.op === 'download' && !done && <small className="blue">+1 vzorek · {feature.title}</small>}

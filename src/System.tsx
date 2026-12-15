@@ -1,3 +1,4 @@
+import { playerPortraits } from './storage'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -45,7 +46,7 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
               <div>
                 <div className="target-line">
                   <h2>{u.title}</h2>
-                  <span className="tag purple">
+                  <span className="tag steel">
                     Úr. {u.level}/{u.max}
                   </span>
                 </div>
@@ -110,7 +111,7 @@ export function Bank() {
         </section>
         <section className="panel inset">
           <PanelTitle icon={Landmark}>Bankovní účet</PanelTitle>
-          <h2 className="balance purple">{money(g.bank)}</h2>
+          <h2 className="balance steel">{money(g.bank)}</h2>
           <p>Peníze v bance jsou v bezpečí i po útoku.</p>
         </section>
       </div>
@@ -176,11 +177,15 @@ export function Bank() {
 const guide = [
   [
     'Kde začít?',
-    'V síti je 48 serverů a 100 samostatných botů. Vyber si kterýkoli uzel na úrovni svého dekodéru. Můžeš také zkusit Náhodný cíl v přehledu. Po průniku máš na 90 sekund přístup. Vydělávej na datech, vybírej trezory nebo spusť těžbu.',
+    'V síti je 512 serverů a 100 samostatných botů. Vyber si kterýkoli uzel na úrovni svého dekodéru. Můžeš také zkusit Náhodný cíl v přehledu. Po průniku máš na 90 sekund přístup. Vydělávej na datech, vybírej trezory nebo spusť těžbu.',
+  ],
+  [
+    'Jak se vyznat v síti?',
+    'Servery v každé čtvrti se připojují přes různé brány po světě. Na mapě otevři oblast a procházej její uzly šipkami. V adresáři můžeš vybrat městskou čtvrť nebo hledat i bez diakritiky podle oblasti, názvu, IP, stylu soupeře či vlastností serveru. Filtry platí i pro mapu. Zachycený signál na přehledu tě zavede na dostupný server.',
   ],
   [
     'Jak používat terminál?',
-    'V přehledu stiskni / nebo klikni do příkazového řádku. Zadej jméno soupeře, název uzlu či herní IP. Příkaz random vybere cíl, status vypíše stav a help ukáže další příkazy. Šipkami nahoru a dolů procházíš historii.',
+    'V přehledu stiskni / nebo klikni do příkazového řádku. Zadej jméno soupeře, název uzlu či herní IP. Příkaz random vybere cíl, signal otevře zdroj zachyceného signálu, status vypíše stav a help ukáže další příkazy. Šipkami nahoru a dolů procházíš historii.',
   ],
   [
     'Co se vyplatí hledat?',
@@ -244,7 +249,7 @@ export function SettingsPage() {
         <PanelTitle icon={UserRound}>Profil hackera</PanelTitle>
         <p>Těchto 14 portrétů je jen pro tebe. Zvol si tvář a přezdívku.</p>
         <div className="avatars">
-          {[0, 13, 14, 15, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113].map((i, n) => (
+          {playerPortraits.map((i, n) => (
             <button
               key={i}
               aria-label={'Portrét ' + (n + 1)}
@@ -297,13 +302,13 @@ export function SettingsPage() {
       <section className="panel inset">
         <PanelTitle icon={RotateCcw}>Nová hra</PanelTitle>
         <p>Postup se průběžně ukládá v tomto prohlížeči. Nová hra smaže současnou partii.</p>
-        <button className="btn subtle pink" onClick={() => setConfirm(true)}>
+        <button className="btn subtle rust" onClick={() => setConfirm(true)}>
           Začít znovu
         </button>
       </section>
       {confirm && (
         <Modal title="Nová hra" onClose={() => setConfirm(false)} className="center-modal">
-          <RotateCcw className="pink" size={35} />
+          <RotateCcw className="rust" size={35} />
           <h2>Smazat současnou partii?</h2>
           <p>Přijdeš o peníze, reputaci i všechna vylepšení. Tento krok nejde vrátit.</p>
           <div className="modal-actions">

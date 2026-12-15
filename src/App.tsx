@@ -104,7 +104,7 @@ function Header({ page, menu }: { page: Page; menu: () => void }) {
           <Wallet size={19} />
           {money(g.money)}
         </button>
-        <button onClick={() => go('ranking')} className="purple" title="Reputace">
+        <button onClick={() => go('ranking')} className="steel" title="Reputace">
           <Star size={19} />
           {num(g.rep)} REP
         </button>
@@ -399,7 +399,7 @@ export function App() {
       )}
       {paused && (
         <Modal title="Pauza" onClose={() => api.setPaused(false)} className="center-modal">
-          <Pause size={38} className="purple" />
+          <Pause size={38} className="steel" />
           <h2>Hra pozastavena</h2>
           <p>Čas i všichni soupeři čekají na tebe.</p>
           <button className="btn" onClick={() => api.setPaused(false)}>

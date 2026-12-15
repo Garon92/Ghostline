@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  SERVER_COUNT,
   income,
   downloadValue,
   actions,
@@ -42,11 +43,16 @@ test('a fresh world has unique fictional addresses, rival targets and aliases', 
   assert.equal(g.money, 1250)
   assert.equal(g.version, 2)
   assert.equal(g.bots.length, 100)
-  assert.equal(g.targets.length, 148)
+  assert.equal(SERVER_COUNT, 512)
+  assert.equal(g.targets.length, 612)
+  assert.equal(new Set(g.targets.map((t) => t.description)).size, 612)
+  assert.equal(new Set(g.targets.map((t) => t.id)).size, 612)
+  assert.equal(g.targets[48].name, 'Endstop')
+  assert.equal(g.targets[511].id, 'node-512')
   assert.equal(g.targets[0].name, 'Nexus-01')
   assert.equal(g.targets[11].name, 'Zenith')
   assert.equal(g.bots[11].name, 'Spectre')
-  assert.equal(new Set(g.targets.map((t) => t.name)).size, 148)
+  assert.equal(new Set(g.targets.map((t) => t.name.toLowerCase())).size, 612)
   assert.equal(new Set(g.bots.map((b) => b.personality)).size, 100)
   assert.equal(new Set(g.bots.map((b) => b.style)).size, 8)
   for (const [i, b] of g.bots.entries()) {
@@ -97,7 +103,8 @@ test('each server tier offers six different specialties with real effects', () =
     g.upgrades.decoder = level
     const servers = g.targets.filter((t) => !t.bot && t.level === level)
     const pick = (s: string) => servers.find((t) => t.specialty === s)!
-    assert.equal(servers.length, 6)
+    assert.equal(servers.length, 64)
+    assert.equal(servers.filter((t) => !t.district).length, 6)
     assert.equal(new Set(servers.map((t) => t.specialty)).size, 6)
     assert.equal(downloadValue(pick('Archiv')), 2 * downloadValue(pick('Úkryt')))
     assert.equal(pick('Trezor').loot, 2 * pick('Archiv').loot)
@@ -458,4 +465,66 @@ test('a cautious solo player can afford meaningful growth over an hour with no o
   assert.ok(g.breaches > 75)
   assert.ok(warnings > 0 && warnings < 60)
   assert.ok(g.logs.length <= 120)
+})
+
+test('each district has 16 authored sites spanning all eight tiers, with stable tradeoffs', () => {
+  const g = quietGame()
+  const city = g.targets.filter((t) => t.district)
+  assert.equal(city.length, 464)
+  const districts = new Set(city.map((t) => t.district))
+  assert.equal(districts.size, 29)
+  for (const name of districts) {
+    const sites = city.filter((t) => t.district === name)
+    assert.equal(sites.length, 16)
+    assert.equal(new Set(sites.map((t) => t.trait)).size, 16)
+    assert.equal(new Set(sites.map((t) => t.specialty)).size, 6)
+    for (let i = 1; i <= 8; i++) assert.equal(sites.filter((t) => t.level === i).length, 2)
+  }
+  assert.deepEqual(
+    newGame(88).targets.filter((t) => t.district),
+    city,
+  )
+})
+
+test('district modifiers change quoted and settled rewards, trace and duration independently of the specialty', () => {
+  // Compare each site against one of the original 48 neutral sites of the same type.
+  const g = quietGame()
+  g.upgrades.decoder = 8
+  const base = g.targets.slice(0, 48)
+  const seen = new Set<string>()
+  for (const t of g.targets.filter((t) => t.district)) {
+    const other = base.find((n) => n.specialty === t.specialty && n.level === t.level)!
+    const a = actions(g, t.id)[0]
+    const b = actions(g, other.id)[0]
+    const metrics: Record<string, [number, number]> = {
+      'Zisk za průnik': [a.money, b.money],
+      Těžba: [income(g, t), income(g, other)],
+      Trezor: [t.loot, other.loot],
+      'Cena dat': [downloadValue(t), downloadValue(other)],
+      Reputace: [a.rep, b.rep],
+      'Doba operací': [a.duration, b.duration],
+      'Nárůst stopy': [a.trace, b.trace],
+    }
+    for (const part of t.trait!.split(' · ')) {
+      const [, label, sign, value] = part.match(/^(.+) ([+−])(\d+) %$/)!
+      const [actual, plain] = metrics[label]
+      const percent = Number(value) * (sign === '+' ? 1 : -1)
+      if (label === 'Doba operací') assert.equal(actual, Math.ceil((plain * (100 + percent)) / 100))
+      else if (label === 'Nárůst stopy') assert.ok(actual > plain)
+      else assert.equal(actual, Math.round((plain * (100 + percent)) / 100))
+      seen.add(label)
+    }
+    g.trace = 0
+    const cash = g.money
+    const rep = g.rep
+    complete(g, 'breach', t.id)
+    assert.equal(g.trace, a.trace)
+    assert.equal(g.money - cash, a.money)
+    assert.equal(g.rep - rep, a.rep)
+    complete(g, 'download', t.id)
+    assert.equal(g.money - cash, a.money + downloadValue(t))
+    complete(g, 'drain', t.id)
+    assert.equal(g.money - cash, a.money + downloadValue(t) + t.loot)
+  }
+  assert.equal(seen.size, 7)
 })

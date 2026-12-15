@@ -1,3 +1,5 @@
+import { city, scale } from './catalog.ts'
+
 export type UpgradeId = 'cpu' | 'ram' | 'network' | 'gpu' | 'decoder' | 'firewall' | 'cloak'
 export type Op = 'breach' | 'download' | 'drain' | 'link' | 'erase' | 'shield'
 export type Tone = 'info' | 'success' | 'warning' | 'danger'
@@ -9,6 +11,8 @@ export interface LogEntry {
 }
 export type Specialty = 'Archiv' | 'Trezor' | 'Těžba' | 'Úkryt' | 'Prestiž' | 'Rozcestník'
 export interface Target {
+  district?: string
+  trait?: string
   specialty: Specialty
   visits: number
   downloads: number
@@ -140,10 +144,20 @@ function log(g: Game, tone: Tone, text: string) {
 
 // The first twelve IDs and addresses are stable across save versions.
 const SERVERS: [string, number, Specialty, string][] = [
-  ['Nexus-01', 1, 'Rozcestník', 'Místní ústředna. Za nové připojení platí štědrou prémii.'],
-  ['Lumen', 1, 'Archiv', 'Archiv nočních linek. Město by rádo vědělo, kam mizí poslední vlak.'],
+  [
+    'Nexus-01',
+    1,
+    'Rozcestník',
+    'Místní ústředna dál vyplácí prémie za nová spojení. Poslední směna odešla před lety.',
+  ],
+  ['Lumen', 1, 'Archiv', 'Archiv nočních linek. Poslední vlak jede už jedenáct let.'],
   ['Bitforge', 1, 'Trezor', 'Malá směnárna schovaná mezi sklady v přístavu.'],
-  ['Arclight', 2, 'Těžba', 'Rozvodna využívá přebytečnou energii z nočního tržiště.'],
+  [
+    'Arclight',
+    2,
+    'Těžba',
+    'V rozvodně pod tržištěm se každou noc sepne osvětlení všech čtyř tisíc prázdných stánků.',
+  ],
   ['Silo-7', 2, 'Archiv', 'Záloha výzkumné divize, kterou před lety rozpustili.'],
   ['Mirage', 2, 'Úkryt', 'Pirátské studio. Tvoje stopy tu snadno splynou s vysíláním.'],
   ['Helix', 3, 'Archiv', 'Opuštěná laboratoř. Její výzkum někdo vymazal z registru.'],
@@ -151,26 +165,36 @@ const SERVERS: [string, number, Specialty, string][] = [
   ['Parallax', 4, 'Rozcestník', 'Řídicí uzel orbitálních reklamních panelů.'],
   ['Strata', 4, 'Trezor', 'Centrála obchodníků se syntetickými vzpomínkami.'],
   ['Oracle-9', 5, 'Archiv', 'Predikční síť, která každé ráno určuje ceny ve městě.'],
-  ['Zenith', 6, 'Prestiž', 'Výkladní skříň výzkumného parku. Tvoje jméno tu všichni uvidí.'],
-  ['Kilowatt', 1, 'Těžba', 'Studentská farma v zadní místnosti prádelny.'],
+  [
+    'Zenith',
+    6,
+    'Prestiž',
+    'Z amplionů na prázdných kolejích se ozve jméno každého, kdo vstoupí do výzkumného parku.',
+  ],
+  [
+    'Kilowatt',
+    1,
+    'Těžba',
+    'Z prádelny zmizely všechny stroje. Elektroměr se od té doby točí dvakrát rychleji.',
+  ],
   ['Fogbank', 1, 'Úkryt', 'Plovoucí síť za vlnolamem se na radaru tváří jako mlha.'],
-  ['Rookie FM', 1, 'Prestiž', 'Školní rádio vysílá seznam nových talentů v síti.'],
+  ['Rookie FM', 1, 'Prestiž', 'Opuštěné školní rádio předčítá jména z třídních knih.'],
   ['Switchyard', 2, 'Rozcestník', 'Překladiště dat mezi průmyslovými čtvrtěmi.'],
   ['Copper', 2, 'Trezor', 'Žetony z heren napříč městem končí v tomhle trezoru.'],
-  ['Hattrick', 2, 'Prestiž', 'Výsledková tabule pouliční ligy přitahuje tisíce fanoušků.'],
-  ['Junction', 3, 'Rozcestník', 'Zdejší dispečink řídí doručování zásilek na střechy.'],
+  ['Hattrick', 2, 'Prestiž', 'Na prázdném stadionu stále přibývají body na výsledkové tabuli.'],
+  ['Junction', 3, 'Rozcestník', 'Dispečink dál posílá zásilky na střechy. Na té tvojí už došlo místo.'],
   ['Oyster', 3, 'Trezor', 'Malá burza perel ukrývá obrovskou hotovost.'],
   ['Farside', 3, 'Úkryt', 'Odvrácená strana satelitu poskytuje chvíli klidu.'],
-  ['Arena-3', 3, 'Prestiž', 'Tribuny virtuální arény čekají na další rekord.'],
+  ['Arena-3', 3, 'Prestiž', 'Prázdné tribuny odpovídají na každý přenos potleskem.'],
   ['Foundry', 4, 'Těžba', 'Výkon celého bloku taví digitální mince místo oceli.'],
   ['Quartz', 4, 'Archiv', 'Skleněné disky uchovávají celé roky srážkových map.'],
   ['Lowpass', 4, 'Úkryt', 'Stanice na hřebeni hor zachytí jen nejsilnější signál.'],
   ['Hologram', 4, 'Prestiž', 'Obří projekce na radnici promítá dění v tomto uzlu.'],
-  ['Firefly', 5, 'Rozcestník', 'Naváděcí systém pro roje průzkumných světlušek.'],
+  ['Firefly', 5, 'Rozcestník', 'Stovky drobných světel dál pročesávají neobydlené bloky.'],
   ['Bullion', 5, 'Trezor', 'Aukční dům prodává vzácné kovy z vysloužilých družic.'],
   ['Pulsar', 5, 'Těžba', 'Pravidelný tep výpočetních sálů rozechvívá chodník.'],
   ['Anemone', 5, 'Úkryt', 'Komunikační bóje zastrčená do podmořského kaňonu.'],
-  ['Broadcast', 5, 'Prestiž', 'Mezinárodní stanice právě přenáší mistrovství světa.'],
+  ['Broadcast', 5, 'Prestiž', 'Poslední živé vysílání se už patnáct let vrací ve smyčce.'],
   ['Portico', 6, 'Rozcestník', 'Hraniční uzel spojuje obchodní čtvrť s volnou zónou.'],
   ['Aeon', 6, 'Archiv', 'Poslední úplná kopie města před velkým výpadkem.'],
   ['Dividend', 6, 'Trezor', 'Zúčtovací centrum vyplácí podíly akcionářům.'],
@@ -189,6 +213,8 @@ const SERVERS: [string, number, Specialty, string][] = [
   ['Eventide', 8, 'Úkryt', 'V rádiovém stínu planety je snadné splynout s pozadím.'],
   ['Apex', 8, 'Prestiž', 'Vrchol celé sítě. Každý pohyb odsud sledují všechny kontinenty.'],
 ]
+
+export const SERVER_COUNT = SERVERS.length + city.length
 
 interface Profile {
   specialty: Specialty
@@ -287,106 +313,106 @@ const profiles = {
 export type Style = keyof typeof profiles
 
 const RIVALS: [string, number, Style, number, string][] = [
-  ['Koi', 1, 'Těžař', 60, 'Věří, že trpělivost vynáší víc než rychlost.'],
+  ['Koi', 1, 'Těžař', 60, 'Z podzemní prádelny už týdny chodí účty za svícení.'],
   ['Sparrow', 1, 'Kurýr', 165, 'Doručuje zprávy, které nikdo jiný nevezme.'],
-  ['Blitz', 2, 'Lovec', 385, 'Raději jedná, než by čekal na jistotu.'],
-  ['Echo', 2, 'Kurýr', 610, 'Pamatuje si každý hlas, který kdy slyšel.'],
-  ['Drift', 3, 'Těžař', 1080, 'Staví počítače z vyřazených součástek.'],
-  ['Vanta', 3, 'Lovec', 1520, 'Výhry slaví vypnutím všech světel.'],
-  ['Rook', 4, 'Těžař', 2130, 'Plánuje každý tah jako šachový mistr.'],
-  ['Nyx', 4, 'Lovec', 2750, 'Nejlepší nápady dostává těsně před úsvitem.'],
+  ['Blitz', 2, 'Lovec', 385, 'V síti se objevuje při prvním poklesu napětí.'],
+  ['Echo', 2, 'Kurýr', 610, 'V paměti zůstaly hlasy všech, kdo kdy zavolali o pomoc.'],
+  ['Drift', 3, 'Těžař', 1080, 'Ze součástek vyřazených nemocnic skládá nové stroje.'],
+  ['Vanta', 3, 'Lovec', 1520, 'Po každém vítězství zhasne další okno v ulici.'],
+  ['Rook', 4, 'Těžař', 2130, 'Na šachovnici má místo figurek půdorysy čtvrtí.'],
+  ['Nyx', 4, 'Lovec', 2750, 'Přichází v krátké chvíli mezi zhasnutím lamp a úsvitem.'],
   ['Proxy', 5, 'Kurýr', 3480, 'Ani dlouholetí klienti neznají jeho pravé jméno.'],
-  ['Hexborn', 5, 'Těžař', 4020, 'Zná zpaměti cenu každého čipu na trhu.'],
-  ['Cipher', 6, 'Lovec', 5160, 'Od každé výpravy očekává nový hlavolam.'],
-  ['Spectre', 6, 'Kurýr', 6280, 'Zakázku vždy dokončí o vteřinu dřív.'],
-  ['Panther', 1, 'Lovec', 130, 'Tichý začátečník s překvapivě rychlým skokem.'],
-  ['Ginger', 1, 'Makléř', 245, 'První kapitál získala prodejem starých desek.'],
+  ['Hexborn', 5, 'Těžař', 4020, 'Pronajímá výpočetní čas za poslední rodinné snímky.'],
+  ['Cipher', 6, 'Lovec', 5160, 'V cizích zprávách pozná jedinou chybějící slabiku.'],
+  ['Spectre', 6, 'Kurýr', 6280, 'Poslední zakázku dokončil tenhle účet až po úředním zániku.'],
+  ['Panther', 1, 'Lovec', 130, 'Z kamer na střechách zoufale hledá jedinou tvář.'],
+  ['Ginger', 1, 'Makléř', 245, 'Obchoduje s nahrávkami zazděných bytů.'],
   ['Nautilus', 1, 'Strážce', 380, 'Snáší dobře tlak i dlouhé ticho.'],
-  ['Nebula', 1, 'Archivář', 205, 'Loví mezi soubory stopy cizích civilizací.'],
-  ['Cobalt', 1, 'Duelant', 415, 'Vyzve kohokoliv, kdo se na něj podívá.'],
-  ['Bandit', 1, 'Stín', 270, 'Za největší poklad považuje cizí odpad.'],
-  ['Pixie', 2, 'Kurýr', 785, 'Malé balíčky schovává mezi svítící pixely.'],
+  ['Nebula', 1, 'Archivář', 205, 'V šumu zachycuje odpovědi z opuštěných čtvrtí.'],
+  ['Cobalt', 1, 'Duelant', 415, 'Pozvánku k souboji zanechává na zhasnutém monitoru.'],
+  ['Bandit', 1, 'Stín', 270, 'Vybírá si stroje lidí, kteří se přestali vracet domů.'],
+  ['Pixie', 2, 'Kurýr', 785, 'Podpis ukrývá v posledním snímku televizního vysílání.'],
   ['Lens', 2, 'Archivář', 815, 'Všímá si i těch nejmenších nesrovnalostí.'],
-  ['Alba', 2, 'Strážce', 925, 'Každou noc přepočítává relé ve své čtvrti.'],
-  ['OldRed', 2, 'Těžař', 715, 'Na svůj první počítač dodnes nedá dopustit.'],
-  ['Jade', 2, 'Makléř', 990, 'Nerada se dělí o svou hromadu zlata.'],
+  ['Alba', 2, 'Strážce', 925, 'Na každé střeše nechává jedno relé bdít.'],
+  ['OldRed', 2, 'Těžař', 715, 'Pod stolem pořád běží počítač s poslední zprávou před výpadkem.'],
+  ['Jade', 2, 'Makléř', 990, 'Přijímá platby jen za okny se staženou roletou.'],
   ['Ruby', 2, 'Stín', 545, 'Nikdy se nedívá stejným směrem dvakrát.'],
-  ['Gloop', 3, 'Stín', 1870, 'Vklouzne všude, kde zůstala malá mezera.'],
-  ['Riot', 3, 'Duelant', 1710, 'Ráno začíná hlasitou kytarou a odvetou.'],
-  ['Regent', 3, 'Strážce', 1990, 'Považuje každý server za malé království.'],
+  ['Gloop', 3, 'Stín', 1870, 'Dveře do místnosti bez oken se po připojení samy uzamknou.'],
+  ['Riot', 3, 'Duelant', 1710, 'Výzvy přicházejí na stejném kmitočtu jako sirény.'],
+  ['Regent', 3, 'Strážce', 1990, 'Na plánu sídliště vyznačuje každý neoprávněný vstup.'],
   ['Stripe', 3, 'Lovec', 1345, 'Do akce vyráží až po dlouhém pozorování.'],
-  ['Halo', 3, 'Archivář', 1480, 'Sbírá staré nahrávky pouličních varhaníků.'],
-  ['Hop', 4, 'Kurýr', 2860, 'Sází na krátké skoky mezi sousedními uzly.'],
-  ['Cosmo', 4, 'Těžař', 2980, 'Výtěžek ukládá na jednosměrnou letenku do vesmíru.'],
-  ['Lupus', 4, 'Lovec', 3190, 'Osamělý vlk, který dobře zná každou smečku.'],
-  ['Morel', 4, 'Makléř', 2440, 'Pěstuje si kontakty jako vzácné podhoubí.'],
-  ['Ember', 4, 'Duelant', 2680, 'Z prohry se oklepe rychleji než z vítězství.'],
-  ['Bunny', 5, 'Kurýr', 4310, 'Dlouhé trasy si vždy zkrátí o jednu zastávku.'],
+  ['Halo', 3, 'Archivář', 1480, 'V záznamech chrámových varhan hledá důkaz o evakuaci.'],
+  ['Hop', 4, 'Kurýr', 2860, 'Přenáší vzkazy mezi stanicemi zrušené linky.'],
+  ['Cosmo', 4, 'Těžař', 2980, 'Celý výdělek mizí na účtu jednoho pasažéra bez zpáteční cesty.'],
+  ['Lupus', 4, 'Lovec', 3190, 'Sleduje stále stejnou osamocenou trasu přes střechy.'],
+  ['Morel', 4, 'Makléř', 2440, 'Odkupuje pohledávky po lidech ze ztracené čtvrti.'],
+  ['Ember', 4, 'Duelant', 2680, 'Po prohře se na chvíli vrací signál do vypáleného domu.'],
+  ['Bunny', 5, 'Kurýr', 4310, 'Zásilky míří do posledního osvětleného bytu v každém bloku.'],
   ['Orbit', 5, 'Stín', 4590, 'Dokáže celé hodiny kroužit kolem jediného cíle.'],
-  ['Reel', 5, 'Archivář', 3830, 'Sestříhal celou historii města do jedné minuty.'],
-  ['Asp', 5, 'Lovec', 4780, 'K jedinému úderu potřebuje naprosté soustředění.'],
+  ['Reel', 5, 'Archivář', 3830, 'Z městského archivu vystřihuje záběry neznámé postavy.'],
+  ['Asp', 5, 'Lovec', 4780, 'Celé dny dokáže čekat na jediný chybný pohyb.'],
   ['Seer', 5, 'Strážce', 4130, 'Ví o návštěvách dřív, než zazvoní u dveří.'],
-  ['Ursa', 6, 'Makléř', 6670, 'Každou zimu tráví v trezoru s přehledem kurzů.'],
+  ['Ursa', 6, 'Makléř', 6670, 'Uchovává ceny všech věcí, které spláchla velká voda.'],
   ['Marlowe', 6, 'Archivář', 5320, 'Nevyřešené případy skladuje na papíře.'],
-  ['Kraken', 6, 'Těžař', 5850, 'Jediným pohybem obslouží osm pracovišť.'],
+  ['Kraken', 6, 'Těžař', 5850, 'Osm prázdných pracovišť dodnes vykazuje stejnou spotřebu.'],
   ['Torque', 6, 'Strážce', 6240, 'Slabinu hledá nejdřív na vlastním stroji.'],
-  ['Wisp', 6, 'Stín', 5760, 'Modrá záře zmizí, jakmile se přiblížíš.'],
-  ['Pincer', 7, 'Makléř', 7230, 'Nikdy nepustí peníze z obou klepet najednou.'],
-  ['Canary', 7, 'Kurýr', 8110, 'Přináší zprávy i ze zapomenutých hlubin.'],
-  ['Prism', 7, 'Strážce', 8290, 'Stěny svého sálu brousí do dokonalého lesku.'],
-  ['Rio', 7, 'Archivář', 7710, 'V jediném rozhovoru napodobí dvanáct jazyků.'],
-  ['Baron', 7, 'Duelant', 8730, 'Po každém vítězství vyráží na vyhlídkový let.'],
-  ['Bamboo', 7, 'Těžař', 7560, 'Největší výdělky mívá během odpoledního spánku.'],
-  ['Sylvan', 7, 'Stín', 7920, 'Prochází datovým lesem beze zvuku.'],
-  ['Keeper', 7, 'Lovec', 8460, 'Odmítá opustit hřiště před závěrečným hvizdem.'],
+  ['Wisp', 6, 'Stín', 5760, 'Při přiblížení pohasne v domě modré světlo.'],
+  ['Pincer', 7, 'Makléř', 7230, 'Drží v zástavě celou ulici v zatopené čtvrti.'],
+  ['Canary', 7, 'Kurýr', 8110, 'Doručuje zprávy ze šachty zavalené při prvním výpadku.'],
+  ['Prism', 7, 'Strážce', 8290, 'Celou serverovnu obklopují zrcadla obrácená dovnitř.'],
+  ['Rio', 7, 'Archivář', 7710, 'Chybějící úseky hovorů doplňuje jiným hlasem.'],
+  ['Baron', 7, 'Duelant', 8730, 'Před každým soubojem si vyžádá potvrzení o příletu.'],
+  ['Bamboo', 7, 'Těžař', 7560, 'Chladicí okruh mizí pod základy opuštěného sanatoria.'],
+  ['Sylvan', 7, 'Stín', 7920, 'V opuštěných sklenících se při připojení zavřou žaluzie.'],
+  ['Keeper', 7, 'Lovec', 8460, 'Trvá na dokončení posledního kola i po odpojení soupeře.'],
   ['Sonar', 8, 'Stín', 9360, 'Slyší i poslední ozvěnu běžící těžby.'],
-  ['Platina', 8, 'Makléř', 10040, 'Její jedinou slabinou jsou vzácné kovy.'],
-  ['Orb', 8, 'Strážce', 10200, 'Nenechává na svém obvodu jediné slepé místo.'],
+  ['Platina', 8, 'Makléř', 10040, 'Platí jen stříbrem z prodeje starých snímků.'],
+  ['Orb', 8, 'Strážce', 10200, 'Dozorčí stanoviště pokrývá přehled všech zapomenutých dveří.'],
   ['Mako', 8, 'Lovec', 11150, 'Cizí zaváhání vycítí na druhém konci sítě.'],
-  ['Scarab', 8, 'Těžař', 9700, 'Nosí s sebou první minci, kterou vytěžil.'],
-  ['Rune', 8, 'Archivář', 9260, 'Čte opuštěné disky jako staré knihy kouzel.'],
-  ['Lynx', 8, 'Kurýr', 10650, 'Na rozcestí se nikdy nepotřebuje zastavit.'],
-  ['Aurum', 8, 'Duelant', 11750, 'Na každý cop si připíná zlatý kroužek za výhru.'],
-  ['Pebble', 1, 'Těžař', 105, 'První farmu postavil na okenním parapetu.'],
-  ['Lark', 1, 'Kurýr', 195, 'Zpívá si, dokud zásilka nedorazí.'],
-  ['Dew', 1, 'Archivář', 360, 'Ukládá každé ráno jinou fotografii města.'],
-  ['Thistle', 1, 'Strážce', 440, 'Každou branku opatří vlastním zámkem.'],
-  ['Copperhead', 1, 'Lovec', 295, 'Nikdy neodmítne malou výzvu.'],
+  ['Scarab', 8, 'Těžař', 9700, 'Z první vytěžené mince zbyl záznam o výkupném.'],
+  ['Rune', 8, 'Archivář', 9260, 'Vrací čitelnost diskům vytaženým ze dna přehrady.'],
+  ['Lynx', 8, 'Kurýr', 10650, 'Po každém doručení odesílá jedinou souřadnici.'],
+  ['Aurum', 8, 'Duelant', 11750, 'Všechny trofeje nese na prodej do noční zastavárny.'],
+  ['Pebble', 1, 'Těžař', 105, 'Pod oknem první farmy je pořád patrný otisk malého stolu.'],
+  ['Lark', 1, 'Kurýr', 195, 'Přijetí zprávy ohlašuje stará znělka nočního rádia.'],
+  ['Dew', 1, 'Archivář', 360, 'Každé ráno pořídí fotografii téhož okna v protějším bloku.'],
+  ['Thistle', 1, 'Strážce', 440, 'Opatřuje branky domů zámky, které lze otevřít jen zevnitř.'],
+  ['Copperhead', 1, 'Lovec', 295, 'V seznamu cílů zůstávají jen adresy bez známek života.'],
   ['Zip', 2, 'Stín', 475, 'Vypaří se dřív, než doprší.'],
-  ['Clover', 2, 'Makléř', 805, 'Sází na štěstí a záložní plán.'],
-  ['Moxie', 2, 'Duelant', 680, 'O soupeřích se učí přímo během hry.'],
+  ['Clover', 2, 'Makléř', 805, 'Skupuje propadlé lístky na poslední evakuační vlak.'],
+  ['Moxie', 2, 'Duelant', 680, 'Během souboje opakuje poslední slova předchozího protivníka.'],
   ['Postman', 2, 'Kurýr', 898, 'Doručuje i na adresy, které už neexistují.'],
-  ['Boiler', 2, 'Těžař', 940, 'Teplem ze serverovny vytápí celý dům.'],
-  ['Chorus', 3, 'Archivář', 1160, 'Vede kroniku zapomenutých hudebních žánrů.'],
-  ['Picket', 3, 'Strážce', 1270, 'Každou volnou chvíli tráví na hlídce.'],
+  ['Boiler', 2, 'Těžař', 940, 'Teplem ze serverovny vytápí dům po vystěhování nájemníků.'],
+  ['Chorus', 3, 'Archivář', 1160, 'V jediné nahrávce spojil tenhle účet zpěv všech nezvěstných.'],
+  ['Picket', 3, 'Strážce', 1270, 'Na seznamu nočních hlídek se od výpadku střídají tři přezdívky.'],
   ['Dagger', 3, 'Lovec', 1410, 'Dává přednost krátkým výpravám za úsvitu.'],
   ['Porter', 3, 'Makléř', 1620, 'Zná ceny ve všech přístavních skladech.'],
-  ['Umbra', 3, 'Stín', 1880, 'Setkání pořádá výhradně za zatmění.'],
+  ['Umbra', 3, 'Stín', 1880, 'Setkání připouští jen během úplného zatmění.'],
   ['Tempo', 4, 'Duelant', 2360, 'Každé kolo začíná úderem metronomu.'],
-  ['Yarrow', 4, 'Kurýr', 2590, 'Do svých zpráv přikládá sušené bylinky.'],
-  ['Magma', 4, 'Těžař', 2930, 'Jeho stroje mají vlastní chladicí věž.'],
+  ['Yarrow', 4, 'Kurýr', 2590, 'Adresáti dostávají ve zprávách půdorysy již zaniklých domů.'],
+  ['Magma', 4, 'Těžař', 2930, 'Pod chladicí věží leží stopy po nehlášené odstávce.'],
   ['Atlas', 4, 'Archivář', 3070, 'Ve sbírce map má i města, která nikdy nevznikla.'],
-  ['Bastion', 4, 'Strážce', 3390, 'Pouští návštěvy jen na předem domluvenou hodinu.'],
-  ['Flint', 5, 'Lovec', 3660, 'Stačí mu nepatrná jiskra pozornosti.'],
+  ['Bastion', 4, 'Strážce', 3390, 'Celá léta čeká na jedinou ohlášenou návštěvu.'],
+  ['Flint', 5, 'Lovec', 3660, 'Přidává si do záznamů každého, kdo se zdrží u okna.'],
   ['Silk', 5, 'Makléř', 3920, 'Při vyjednávání nikdy nezvyšuje hlas.'],
-  ['Sable', 5, 'Stín', 4160, 'Místo vizitky nechává černý samet.'],
-  ['TempoX', 5, 'Duelant', 4300, 'Svého učitele už jednou porazil o setinu.'],
+  ['Sable', 5, 'Stín', 4160, 'Po odchodu nechává puštěné prázdné vysílání.'],
+  ['TempoX', 5, 'Duelant', 4300, 'O setinu sekundy předbíhá tep vlastního učitele.'],
   ['Vega', 5, 'Kurýr', 4650, 'Orientuje se podle světel na oběžné dráze.'],
-  ['Tundra', 6, 'Těžař', 5220, 'Chladné noci jsou pro něj tím pravým bohatstvím.'],
-  ['Libram', 6, 'Archivář', 5490, 'Útržky záznamů skládá do velkých příběhů.'],
+  ['Tundra', 6, 'Těžař', 5220, 'Stroje pod zasněženým nádražím dosud nezamrzly.'],
+  ['Libram', 6, 'Archivář', 5490, 'Zrekonstruoval se tu poslední den jedné zmizelé rodiny.'],
   ['Tower', 6, 'Strážce', 5980, 'Z nejvyššího patra vidí provoz celého města.'],
-  ['Kestrel', 6, 'Lovec', 6320, 'Střemhlav míří na nejslabší článek skupiny.'],
-  ['Velvet', 6, 'Makléř', 6790, 'Pro každou měnu má vlastní trezor.'],
-  ['Smoke', 7, 'Stín', 7120, 'Těsně před cílem rád mění podobu.'],
-  ['Rally', 7, 'Duelant', 7830, 'Své výhry si připomíná nálepkami na monitoru.'],
-  ['Jetstream', 7, 'Kurýr', 8170, 'Při správném větru obletí síť za okamžik.'],
-  ['Titan', 7, 'Těžař', 8520, 'Buduje největší soukromou farmu v síti.'],
+  ['Kestrel', 6, 'Lovec', 6320, 'Zaměřuje se na byty s jediným připojeným přístrojem.'],
+  ['Velvet', 6, 'Makléř', 6790, 'Udržuje účty v měnách měst, která už nikdo nenajde.'],
+  ['Smoke', 7, 'Stín', 7120, 'Příchod na obrazovce prozradí tenká stopa dýmu.'],
+  ['Rally', 7, 'Duelant', 7830, 'Monitor obklopují vytištěné fotografie všech poražených.'],
+  ['Jetstream', 7, 'Kurýr', 8170, 'Lety s jeho zásilkami už řadu let nemají časy příletů.'],
+  ['Titan', 7, 'Těžař', 8520, 'Vlastní poslední funkční rozvodnu ve starém městě.'],
   ['NexusBook', 7, 'Archivář', 8970, 'Nejvzácnější soubory uchovává na děrných štítcích.'],
-  ['Citadel', 8, 'Strážce', 9170, 'Ke svému stolku v pevnosti má jediný klíč.'],
+  ['Citadel', 8, 'Strážce', 9170, 'Ve zdi za strojem visí svazek klíčů od prázdných cel.'],
   ['Falcon', 8, 'Lovec', 9850, 'Nikdy nevyrazí dvakrát stejnou cestou.'],
-  ['Sterling', 8, 'Makléř', 10090, 'Nákupem celé burzy si splnil dětský sen.'],
+  ['Sterling', 8, 'Makléř', 10090, 'Vykupuje noclehárny a ruší jim přívod světla.'],
   ['Eclipse', 8, 'Stín', 11240, 'Jeho příchod ohlašuje vteřina naprosté tmy.'],
-  ['Champion', 8, 'Duelant', 11650, 'Rád by konečně našel rovnocenného soupeře.'],
+  ['Champion', 8, 'Duelant', 11650, 'Z vrcholu žebříčku dál vyhlíží soupeře ze starého města.'],
 ]
 
 const vault = (level: number, specialty: Specialty, bot: boolean) =>
@@ -415,7 +441,7 @@ function node(
     accessUntil: 0,
     refillAt: 0,
     linkUntil: 0,
-    loot: vault(level, specialty, bot),
+    loot: Math.round(scale(id, 'vault', vault(level, specialty, bot))),
     traced: false,
     downloaded: false,
   }
@@ -449,6 +475,9 @@ export function newGame(seed = Date.now()): Game {
     const ip = `10.24.${level}.${i < 12 ? 11 + i * 7 : 100 + i}`
     g.targets.push(node(`node-${i + 1}`, name, level, ip, description, specialty))
   })
+  for (const { id, name, level, ip, description, specialty, district, trait } of city) {
+    g.targets.push({ ...node(id, name, level, ip, description, specialty), district, trait })
+  }
   RIVALS.forEach(([name, power, style, rep, personality], i) => {
     const id = `bot-${i + 1}`
     const ip = `10.${i < 12 ? 72 : 73}.${power}.${i < 12 ? 200 - i * 13 : 1 + i}`
@@ -479,7 +508,7 @@ export function newGame(seed = Date.now()): Game {
   })
   log(g, 'info', 'Připojeno k síti Ghostline.')
   log(g, 'success', 'Ochrana systému je aktivní.')
-  log(g, 'info', `V síti je ${SERVERS.length} serverů a ${RIVALS.length} soupeřů.`)
+  log(g, 'info', `V síti je ${SERVER_COUNT} serverů a ${RIVALS.length} soupeřů.`)
   return g
 }
 
@@ -627,9 +656,10 @@ const titles: Record<Op, string> = {
   erase: 'Smazat stopy',
   shield: 'Aktivovat štít',
 }
-export const downloadValue = (t: Target) => 200 * t.level * (t.specialty === 'Archiv' ? 2 : 1)
+export const downloadValue = (t: Target) =>
+  Math.round(scale(t.id, 'data', 200 * t.level * (t.specialty === 'Archiv' ? 2 : 1)))
 export const income = (g: Game, t: Target) =>
-  (g.upgrades.gpu + 2) * t.level * (t.specialty === 'Těžba' ? 2 : 1)
+  Math.round(scale(t.id, 'mining', (g.upgrades.gpu + 2) * t.level * (t.specialty === 'Těžba' ? 2 : 1)))
 const remaining = (g: Game, until: number) => Math.ceil(until - g.time) + ' s'
 const full = (g: Game) => (g.tasks.length >= slots(g) ? 'Není místo pro další proces.' : null)
 
@@ -664,7 +694,9 @@ export function actions(g: Game, targetId: string): Action[] {
   const bot = g.bots.find((b) => b.id === t.id)
   const defense = bot?.defense ?? lv
   const loot = bot ? Math.min(t.loot, bot.money) : t.loot
-  const accessMoney = (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)
+  const accessMoney = Math.round(
+    scale(t.id, 'breach', (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)),
+  )
   const heatFactor = (100 - concealment(g.upgrades.cloak)) / (t.specialty === 'Úkryt' ? 200 : 100)
   const repFactor = lv * (t.specialty === 'Prestiž' ? 2 : 1)
 
@@ -678,8 +710,8 @@ export function actions(g: Game, targetId: string): Action[] {
     rep: number,
   ): Action {
     const device = op === 'download' || op === 'link' ? 'network' : 'cpu'
-    const duration = Math.ceil((seconds * 100) / speed(g.upgrades[device]))
-    const trace = heat < 0 ? heat : Math.ceil(heat * heatFactor)
+    const duration = Math.ceil(scale(targetId, 'time', seconds * 100) / speed(g.upgrades[device]))
+    const trace = heat < 0 ? heat : Math.ceil(scale(targetId, 'trace', heat * heatFactor))
     return {
       op,
       targetId,
@@ -689,7 +721,7 @@ export function actions(g: Game, targetId: string): Action[] {
       trace,
       disabled: locked || busy || reason,
       money,
-      rep: repFactor * rep,
+      rep: Math.round(scale(targetId, 'rep', repFactor * rep)),
     }
   }
   return [

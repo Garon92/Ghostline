@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowLeft, Monitor } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Monitor } from 'lucide-react'
 import type { Game, Target } from './game'
 import './map.css'
 
@@ -13,6 +13,7 @@ type MapProps = {
 type Point = [longitude: number, latitude: number]
 type Pin = { index: number; point: Point; name: string; members: Target[] }
 const home: Point = [14, 50]
+const pageSize = 9
 const regions: [name: string, point: Point][] = [
   ['Kalifornie', [-121, 39]],
   ['Québec', [-73, 48]],
@@ -37,8 +38,19 @@ const regions: [name: string, point: Point][] = [
 // Distribute each tier across the map independently of sorting and search results.
 function regionOf(target: Target) {
   const n = Number(target.id.split('-')[1]) - 1
+  // Each district has 16 servers in ascending difficulty. These two steps
+  // are coprime to 18 and distribute all tiers and specialties to each region.
+  if (!target.bot && n >= 48) {
+    const district = Math.floor((n - 48) / 16)
+    const slot = (n - 48) % 16
+    return (17 * district + 11 * slot) % regions.length
+  }
   const band = (Math.floor(n / 6) + Number(target.bot)) % 3
   return band === 2 ? 12 + (n % 6) : (n % 6) * 2 + band
+}
+
+export function targetRegion(t: Target): string {
+  return regions[regionOf(t)][0]
 }
 
 function position([lon, lat]: Point) {
@@ -61,7 +73,14 @@ function collectPins(game: Game, targets: Target[], active: Set<string>, expande
   }
   const extra: Target[] = []
   for (const pin of pins) {
-    pin.members.sort((a, b) => priority(b) - priority(a) || a.visits - b.visits || b.level - a.level)
+    const preferBot = pin.index % 3 !== 0
+    pin.members.sort(
+      (a, b) =>
+        priority(b) - priority(a) ||
+        a.visits - b.visits ||
+        b.level - a.level ||
+        Number(b.bot === preferBot) - Number(a.bot === preferBot),
+    )
     extra.push(...pin.members.splice(1).filter((t) => active.has(t.id)))
   }
   for (const target of extra) {
@@ -97,7 +116,7 @@ function route([fromX, fromY]: Point, [toX, toY]: Point) {
 }
 
 function description(t: Target) {
-  return `${t.bot ? 'Bot' : 'Server'} ${t.name}, úroveň ${t.level}, ${t.ip}`
+  return `${t.bot ? 'Bot' : 'Server'} ${t.name}, úroveň ${t.level}, ${t.ip}, ${t.specialty}`
 }
 
 // Return to the world when the filter changes, retaining the current region on re-sort.
@@ -108,22 +127,27 @@ export function NetworkMap(props: MapProps) {
 function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
   const [highlight, setHighlight] = useState(-1)
   const [region, setRegion] = useState(-1)
+  const [page, setPage] = useState(0)
   const world = useRef<HTMLDivElement>(null)
   const active = new Set(game.tasks.map((task) => task.targetId))
   if (game.duel) active.add(game.duel.botId)
   if (game.threat) active.add(game.threat.botId)
-  const visible = visibleIds && new Set(visibleIds)
-  const targets = visible ? game.targets.filter((t) => visible.has(t.id)) : game.targets
+  const order = visibleIds && new Map(visibleIds.map((id, i) => [id, i]))
+  const targets = order ? game.targets.filter((t) => order.has(t.id)) : game.targets
   const pins = collectPins(game, targets, active, expanded)
   const cluster = pins.find((pin) => pin.index === region && pin.members.length > 1)
   const isActive = (t: Target) => active.has(t.id)
 
   if (cluster) {
     const { left, top } = position(cluster.point)
-    const columns = [2, 4].includes(cluster.members.length) ? 2 : 3
-    const rows = Math.ceil(cluster.members.length / columns)
+    const pageCount = Math.ceil(cluster.members.length / pageSize)
+    cluster.members.sort((a, b) => (order ? order.get(a.id)! - order.get(b.id)! : a.level - b.level))
+    const members = cluster.members.slice(page * pageSize, (page + 1) * pageSize)
+    const columns = members.length <= 2 ? members.length : members.length === 4 ? 2 : 3
+    const rows = Math.ceil(members.length / columns)
     const close = () => {
       setRegion(-1)
+      setPage(0)
       requestAnimationFrame(() =>
         world.current
           ?.querySelector<HTMLButtonElement>(`[data-region="${region}"]`)
@@ -141,10 +165,35 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
         }}
       >
         <div className="net-title">
-          <button className="net-back" type="button" onClick={close} autoFocus>
-            <ArrowLeft size={15} /> Zpět na mapu
+          <button className="net-back" type="button" aria-label="Zpět na mapu" onClick={close} autoFocus>
+            <ArrowLeft size={15} /> Mapa
           </button>
           <strong>{cluster.name}</strong>
+          {pageCount > 1 && (
+            <div className="net-pages">
+              <button
+                type="button"
+                className="net-prev"
+                aria-label="Předchozí strana oblasti"
+                disabled={page === 0}
+                onClick={() => setPage(page - 1)}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="net-page" aria-live="polite">
+                {page + 1}/{pageCount}
+              </span>
+              <button
+                type="button"
+                className="net-next"
+                aria-label="Další strana oblasti"
+                disabled={page === pageCount - 1}
+                onClick={() => setPage(page + 1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
         </div>
         <div
           className="net-endpoints"
@@ -154,13 +203,13 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
           }}
         >
           <svg viewBox={`0 0 ${columns * 100} ${rows * 100}`} preserveAspectRatio="none" aria-hidden="true">
-            {cluster.members.slice(1).map((t, i) => {
+            {members.slice(1).map((t, i) => {
               const x = 50 + ((i + 1) % columns) * 100
               const y = 50 + Math.floor((i + 1) / columns) * 100
               return <path key={t.id} d={`M${x} ${y} ${x === 50 ? 'v-100' : 'h-100'}`} />
             })}
           </svg>
-          {cluster.members.map((t) => (
+          {members.map((t) => (
             <button
               type="button"
               key={t.id}
@@ -170,8 +219,8 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
               onClick={() => onSelect(t.id)}
             >
               <b>{t.name}</b>
-              <small>
-                {t.bot ? 'Bot' : 'Server'} · Úr. {t.level}
+              <small data-specialty={t.specialty}>
+                {t.bot ? 'Bot' : 'Server'} Úr. {t.level}
               </small>
               <span>{t.ip}</span>
             </button>
@@ -214,10 +263,7 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
         const bots = members.filter((t) => t.bot).length
         const counts = `Servery ${members.length - bots} · Boti ${bots}`
         const type = bots === members.length ? 'is-bot' : ''
-        const ring =
-          bots && bots < members.length
-            ? `conic-gradient(#fb779c ${(100 * bots) / members.length}%, var(--node) 0)`
-            : undefined
+        const marker = `linear-gradient(to right, var(--bot) ${(100 * bots) / members.length}%, var(--node) 0)`
         return (
           <button
             key={index}
@@ -232,7 +278,7 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
             onBlur={() => setHighlight(-1)}
             onClick={() => (grouped ? setRegion(index) : onSelect(target.id))}
           >
-            <span className="net-beacon" style={{ backgroundImage: ring }}>
+            <span className="net-beacon" style={grouped ? { backgroundImage: marker } : undefined}>
               {grouped && <b>{members.length}</b>}
             </span>
             {grouped && <span className="net-city">{name}</span>}

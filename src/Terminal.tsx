@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { CornerDownLeft, Server, Bot, Pickaxe, ArrowRight, Shuffle } from 'lucide-react'
-import { useGame, money, pages, type Page } from './ui'
-import { income, slots } from './game'
+import { CornerDownLeft, Server, Fingerprint, Pickaxe, ArrowRight, Shuffle } from 'lucide-react'
+import { normalize, useGame, money, pages, time, type Page } from './ui'
+import { income, slots, type Target } from './game'
 
 const commands: Record<string, Page> = {
   map: 'network',
@@ -13,8 +13,8 @@ const commands: Record<string, Page> = {
   hw: 'hardware',
   sw: 'software',
 }
-const help = 'open <uzel> · random · status · map · ps · hw · sw · top · market · bank · log · clear'
-export function Terminal() {
+const help = 'open <uzel> · random · signal · status · map · ps · hw · sw · top · market · bank · log · clear'
+export function Terminal({ signal }: { signal: Target }) {
   const { g, open, go } = useGame()
   const [query, setQuery] = useState('')
   const [result, setResult] = useState('')
@@ -56,6 +56,7 @@ export function Terminal() {
     setQuery('')
     if (command === 'clear') return
     if (command === 'random') return random()
+    if (command === 'signal') return open(signal.id)
     if (!command || command === 'help' || command === '?') return setResult(help)
     if (command === 'status')
       return setResult(
@@ -74,12 +75,12 @@ export function Terminal() {
           '/s',
       )
     if (Object.hasOwn(commands, command)) return go(commands[command])
-    const name = command.replace(/^open\s+/, '')
-    const t = g.targets.find((t) => t.name.toLowerCase() === name || t.ip === name)
+    const name = normalize(command.replace(/^open\s+/, ''))
+    const t = g.targets.find((t) => normalize(t.name) === name || t.ip === name)
     if (t) return open(t.id)
     const page = (Object.keys(pages) as Page[]).find((p) => pages[p][0].toLowerCase() === command)
     if (page) return go(page)
-    const matches = g.targets.filter((t) => t.name.toLowerCase().includes(name) || t.ip.startsWith(name))
+    const matches = g.targets.filter((t) => normalize(t.name).includes(name) || t.ip.startsWith(name))
     if (matches.length === 1) return open(matches[0].id)
     setResult(
       matches.length
@@ -94,9 +95,11 @@ export function Terminal() {
   return (
     <section className="hero">
       <div className="hero-copy">
+        <div className="channel">
+          <i aria-hidden /> Sektor 07 <span>//</span> Dolní město
+        </div>
         <h2>
-          Ghostline <span>OS</span>
-          <i aria-hidden />
+          Ghostline<span aria-hidden>_</span>
         </h2>
         <div className="live-counts">
           <span>
@@ -104,7 +107,7 @@ export function Terminal() {
             {g.targets.length - g.bots.length} serverů
           </span>
           <span>
-            <Bot size={17} />
+            <Fingerprint size={16} />
             {g.bots.length} botů
           </span>
           <span className="cash">
@@ -173,7 +176,12 @@ export function Terminal() {
           </button>
         </div>
       </div>
-      <div className="corner" aria-hidden="true" />
+      <div className="rain" aria-hidden />
+      <div className="feed-id" aria-hidden>
+        <i />
+        CAM 07<span>/</span>
+        {time((10800 + g.time) % 86400)}
+      </div>
     </section>
   )
 }
