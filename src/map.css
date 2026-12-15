@@ -1,0 +1,199 @@
+.net-map {
+  --lines: #ad99ff;
+  --grid: rgb(147 157 239 / 5%);
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 2.5;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  background:
+    url('./earth.svg') center / 100% 100% no-repeat,
+    linear-gradient(to right, var(--grid) 1px, transparent 1px) center / 8.33333% 100%,
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px) center / 100% 20%,
+    radial-gradient(ellipse at center, #27205938, transparent 75%);
+}
+
+.net-map > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--lines);
+}
+
+.net-map > svg path {
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  opacity: 0.58;
+}
+
+.net-map .is-direct path {
+  opacity: 0.86;
+}
+.net-map .is-selected path {
+  stroke: #41eac1;
+  opacity: 1;
+  stroke-width: 1.5;
+}
+
+.net-map .net-packet {
+  stroke-dasharray: 3 97;
+  stroke: #edeaff;
+  stroke-width: 2;
+  animation: net-flow 3.45s linear infinite;
+}
+
+.net-map .is-selected .net-packet {
+  stroke: #fff;
+  animation-duration: 1.7s;
+}
+
+.net-map .net-pin {
+  --node: #a687ff;
+  display: grid;
+  place-items: center;
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  width: clamp(24px, 6cqw, 36px);
+  height: clamp(24px, 6cqw, 36px);
+  border: 0;
+  border-radius: 50%;
+  color: var(--node);
+  background: transparent;
+  translate: -50% -50%;
+  cursor: pointer;
+}
+
+.net-map .is-bot {
+  --node: #fb779c;
+}
+.net-map .is-home {
+  --node: #41eac1;
+  cursor: help;
+}
+
+.net-beacon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: clamp(6px, 1.4cqw, 9px);
+  height: clamp(6px, 1.4cqw, 9px);
+  border-radius: 50%;
+  background: var(--node);
+  box-shadow:
+    0 0 7px var(--node),
+    0 0 18px var(--node);
+  transition: transform 160ms ease;
+}
+
+.net-beacon::before,
+.net-beacon::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 1px solid var(--node);
+  border-radius: 50%;
+  opacity: 0.68;
+}
+
+.net-beacon::after {
+  display: none;
+}
+.is-busy .net-beacon::after,
+.is-home .net-beacon::after {
+  display: block;
+  animation: net-ping 2.7s ease-out infinite;
+}
+
+.is-home .net-beacon {
+  width: clamp(18px, 4cqw, 23px);
+  height: clamp(18px, 4cqw, 23px);
+  background: #102c32;
+  border: 1.5px solid var(--node);
+  box-shadow: 0 0 15px #41eac18a;
+}
+
+.net-pin:is(:focus, :hover) {
+  z-index: 1;
+}
+.net-pin:is(:focus, :hover) .net-beacon {
+  transform: scale(1.2);
+}
+.net-pin:focus-visible {
+  outline: 1px dashed var(--node);
+  outline-offset: 1px;
+}
+
+.net-hint {
+  position: absolute;
+  display: none;
+  bottom: 100%;
+  left: 50%;
+  translate: -50%;
+  min-width: max-content;
+  white-space: nowrap;
+  border-radius: 6px;
+  background: #0c0d19;
+  border: 1px solid #3c425c;
+  box-shadow: 0 2px 8px #0006;
+  padding: 7px 10px;
+  color: var(--node);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-align: left;
+  pointer-events: none;
+}
+
+.net-hint small {
+  display: block;
+  color: #d3d5eb;
+  font:
+    11px/1.5 'JetBrains Mono Variable',
+    monospace;
+}
+.net-hint.below {
+  top: 100%;
+  bottom: auto;
+}
+.net-hint.east {
+  left: 10%;
+  translate: 0;
+}
+.net-hint.west {
+  left: auto;
+  right: 10%;
+  translate: 0;
+}
+.net-pin:is(:hover, :focus) .net-hint {
+  display: block;
+}
+
+@keyframes net-ping {
+  from {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes net-flow {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .net-map .net-packet,
+  .net-map .net-beacon::after {
+    animation: none;
+  }
+}
