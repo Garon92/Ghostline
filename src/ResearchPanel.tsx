@@ -1,6 +1,6 @@
 import { CircuitBoard, FlaskConical, ArrowRight, Timer } from 'lucide-react'
 import { blueprints, equip, research, resources } from './lab'
-import { stock } from './exchange'
+import { stock, price } from './exchange'
 import { owner } from './game'
 import { left, money, pct, PanelTitle, useGame } from './ui'
 
@@ -8,7 +8,7 @@ export function Lab() {
   const { g, go, open, commit } = useGame()
   const researchJob = g.lab?.project
   return (
-    <section className="lab panel">
+    <section className="lab panel" id="research">
       <PanelTitle
         icon={FlaskConical}
         extra={
@@ -53,6 +53,11 @@ export function Lab() {
                     <Timer size={15} />
                     Výzkum · {left(researchJob.until, g.time)}
                   </b>
+                  {researchJob.until - g.time > 20 && (
+                    <button className="lab-jump" onClick={() => go('bank', 'kvant', b.id)}>
+                      Kvant · Urychlit o 20 s <ArrowRight size={13} />
+                    </button>
+                  )}
                   <div className="track">
                     <i style={{ width: pct(1 - (researchJob.until - g.time) / b.seconds) }} />
                   </div>
@@ -70,20 +75,33 @@ export function Lab() {
                     )
                     const n = stock(g, c.id)
                     return (
-                      <button
-                        key={c.id}
-                        className={'sample-source ' + (n ? 'cash' : '')}
-                        onClick={() => (source ? open(source.id) : go('market'))}
-                        title={source ? 'Otevřít ' + source.name : 'Burza dat'}
-                      >
-                        <span>
-                          {c.title}
-                          <small>{source?.name ?? 'Burza dat'} ↗</small>
-                        </span>
-                        <b>{n}/1</b>
-                      </button>
+                      <div className="sample-row" key={c.id}>
+                        <button
+                          className={'sample-source ' + (n ? 'cash' : '')}
+                          onClick={() => (source ? open(source.id) : go('market', c.id))}
+                          title={source ? 'Otevřít ' + source.name : 'Burza dat'}
+                        >
+                          <span>
+                            {c.title}
+                            <small>{source?.name ?? 'Burza dat'} ↗</small>
+                          </span>
+                          <b>{n}/1</b>
+                        </button>
+                        <button
+                          aria-label={'Burza · ' + c.title}
+                          title={'Výkup · ' + money(price(g, c)) + '/ks'}
+                          onClick={() => go('market', c.id)}
+                        >
+                          Burza ↗
+                        </button>
+                      </div>
                     )
                   })}
+                  {missing && (
+                    <button className="lab-jump" onClick={() => go('bank', 'index', b.id)}>
+                      Index · Koupit oba vzorky <ArrowRight size={13} />
+                    </button>
+                  )}
                   <button
                     className="btn small research"
                     disabled={!!researchJob || missing || g.money < b.cost}

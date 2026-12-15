@@ -17,7 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { advance, defense, ranking, shield, start, slots, type Tone } from './game'
+import { advance, defense, ranking, shield, start, type Tone } from './game'
 import { fresh, restore, write } from './storage'
 import { Avatar, Context, Modal, left, money, num, pages, time, useGame, type Page, type UI } from './ui'
 import { Dashboard, Log, Ranking, Processes, DuelReminder } from './Dashboard'
@@ -27,6 +27,8 @@ import { Hackers } from './Hackers'
 import { QuickBar } from './Terminal'
 import { Guide, SettingsPage, Store } from './System'
 import { Market } from './Market'
+import { activate, blocked, moveFunds, services } from './banking'
+import { LiveStatus } from './LiveStatus'
 import { stock } from './exchange'
 import { chime } from './sound'
 
@@ -155,47 +157,76 @@ function Header({ page, menu }: { page: Page; menu: () => void }) {
   )
 }
 function Warning() {
-  const { g, act, go } = useGame()
+  const { g, act, go, commit } = useGame()
   const t = g.threat
   if (!t) return null
   const a = shield(g)
+  const pending = g.tasks.find((task) => task.op === 'shield' && task.end <= t.at)
   const safe =
-    (g.ally && g.ally.until <= t.at ? g.upgrades.firewall : defense(g)) >= t.power || g.shieldUntil > t.at
+    pending ||
+    (g.ally && g.ally.until <= t.at ? g.upgrades.firewall : defense(g)) >= t.power ||
+    g.shieldUntil > t.at
+  const late = g.time + a.duration > t.at
+  const ready = !blocked(g, 'bastion')
   return (
-    <div className={'threat ' + (safe ? 'safe' : '')}>
+    <div role="alert" className={'threat ' + (safe ? 'safe' : '')}>
       <ShieldAlert size={22} />
       <div>
         <b>
           {g.bots.find((b) => b.id === t.botId)?.name} útočí za {left(t.at, g.time)}
         </b>
         <div>
-          Úroveň útoku {t.power} ·{' '}
-          {safe ? 'Obrana útok zastaví.' : a.disabled || 'Aktivuj štít nebo ulož peníze do banky.'}
+          Síla {t.power} ·{' '}
+          {pending
+            ? 'Štít se aktivuje včas.'
+            : safe
+              ? 'Obrana útok zastaví.'
+              : late
+                ? 'Běžný štít už to nestihne.'
+                : a.disabled || 'Peníze v peněžence jsou v ohrožení.'}
         </div>
       </div>
       {!safe && (
         <>
-          <button className="btn small" disabled={!!a.disabled} onClick={() => act(a)}>
-            Štít · {a.duration} s
-          </button>
-          <button className="btn subtle small" onClick={() => go('bank')}>
-            Banka
-          </button>
+          {!late && !a.disabled && (
+            <button className="btn small" onClick={() => act(a)}>
+              Štít · {a.duration} s
+            </button>
+          )}
+          {(late || a.disabled) && (
+            <button
+              className="btn small"
+              onClick={() =>
+                ready ? commit(activate(g, 'bastion'), 'Okamžitý štít aktivní.') : go('bank', 'bastion')
+              }
+            >
+              {ready ? 'Okamžitý štít · ' + money(services.bastion.cost) : 'Bastion ↗'}
+            </button>
+          )}
+          {g.money > 0 && (
+            <button
+              className="btn subtle small"
+              title="Převést celou peněženku do Centrálu"
+              onClick={() => commit(moveFunds(g, 'money', 'bank', g.money), 'Peníze jsou v Centrálu.')}
+            >
+              Uložit {money(g.money)}
+            </button>
+          )}
         </>
       )}
     </div>
   )
 }
-function Content({ page }: { page: Page }) {
+function Content({ page, section, item }: Route) {
   switch (page) {
     case 'home':
       return <Dashboard />
     case 'network':
-      return <Network />
+      return <Network initialFilter={section} />
     case 'hackers':
       return <Hackers />
     case 'market':
-      return <Market />
+      return <Market initialCategory={section} />
     case 'processes':
       return <Processes />
     case 'ranking':
@@ -204,7 +235,7 @@ function Content({ page }: { page: Page }) {
     case 'software':
       return <Store kind={page} />
     case 'bank':
-      return <Bank />
+      return <Bank initialBank={section} initialTarget={item} />
     case 'log':
       return <Log />
     case 'settings':
@@ -213,13 +244,24 @@ function Content({ page }: { page: Page }) {
       return <Guide />
   }
 }
-function currentPage(): Page {
-  const hash = window.location.hash.slice(1)
-  return Object.hasOwn(pages, hash) ? (hash as Page) : 'home'
+type Route = { page: Page; section?: string; item?: string }
+function currentRoute(): Route {
+  const [p, section, item] = location.hash.slice(1).split('/')
+  if (!Object.hasOwn(pages, p)) return { page: 'home' }
+  try {
+    return {
+      page: p as Page,
+      section: section && decodeURIComponent(section),
+      item: item && decodeURIComponent(item),
+    }
+  } catch {
+    return { page: p as Page }
+  }
 }
 const initial = restore()
 export function App() {
-  const [page, setPage] = useState(currentPage)
+  const [route, setRoute] = useState(currentRoute)
+  const { page } = route
   const [menu, setMenu] = useState(false)
   const [target, setTarget] = useState('')
   const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null)
@@ -255,11 +297,15 @@ export function App() {
     redraw()
     return true
   }
-  function go(p: Page) {
+  function go(p: Page, section?: string, item?: string) {
     setMenu(false)
     setTarget('')
-    if (p !== page) window.location.hash = p
-    setPage(p)
+    const hash = [p, section, item]
+      .filter((v): v is string => !!v)
+      .map(encodeURIComponent)
+      .join('/')
+    if (location.hash !== '#' + hash) location.hash = hash
+    setRoute({ page: p, section, item })
     window.scrollTo(0, 0)
   }
   const api: UI = {
@@ -304,8 +350,9 @@ export function App() {
     function navigate() {
       setMenu(false)
       setTarget('')
-      setPage(currentPage())
-      window.scrollTo(0, 0)
+      const route = currentRoute()
+      setRoute(route)
+      if (!route.section) window.scrollTo(0, 0)
     }
     function escape(e: KeyboardEvent) {
       if (e.key === 'Escape') setMenu(false)
@@ -327,7 +374,8 @@ export function App() {
       prev = now
       const { game: state, sound, paused } = snapshot.current
       if (document.hidden || paused) return
-      const tasks = state.tasks.length,
+      const completing = state.tasks.some((task) => task.end <= state.time + delta + 1e-6),
+        tasks = state.tasks.length,
         threat = state.threat,
         duel = state.duel,
         lastLog = state.logs[0]?.id ?? -1
@@ -340,13 +388,14 @@ export function App() {
         const result = state.logs.find((l) => l.id > lastLog && l.text.includes('Souboj'))
         if (result) toast(result.text, result.tone)
         if (sound) chime(result?.tone === 'success' ? 'done' : 'alert')
-      } else if ((threat && !state.threat) || tasks !== state.tasks.length) {
+      } else if ((threat && !state.threat) || completing || tasks !== state.tasks.length) {
         const log = state.logs[0]
         if (log) toast(log.text, log.tone)
         if (sound) chime(log?.tone === 'danger' ? 'alert' : 'done')
       }
       if (!threat && state.threat && sound) chime('alert')
       if (
+        completing ||
         tasks !== state.tasks.length ||
         threat !== state.threat ||
         duel !== state.duel ||
@@ -428,34 +477,13 @@ export function App() {
               Hru nelze uložit. Zkontroluj úložiště prohlížeče nebo začni novou hru v nastavení.
             </p>
           )}
-          <Warning />
+          {!target && <Warning />}
           {g.duel && <DuelReminder />}
-          <Content page={page} />
+          <Content key={[page, route.section, route.item].join('/')} {...route} />
         </div>
 
         <footer className="sysbar">
-          <button onClick={() => go('processes')}>
-            <span className="dot cash" /> Procesy {g.tasks.length}/{slots(g)}
-          </button>
-          <button onClick={() => go('software')} className="status-firewall">
-            {g.shieldUntil > g.time ? 'Štít ' + left(g.shieldUntil, g.time) : 'Firewall ' + defense(g)}
-          </button>
-          <button onClick={() => go('network')} className={g.trace >= 75 ? 'rust' : ''}>
-            Stopa {g.trace} %{' '}
-            <span className="trace-meter">
-              <i style={{ width: g.trace + '%' }} />
-            </span>
-          </button>
-          {g.ally && (
-            <button className="cash" onClick={() => setTarget(g.ally!.botId)}>
-              Dohoda · {g.bots.find((b) => b.id === g.ally!.botId)?.name} · {left(g.ally.until, g.time)}
-            </button>
-          )}
-          {g.lab?.project && (
-            <button className="steel" onClick={() => go('software')}>
-              Výzkum · {left(g.lab.project.until, g.time)}
-            </button>
-          )}
+          <LiveStatus />
           <button className="sys-log" onClick={() => go('log')}>
             {g.logs[0]?.text}
           </button>
@@ -466,6 +494,7 @@ export function App() {
       </main>
       {target ? (
         <TargetDetails key={target} id={target} close={() => setTarget('')}>
+          <Warning />
           {message}
         </TargetDetails>
       ) : (

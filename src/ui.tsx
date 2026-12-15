@@ -19,7 +19,7 @@ export const pages = {
 export type Page = keyof typeof pages
 export type UI = {
   g: Game
-  go: (p: Page) => void
+  go: (p: Page, section?: string, item?: string) => void
   open: (id: string) => void
   toast: (text: string, tone?: Tone) => void
   act: (action: Action) => void

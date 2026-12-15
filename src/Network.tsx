@@ -1,39 +1,53 @@
 import { Glyph } from './Glyph'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Clock3,
+  Radio,
   Database,
   Fingerprint,
   Pickaxe,
   Search,
-  Server,
+  Gauge,
   ShieldAlert,
   Star,
   Eye,
   Unlock,
 } from 'lucide-react'
-import { actions, owner, income, downloadValue } from './game'
-import { Avatar, Modal, PanelTitle, StatusTag, TraceTag, left, money, num, normalize, useGame } from './ui'
+import { actions, owner, income, downloadValue, vaultValue } from './game'
+import { Avatar, Modal, PanelTitle, StatusTag, left, money, num, normalize, useGame } from './ui'
 import { targetRegion } from './NetworkMap'
 import { HackerDetails } from './Hackers'
 import { categories } from './exchange'
-import { MapPanel, TaskBar } from './Dashboard'
+import { MapPanel } from './Dashboard'
+import { Transmission } from './Transmission'
+import { Immediate, ServerLinks, ServerPlan } from './ServerPlan'
+import { broadcast } from './frequencies'
 
 const pageSize = 24
-const filters = ['Vše', 'Volné', 'Hlídané', 'Těžba', 'Přístup', 'Moje stopy', 'Oblíbené']
-export function Network() {
+const filters = ['Vše', 'Volné', 'Hlídané', 'Těžba', 'Přístup', 'Moje stopy', 'Oblíbené', 'Vysílání']
+const shortcuts = ['all', 'free', 'guarded', 'mining', 'access', 'trace', 'fav', 'signal']
+export function Network({ initialFilter }: { initialFilter?: string }) {
   const { g, open, favorites, go } = useGame()
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState(0)
+  const [filter, setFilter] = useState(Math.max(0, shortcuts.indexOf(initialFilter ?? '')))
+  const radio = broadcast(g)
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState('level')
   const [tier, setTier] = useState('')
   const [district, setDistrict] = useState('')
   const [page, setPage] = useState(0)
   const list = useRef<HTMLElement>(null)
+  function reveal() {
+    list.current?.scrollIntoView({ block: 'start' })
+  }
+  useEffect(() => {
+    if (initialFilter && shortcuts.includes(initialFilter) && initialFilter !== 'signal') {
+      const frame = requestAnimationFrame(reveal)
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [initialFilter])
   const q = normalize(query.trim())
   // Index only static text. The game loop mutates timers and balances five times a second.
   const { districts, index } = useMemo(() => {
@@ -60,6 +74,7 @@ export function Network() {
         t.accessUntil > g.time,
         t.traced,
         favorites.includes(t.id),
+        t.district === radio.district,
       ][filter] &&
       (!tier || t.level === Number(tier)) &&
       (!category || t.specialty === category) &&
@@ -69,7 +84,7 @@ export function Network() {
   targets.sort((a, b) => {
     switch (sort) {
       case 'vault':
-        return (b.refillAt > g.time ? 0 : b.loot) - (a.refillAt > g.time ? 0 : a.loot)
+        return (b.refillAt > g.time ? 0 : vaultValue(g, b)) - (a.refillAt > g.time ? 0 : vaultValue(g, a))
       case 'mining':
         return income(g, b) - income(g, a)
       case 'data':
@@ -79,9 +94,17 @@ export function Network() {
       case 'name':
         return a.name.localeCompare(b.name, 'cs')
       default:
+        if (filter === 4) return a.accessUntil - b.accessUntil
+        if (filter === 3) return a.linkUntil - b.linkUntil
         return a.level - b.level
     }
   })
+  const metric =
+    sort === 'mining' || (filter === 3 && sort !== 'data' && sort !== 'vault')
+      ? 'link'
+      : sort === 'data'
+        ? 'download'
+        : 'drain'
   const pages = Math.ceil(targets.length / pageSize)
   const current = Math.min(page, Math.max(0, pages - 1))
   const offset = current * pageSize
@@ -130,14 +153,42 @@ export function Network() {
   }
   return (
     <div className="stack">
-      <div className="network-tip">
-        <Server size={18} />
-        <span>
-          Na serverech získáš data a dolary. Hlídaný server ti uvolní dohoda s hackerem nebo výhra nad ním.
-        </span>
-        <button className="text-button" onClick={() => go('hackers')}>
-          Hackeři <ArrowRight size={14} />
-        </button>
+      <div className="net-tools">
+        <Transmission
+          inspect={() => {
+            clear()
+            setFilter(7)
+            reveal()
+          }}
+        />
+        <section className="shortlist">
+          <div>
+            <Gauge size={17} /> Dostupné servery <small>Dekodér {g.upgrades.decoder}</small>
+          </div>
+          <div>
+            {[
+              ['vault', 'Trezory'],
+              ['mining', 'Těžba'],
+              ['data', 'Data'],
+              ['fresh', 'Nové uzly'],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                aria-pressed={filter === 1 && sort === value}
+                onClick={() => {
+                  clear()
+                  setSort(value)
+                  setFilter(1)
+                  reveal()
+                }}
+              >
+                {label}
+                <ArrowRight size={13} />
+              </button>
+            ))}
+          </div>
+          <span>Seřadí volné servery podle výnosu nebo návštěv.</span>
+        </section>
       </div>
       <MapPanel expanded visibleIds={targets.map((t) => t.id)} />
       <section className="panel nodes" ref={list}>
@@ -151,6 +202,22 @@ export function Network() {
         >
           Adresář · {targets.length}
         </PanelTitle>
+        {filter === 5 && (
+          <div className="trace-info">
+            <span>Vyber server a smaž stopy. Přístup tím skončí, těžba poběží dál.</span>
+            <button className="text-button" onClick={() => go('bank', 'mlha')}>
+              Mlha · Útlum stopy <ArrowRight size={14} />
+            </button>
+          </div>
+        )}
+        {filter === 7 && (
+          <div className="trace-info">
+            <span>
+              {radio.name} · {radio.district} · {left(radio.until, g.time)}
+              {radio.tuned ? ' · Naladěno' : ''}
+            </span>
+          </div>
+        )}
         <div className="filters">
           <div>
             {filters.map((name, i) => (
@@ -171,7 +238,7 @@ export function Network() {
             <Search size={16} />
             <input
               aria-label="Hledat podle IP, názvu, oblasti nebo vlastností"
-              placeholder="Server, IP, čtvrť, strážce…"
+              placeholder="Název, IP, čtvrť…"
               type="search"
               value={query}
               onChange={(e) => {
@@ -235,9 +302,9 @@ export function Network() {
             <option value="level">Podle úrovně</option>
             <option value="fresh">Neprozkoumané</option>
             <option value="name">Podle názvu</option>
-            <option value="vault">Nejbohatší trezor</option>
-            <option value="mining">Nejlepší těžba</option>
-            <option value="data">Nejcennější data</option>
+            <option value="vault">Stav trezoru</option>
+            <option value="mining">Výnos těžby</option>
+            <option value="data">Cena dat</option>
           </select>
           <button className="text-button" onClick={clear}>
             Zrušit filtry
@@ -252,6 +319,8 @@ export function Network() {
             <span className="node-name">
               <b>{t.name}</b>
               <small className="mono">{t.ip}</small>
+              {filter === 4 && <small className="cash">Přístup · {left(t.accessUntil, g.time)}</small>}
+              {filter === 3 && <small className="cash">Těžba · {left(t.linkUntil, g.time)}</small>}
               {guards.has(t.id) && (
                 <small className={guards.get(t.id)?.id === g.ally?.botId ? 'cash' : 'amber'}>
                   Hlídá {guards.get(t.id)?.name}
@@ -259,6 +328,9 @@ export function Network() {
               )}
             </span>
             <span className="node-icons">
+              {t.district === radio.district && (
+                <Radio size={16} aria-label="Vysílání" className={radio.tuned ? 'cash' : 'amber'} />
+              )}
               {favorites.includes(t.id) && (
                 <Star size={15} fill="currentColor" aria-label="Oblíbené" className="amber" />
               )}
@@ -268,14 +340,24 @@ export function Network() {
               {t.visits > 0 && <Eye size={16} aria-label="Navštíveno" />}
             </span>
             <span className="specialty">{t.specialty}</span>
-            <span className="yield mono cash">
-              {sort === 'mining'
+            <span
+              className="yield mono cash"
+              title={
+                {
+                  link: 'Těžba za sekundu',
+                  download: 'Odměna za data',
+                  drain: 'Obsah trezoru nebo čas do doplnění',
+                }[metric]
+              }
+            >
+              <Glyph name={metric} size={15} />
+              {metric === 'link'
                 ? money(income(g, t)) + '/s'
-                : sort === 'data'
+                : metric === 'download'
                   ? money(downloadValue(t, g))
                   : t.refillAt > g.time
                     ? left(t.refillAt, g.time)
-                    : money(t.loot)}
+                    : money(vaultValue(g, t))}
             </span>
             <small>{t.district || 'Ústředí'}</small>
             <StatusTag level={t.level} />
@@ -283,7 +365,26 @@ export function Network() {
           </button>
         ))}
         {pager}
-        {!targets.length && <p className="empty">Žádný uzel neodpovídá filtru.</p>}
+        {!targets.length && (
+          <div className="empty">
+            <p>
+              {!q && !tier && !category && !district && filter === 5
+                ? 'Nikde nemáš stopy.'
+                : !q && !tier && !category && !district && filter === 6
+                  ? 'Ulož si server hvězdičkou v jeho detailu.'
+                  : 'Žádný uzel neodpovídá filtru.'}
+            </p>
+            <button
+              className="btn small"
+              onClick={() => {
+                clear()
+                setFilter(1)
+              }}
+            >
+              Zobrazit volné servery <ArrowRight size={14} />
+            </button>
+          </div>
+        )}
       </section>
     </div>
   )
@@ -297,7 +398,7 @@ export function TargetDetails({
   close: () => void
   children: ReactNode
 }) {
-  const { g, go, act, favorite, favorites, open } = useGame()
+  const { g, go, favorite, favorites, open } = useGame()
   const t = g.targets.find((t) => t.id === id)!
   const bot = g.bots.find((b) => b.id === id)
   if (bot)
@@ -306,6 +407,7 @@ export function TargetDetails({
         {children}
       </HackerDetails>
     )
+  const radio = broadcast(g)
   const guard = owner(g, t)
   const job = g.tasks.find((job) => job.targetId === id)
   const pinned = favorites.includes(id)
@@ -360,6 +462,7 @@ export function TargetDetails({
         <span>{t.visits ? 'Průniky · ' + num(t.visits) : 'Nový uzel'}</span>
       </div>
       {t.trait && <div className="tradeoff">{t.trait}</div>}
+      {t.district === radio.district && <Transmission compact />}
       <div className="target-info">
         {access && (
           <span className="cash">
@@ -386,49 +489,11 @@ export function TargetDetails({
           <ArrowRight size={15} />
         </button>
       )}
-      {g.threat && (
-        <button className="btn subtle small" onClick={() => go('processes')}>
-          Příchozí útok za {left(g.threat.at, g.time)} · Obrana
-        </button>
+      {!job && !locked && (!guard || guard.id === g.ally?.botId) && options[0].disabled && !access && (
+        <p>{options[0].disabled}</p>
       )}
-      {job ? (
-        <TaskBar task={job} />
-      ) : (
-        !locked && !guard && options[0].disabled && !access && <p>{options[0].disabled}</p>
-      )}
-      <div className="options">
-        {options.map((a) => {
-          const done =
-            (access && a.op === 'breach') ||
-            (a.op === 'drain' && t.refillAt > g.time) ||
-            (a.op === 'download' && t.downloaded && access) ||
-            (a.op === 'link' && t.linkUntil > g.time)
-          return (
-            <button
-              key={a.op}
-              className="option"
-              data-op={a.op}
-              disabled={!!a.disabled}
-              onClick={() => act(a)}
-              title={a.disabled || a.description}
-            >
-              <Glyph name={a.op} size={22} />
-              <span>
-                <strong>{a.title}</strong>
-                <small>{done && !locked && !job ? a.disabled : a.description}</small>
-                {a.op === 'download' && !done && <small className="blue">+1 vzorek · {feature.title}</small>}
-              </span>
-              <div>
-                <span>
-                  <Clock3 size={13} />
-                  {a.duration} s
-                </span>
-                <TraceTag value={a.trace} />
-              </div>
-            </button>
-          )
-        })}
-      </div>
+      {job ? <ServerPlan job={job} t={t} /> : <Immediate t={t} options={options} locked={locked} />}
+      <ServerLinks t={t} />
       {children}
     </Modal>
   )

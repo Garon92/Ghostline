@@ -14,6 +14,7 @@ export type Side = 'buy' | 'sell'
 type Point = { bid: number; ask: number; volume: number }
 export interface Book extends Point {
   history: Point[]
+  previous?: { demand: number; shock: number; noise: number }
   bidSize: number
   askSize: number
   buyer: string
@@ -66,6 +67,8 @@ const bulletins = [
   ['Přerušené spoje potřebují náhradní trasy.', 'Zveřejnili plán servisních šachet.'],
 ]
 export const reference = (c: Category) => c.base * 4
+const floorBid = (c: Category) => Math.round(reference(c) * 0.35)
+const maxBid = (c: Category) => reference(c) * 2
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x))
 function random(s: ExchangeState, n: number) {
   s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0
@@ -172,16 +175,27 @@ function tradeFlow(g: Game, s: ExchangeState, time: number) {
   })
   s.tape.length = Math.min(40, s.tape.length)
 }
+// A zero-noise indication uses exactly the same caps and rounding as the
+// auction. Reading it never draws from the simulation's random stream.
+function clearing(b: Book, c: Category, extraDemand = 0, noise = 0) {
+  const ref = reference(c)
+  const flow = clamp((b.demand + extraDemand) * 2, -25, 25)
+  const pressure = clamp(flow + b.shock + noise, -38, 38)
+  const next = Math.round(b.bid + (ref - b.bid) * 0.24 + (ref * pressure) / 100)
+  return { bid: clamp(next, floorBid(c), maxBid(c)), pressure }
+}
+export function indication(b: Book, c: Category, extraDemand = 0) {
+  return clearing(b, c, extraDemand).bid
+}
 function reprice(s: ExchangeState) {
   for (const c of categories) {
-    const b = s.books[c.id],
-      ref = reference(c)
+    const b = s.books[c.id]
     b.history.push({ bid: b.bid, ask: b.ask, volume: b.volume })
     if (b.history.length > 30) b.history.shift()
-    const flow = clamp(b.demand * 2, -25, 25)
-    const pressure = clamp(flow + b.shock + random(s, 9) - 4, -38, 38)
-    const next = Math.round(b.bid + (ref - b.bid) * 0.24 + (ref * pressure) / 100)
-    b.bid = clamp(next, Math.round(ref * 0.35), ref * 2)
+    const noise = random(s, 9) - 4
+    b.previous = { demand: b.demand, shock: b.shock, noise }
+    const { bid, pressure } = clearing(b, c, 0, noise)
+    b.bid = bid
     b.ask = b.bid + Math.ceil(b.bid * (0.035 + Math.abs(pressure) * 0.0015))
     const desk = random(s, desks.length)
     b.buyer = desks[desk]
@@ -314,6 +328,50 @@ export function marketTrade(g: Game, c: Category, side: Side, n: number, quote: 
 export const sell = (g: Game, c: Category, n: number, quote: number) => marketTrade(g, c, 'sell', n, quote)
 export const buySamples = (g: Game, c: Category, n: number, quote: number) =>
   marketTrade(g, c, 'buy', n, quote)
+function fillSize(b: Book, side: Side, n: number, limit: number) {
+  if (side === 'buy') return limit >= b.ask ? Math.min(n, b.askSize) : 0
+  return limit <= b.bid ? Math.min(n, b.bidSize) : 0
+}
+
+// Report only the part that can settle at the current quote. The rest of
+// a limit order is escrow, never projected profit at a hypothetical price.
+export function previewTrade(g: Game, c: Category, side: Side, n: number, limit?: number) {
+  const b = book(g, c)
+  const buy = side === 'buy'
+  const unit = buy ? b.ask : b.bid
+  const reason = invalid(g, c, side, n, limit ?? unit)
+  if (reason) return { reason } as const
+  if (limit !== undefined && exchange(g).orders.length >= 24)
+    return { reason: 'Máš už 24 otevřených pokynů.' } as const
+  const filled = fillSize(b, side, n, limit ?? unit)
+  const waiting = n - filled
+  if (limit === undefined && waiting) return { reason: 'Sniž množství nebo použij limit.' } as const
+  const amount = unit * filled
+  const reserved = buy ? waiting * (limit ?? 0) : 0
+  const basis = buy ? amount : unitCost(g, c, filled)
+  const result = b.bid * filled - basis
+  const estimate = indication(b, c, buy ? filled : -filled)
+  const impact = estimate - indication(b, c)
+  // Quotes always include at least the minimum spread above the bid.
+  const lowerAsk = floorBid(c) + Math.ceil(floorBid(c) * 0.035)
+  const unreachable = limit !== undefined && (buy ? limit < lowerAsk : limit > maxBid(c))
+  return {
+    reason: null,
+    filled,
+    waiting,
+    unit,
+    amount,
+    reserved,
+    result,
+    basis,
+    estimate,
+    impact,
+    unreachable,
+    balance: g.money + (buy ? -amount - reserved : amount),
+    breakEven: filled ? Math.ceil(basis / filled) : null,
+  } as const
+}
+
 function matchOrders(g: Game) {
   const s = exchange(g)
   // Better prices execute first, then the oldest instruction.
@@ -323,10 +381,7 @@ function matchOrders(g: Game) {
       : a.side.localeCompare(b.side),
   )
   for (const o of s.orders) {
-    const b = s.books[o.category],
-      buy = o.side === 'buy'
-    if (buy ? o.limit < b.ask : o.limit > b.bid) continue
-    const amount = Math.min(o.remaining, buy ? b.askSize : b.bidSize)
+    const amount = fillSize(s.books[o.category], o.side, o.remaining, o.limit)
     if (amount)
       execute(
         g,

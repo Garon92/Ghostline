@@ -1,7 +1,7 @@
 import { EquipmentArt } from './EquipmentArt'
 import { Lab } from './ResearchPanel'
 import { playerPortraits } from './storage'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   CircleCheck,
@@ -19,6 +19,14 @@ import { Avatar, Modal, PanelTitle, money, useGame } from './ui'
 export function Store({ kind }: { kind: 'hardware' | 'software' }) {
   const { g, commit, go } = useGame()
   const hard = kind === 'hardware'
+  useEffect(() => {
+    if (!hard && location.hash === '#software/lab') {
+      const id = requestAnimationFrame(() =>
+        document.querySelector('.lab')?.scrollIntoView({ block: 'start' }),
+      )
+      return () => cancelAnimationFrame(id)
+    }
+  }, [hard])
   return (
     <div className="stack">
       <div className="split">
@@ -27,6 +35,14 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
             ? 'Vylepšení zrychlí nové procesy a rozšíří jejich kapacitu.'
             : 'Vyšší verze otevřou nové cíle a zlepší tvoji obranu.'}
         </span>
+        {!hard && (
+          <button
+            className="text-button"
+            onClick={() => document.querySelector('.lab')?.scrollIntoView({ block: 'start' })}
+          >
+            Výzkum ↓
+          </button>
+        )}
         <button onClick={() => go('bank')} className="text-button cash">
           <Wallet size={16} />
           {money(g.money)}
@@ -98,6 +114,18 @@ const guide = [
     'Stiskni /, napiš Nexus-01 a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu na dvě minuty. Pak smaž stopy. Přístup tím uzavřeš, těžba poběží dál.',
   ],
   [
+    'Jak naplánovat několik akcí?',
+    'Před průnikem si můžeš přidat až tři další kroky. Uvidíš celkovou dobu, odměnu a horní odhad stopy. Tlačítkem Spustit plán potvrdíš i průnik. Křížek u kroku odebere i vše za ním. Za běhu jde frontu měnit. Z dolní lišty se na server vrátíš kliknutím na odpočet. Na dalším serveru si můžeš načíst minulý plán a upravit ho.',
+  ],
+  [
+    'Kdy se plán zastaví?',
+    'Každý krok se znovu ověří těsně před spuštěním. Když přístup vyprší nebo hrozí 100 % stopy, další riziková akce se nespustí. Důvod najdeš v logu. Stopy maž jako poslední, smazáním přístup uzavřeš. U ručně spuštěné akce můžeš riziko potvrdit.',
+  ],
+  [
+    'Jak využít vysílání?',
+    'Každé dvě minuty zachytíš signál z jiné čtvrti. V sekci Servery nebo na serveru v dané čtvrti si vysílání můžeš zdarma naladit. Změna platí jen tam. Třeba Pirátské vysílání zdvojnásobí odměnu za data, stahování ale zabere o polovinu víc času. Rozběhnutou akci změna vysílání neovlivní. U dalších kroků fronty rozhoduje čas zahájení každého z nich.',
+  ],
+  [
     'Kdo hlídá server?',
     'V síti je 512 serverů a 100 hackerů. Na serverech získáváš peníze a data. Hackeři hlídají část sítě, obchodují a soupeří o reputaci. Na začátku hlídá Endstop těžař Koi. Otevři jeho profil přímo ze serveru a rozhodni se mezi dohodou a soubojem. Volné servery najdeš přes filtr Volné.',
   ],
@@ -130,8 +158,12 @@ const guide = [
     'Z peněženky platíš za vybavení, dohody i burzovní obchody. Rezervu převeď do banky, kde ji neohrozí útok ani pokuta. Účet u Centrálu už máš. Kobalt nabízí 10 % za dvouminutový vklad, při dřívějším výběru ztratíš 5 %. Bastion zapne okamžitý štít a Mlha urychlí pokles stopy. Službu platíš z účtu příslušné banky.',
   ],
   [
+    'Která banka se mi hodí?',
+    'V Bankách klikni na Porovnat. Rift přidá 35 sekund běžící těžbě za $165. Při výnosu $5 za sekundu dostaneš za prodloužení $175, pokud těžba vydrží. Most prodlouží otevřený přístup o 45 sekund za $80. Kvant za $180 zkrátí zahájený výzkum o 20 sekund. Index prodává dvojice vzorků pro výzkum se slevou podle aktuálních cen burzy.',
+  ],
+  [
     'Jak se bránit?',
-    'Čím vyšší je tvoje stopa, tím víc pozornosti přitahuješ. Při 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V sekci Servery vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Firewall odrazí útok své nebo nižší úrovně. Na silnější útok zareaguj štítem v Procesech. Aktivace trvá čtyři sekundy.',
+    'Čím vyšší je tvoje stopa, tím víc pozornosti přitahuješ. Při 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V sekci Servery vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Firewall odrazí útok své nebo nižší úrovně. Pokud ti zbývají čtyři sekundy, stihneš spustit štít. Z varování můžeš také převést obsah peněženky do Centrálu. Okamžitý štít vyžaduje předem nabitý účet u Bastionu.',
   ],
   [
     'Co vylepšovat?',
@@ -139,7 +171,7 @@ const guide = [
   ],
   [
     'Jak používat terminál?',
-    'Stiskni / nebo Ctrl+K. Zadej jméno hackera, název serveru či herní IP. Příkaz random vybere volný cíl, signal otevře zdroj zachyceného signálu, status vypíše stav a help ukáže další příkazy. Šipkami nahoru a dolů procházíš návrhy nebo historii.',
+    'Stiskni / nebo Ctrl+K. Zadej jméno hackera, název serveru či herní IP. Příkaz random vybere volný cíl, signal otevře zdroj zachyceného signálu, status vypíše stav a help ukáže další příkazy. Zkratky trace, mining, access a fav otevřou tvoje stopy, těžby, přístupy a oblíbené servery. Příkaz live zobrazí čtvrť s vysíláním. Šipkami nahoru a dolů procházíš návrhy nebo historii.',
   ],
   [
     'Jak se hra ukládá?',

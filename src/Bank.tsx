@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   ArrowRightLeft,
@@ -7,6 +7,12 @@ import {
   FolderClock,
   Hourglass,
   LockKeyhole,
+  Clock3,
+  CircuitBoard,
+  FlaskConical,
+  Layers3,
+  Search,
+  Columns3,
   ShieldCheck,
   Vault,
   Wallet,
@@ -15,9 +21,9 @@ import {
   activate,
   balance,
   bankTotal,
-  blocked,
   cancelTerm,
-  cooldown,
+  requirement,
+  sampleQuote,
   exitFee,
   interest,
   isOpen,
@@ -32,10 +38,11 @@ import {
   serviceReady,
   services,
   type Account,
-  type Partner,
   type Purse,
 } from './banking'
-import { left, money, PanelTitle, pct, time, useGame } from './ui'
+import { blueprints } from './lab'
+import { income } from './game'
+import { left, normalize, money, PanelTitle, pct, time, useGame } from './ui'
 import './bank.css'
 
 // A separate die and line engraving for each institution. These never change on the game clock.
@@ -58,6 +65,26 @@ const seals = {
   mlha: {
     mark: 'M1 17 15 6h29l-8 7H17l-5 4zm0 10 14-11h32L33 27H22l5-4H17l-5 4zm3 10 8-7h19l5-4h11L33 37zm8 7 5-4h12l-5 4z',
     petals: 3,
+    twist: 8,
+  },
+  rift: {
+    mark: 'M4 13 24 2l20 11-7 4-13-7-13 7zm0 5 7 4v9l9 5V24l-6-4 10-6 10 6-7 4v22L4 33zm40 0v15L31 41v-8l6-4v-7z',
+    petals: 5,
+    twist: 6,
+  },
+  most: {
+    mark: 'M3 9h8v6l10 10v10L11 25v15H3zm42 0h-8v6L27 25v10l10-10v15h8zM15 5h18v6l-9 9-9-9z',
+    petals: 9,
+    twist: 4,
+  },
+  kvant: {
+    mark: 'M24 1 43 12 35 17 24 11 13 17 5 12zm-20 15 8 5v8l12 7 12-7v-8l8-5v18L24 46 4 34zm12 5 8-5 8 5v6l-8 5-8-5z',
+    petals: 4,
+    twist: 7,
+  },
+  index: {
+    mark: 'M4 12 36 3l8 5-32 10zm0 6 8 5 32-10v7l-32 10-8-5zm0 12 8 5 32-10v7l-32 10-8-5z',
+    petals: 7,
     twist: 8,
   },
 }
@@ -114,9 +141,18 @@ const bankEngravings = {
   kobalt: engraving('kobalt'),
   bastion: engraving('bastion'),
   mlha: engraving('mlha'),
+  rift: engraving('rift'),
+  most: engraving('most'),
+  kvant: engraving('kvant'),
+  index: engraving('index'),
 }
 
 const offers = {
+  bank: {
+    icon: Vault,
+    title: 'Běžný účet',
+    text: 'Bezpečná rezerva bez úroků. Vklady, převody i výběry jsou zdarma a peníze máš hned k dispozici.',
+  },
   kobalt: {
     icon: Hourglass,
     title: 'Termínovaný vklad',
@@ -125,12 +161,32 @@ const offers = {
   bastion: {
     icon: ShieldCheck,
     title: services.bastion.title,
-    text: `Za ${money(services.bastion.cost)} odrazíš útoky hackerů na ${services.bastion.duration} s. Štít se zapne hned a nezabere proces. Další nákup za ${cooldown} s.`,
+    text: `Za ${money(services.bastion.cost)} odrazíš útoky hackerů na ${services.bastion.duration} s. Štít se zapne hned a nezabere proces.`,
   },
   mlha: {
     icon: Fingerprint,
     title: services.mlha.title,
-    text: `Za ${money(services.mlha.cost)} snížíš digitální stopu o 1 bod navíc každou sekundu po dobu ${services.mlha.duration} s. Další nákup za ${cooldown} s.`,
+    text: `Za ${money(services.mlha.cost)} snížíš digitální stopu o 1 bod navíc každou sekundu po dobu ${services.mlha.duration} s.`,
+  },
+  rift: {
+    icon: CircuitBoard,
+    title: services.rift.title,
+    text: 'Přidej 35 s k jedné běžící těžbě. Při útoku nebo naplnění stopy můžeš o těžbu přijít.',
+  },
+  most: {
+    icon: Clock3,
+    title: services.most.title,
+    text: 'Prodluž přístup k jednomu serveru o 45 s. Data ani trezor se tím neobnoví. Smazání stop přístup ukončí.',
+  },
+  kvant: {
+    icon: FlaskConical,
+    title: services.kvant.title,
+    text: 'Zkrať probíhající výzkum modulu o 20 s. V posledních 20 s už projekt urychlit nelze.',
+  },
+  index: {
+    icon: Layers3,
+    title: services.index.title,
+    text: 'Kup oba vzorky pro vybraný modul za aktuální cenu na burze. Banka doplatí polovinu rozdílu mezi nákupem a prodejem.',
   },
 }
 
@@ -221,15 +277,63 @@ function Savings() {
   )
 }
 
-function AccountCard({ id, fund }: { id: Partner; fund: (id: Partner) => void }) {
-  const { g, commit } = useGame()
+type Transfer = (id: Account, needed?: number, withdraw?: boolean) => void
+
+function AccountCard({
+  id,
+  fund,
+  initialTarget,
+  compact,
+  show,
+}: {
+  id: Account
+  fund: Transfer
+  initialTarget?: string
+  compact: boolean
+  show: () => void
+}) {
+  const { g, commit, go } = useGame()
   const { icon: Icon, title, text } = offers[id]
+  const [picked, setPicked] = useState(initialTarget ?? '')
   const available = balance(g, id)
   const opened = isOpen(g, id)
-  const required = id === 'kobalt' ? savings.min : services[id].cost
-  const reason = id !== 'kobalt' && blocked(g, id)
-  const activeUntil = id !== 'kobalt' ? serviceEnd(g, id) : 0
-  const readyAt = id !== 'kobalt' ? serviceReady(g, id) : 0
+  const service = id === 'bank' || id === 'kobalt' ? null : id
+  const serverAction = id === 'rift' || id === 'most'
+  const field = id === 'rift' ? 'linkUntil' : 'accessUntil'
+  const servers = serverAction ? g.targets.filter((t) => !t.bot && t[field] > g.time) : []
+  const project = g.lab?.project
+  const recipe = blueprints.find((b) => b.id === project?.id)
+  const target =
+    id === 'index'
+      ? (blueprints.find((b) => b.id === picked)?.id ?? blueprints[0].id)
+      : id === 'kvant'
+        ? (project?.id ?? '')
+        : picked || servers[0]?.id || ''
+  const selected = servers.find((t) => t.id === target)
+  const quote = id === 'index' ? sampleQuote(g, target) : null
+  const required = quote?.cost ?? (service ? services[service].cost : id === 'kobalt' ? savings.min : 0)
+  const reason = service && requirement(g, service, target)
+  const activeUntil = service ? serviceEnd(g, service) : 0
+  const readyAt = service ? serviceReady(g, service) : 0
+  const price = id === 'bank' ? 'Zdarma' : (id === 'kobalt' ? 'Od ' : '') + money(required)
+  if (compact)
+    return (
+      <button className="bank-row" data-bank={id} onClick={show}>
+        <BankMark id={id} />
+        <span>
+          <b>{names[id]}</b>
+          <small>
+            {title}
+            {quote && ' · ' + quote.title}
+          </small>
+        </span>
+        <span>
+          {price}
+          <small>{opened ? 'Účet · ' + money(available) : 'Bez účtu'}</small>
+        </span>
+        <ArrowRight size={16} />
+      </button>
+    )
   return (
     <section className="bank-offer panel" data-bank={id}>
       <div className="bank-plate">
@@ -253,12 +357,86 @@ function AccountCard({ id, fund }: { id: Partner; fund: (id: Partner) => void })
         </b>
         <p>{text}</p>
       </div>
-      {!opened ? (
+      <div className="bank-rate">
+        <b>{price}</b>
+        <span>
+          {service
+            ? 'Jednou za ' + services[service].cooldown + ' s'
+            : id === 'kobalt'
+              ? '+10 % za 120 s'
+              : 'Bez omezení'}
+        </span>
+      </div>
+      {serverAction && servers.length > 0 && (
+        <select
+          aria-label={'Server · ' + names[id]}
+          data-action="target"
+          value={selected?.id ?? ''}
+          onChange={(e) => setPicked(e.target.value)}
+        >
+          {!selected && <option value="">Vyber server</option>}
+          {servers.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} · {left(t[field], g.time)}
+            </option>
+          ))}
+        </select>
+      )}
+      {selected && id === 'rift' && (
+        <small>
+          Při současném výkonu navíc {money(income(g, selected) * services.rift.duration)} před odečtením
+          ceny.
+        </small>
+      )}
+      {id === 'kvant' && recipe && project && (
+        <small>
+          {recipe.title} · zbývá {left(project.until, g.time)}
+        </small>
+      )}
+      {quote && (
+        <>
+          <select
+            aria-label="Vzorky pro modul"
+            data-action="target"
+            value={target}
+            onChange={(e) => setPicked(e.target.value)}
+          >
+            {blueprints.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title} · {money(sampleQuote(g, b.id)!.cost)}
+              </option>
+            ))}
+          </select>
+          <small>
+            {quote.legs.map((l) => l.category.title).join(' + ')} · banka přidá {money(quote.discount)}.
+          </small>
+        </>
+      )}
+      {reason && readyAt <= g.time && (
+        <small className="bank-condition">
+          {reason}
+          {((serverAction && !servers.length) || (id === 'kvant' && !project)) && (
+            <button className="text-button" onClick={() => go(serverAction ? 'network' : 'software')}>
+              {serverAction ? 'Servery' : 'Software'} <ArrowRight size={13} />
+            </button>
+          )}
+        </small>
+      )}
+      {id === 'bank' ? (
+        <div className="bank-options">
+          <button className="btn small subtle" onClick={() => fund('bank')}>
+            Vklad
+          </button>
+          <button className="btn small subtle" onClick={() => fund('bank', 0, true)}>
+            Výběr
+          </button>
+        </div>
+      ) : !opened ? (
         <button
           className="btn small subtle"
           data-action="open"
           onClick={() => {
-            if (commit(openAccount(g, id), names[id] + ' · účet otevřen.')) fund(id)
+            if (commit(openAccount(g, id), names[id] + ' · účet otevřen.')) fund(id, required)
           }}
         >
           Otevřít účet zdarma
@@ -266,34 +444,35 @@ function AccountCard({ id, fund }: { id: Partner; fund: (id: Partner) => void })
         </button>
       ) : id === 'kobalt' && (g.banking?.term || available >= required) ? (
         <Savings key={g.banking?.term?.end ?? 0} />
-      ) : readyAt > g.time ? (
+      ) : service && readyAt > g.time ? (
         <div className="bank-progress">
           {activeUntil > g.time && (
             <strong className="cash">Aktivní ještě {left(activeUntil, g.time)}</strong>
           )}
           <span>Další nákup za {left(readyAt, g.time)}</span>
           <div className="track">
-            <i style={{ width: pct(1 - (readyAt - g.time) / cooldown) }} />
+            <i style={{ width: pct(1 - (readyAt - g.time) / services[service].cooldown) }} />
           </div>
         </div>
       ) : available < required ? (
-        <button className="btn small subtle" data-action="fund" onClick={() => fund(id)}>
+        <button
+          className="btn small subtle"
+          data-action="fund"
+          onClick={() => fund(id, required - available)}
+        >
           Doplnit {money(required - available)}
           <ArrowRight size={14} />
         </button>
       ) : (
-        id !== 'kobalt' && (
-          <>
-            {reason && <small>{reason}</small>}
-            <button
-              className="btn small"
-              data-action="activate"
-              disabled={!!reason}
-              onClick={() => commit(activate(g, id), title + ' · aktivní.')}
-            >
-              Aktivovat · {money(required)}
-            </button>
-          </>
+        service && (
+          <button
+            className="btn small"
+            data-action="activate"
+            disabled={!!reason}
+            onClick={() => commit(activate(g, service, target, required), title + ' · hotovo.')}
+          >
+            {quote ? 'Koupit' : 'Aktivovat'} · {money(required)}
+          </button>
         )
       )}
     </section>
@@ -334,11 +513,39 @@ function History() {
 
 const modes = ['Vložit do banky', 'Vybrat z banky', 'Mezi účty']
 const actions = ['Vložit', 'Vybrat', 'Převést']
-export function Bank() {
-  const { g, commit } = useGame()
+const allBanks: Account[] = ['bank', ...partners]
+export function Bank({ initialBank, initialTarget }: { initialBank?: string; initialTarget?: string } = {}) {
+  const { g, commit, go, open } = useGame()
+  const origin = g.targets.find((t) => !t.bot && t.id === initialTarget)
+  const [search, setSearch] = useState('')
+  const [mine, setMine] = useState(false)
+  const [compact, setCompact] = useState(false)
+  const [focus, setFocus] = useState<Account | undefined>(() => allBanks.find((id) => id === initialBank))
+  const directory = useRef<HTMLDivElement>(null)
+  function show(id?: Account) {
+    setCompact(false)
+    setFocus(id)
+    setMine(false)
+    setSearch('')
+    if (id) requestAnimationFrame(() => directory.current?.scrollIntoView({ block: 'start' }))
+  }
+  useEffect(() => {
+    if (!allBanks.some((id) => id === initialBank)) return
+    const frame = requestAnimationFrame(() => directory.current?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [initialBank, initialTarget])
+  const matches = allBanks.filter((id) => {
+    if (focus) return id === focus
+    if (mine && !isOpen(g, id)) return false
+    return normalize([names[id], offers[id].title, offers[id].text].join(' ')).includes(
+      normalize(search.trim()),
+    )
+  })
   const [mode, setMode] = useState(0)
   const [amount, setAmount] = useState('')
-  const [account, setAccount] = useState<Account>('bank')
+  const [account, setAccount] = useState<Account>(
+    () => allBanks.find((id) => id === initialBank && isOpen(g, id)) ?? 'bank',
+  )
   const [other, setOther] = useState<Account>('bank')
   const input = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLElement>(null)
@@ -347,18 +554,17 @@ export function Bank() {
   const to: Purse = mode === 1 ? 'money' : mode === 2 ? other : account
   const total = balance(g, from)
   const valid = Number.isSafeInteger(Number(amount)) && Number(amount) > 0 && Number(amount) <= total
-  function fund(id: Partner) {
-    const required = (id === 'kobalt' ? savings.min : services[id].cost) - balance(g, id)
+  function fund(id: Account, required = 0, withdraw = false) {
     const alternative = accounts.find((other) => other !== id && balance(g, other) >= required)
     if (g.money < required && alternative) {
       setMode(2)
       setAccount(alternative)
       setOther(id)
     } else {
-      setMode(0)
+      setMode(withdraw ? 1 : 0)
       setAccount(id)
     }
-    setAmount(String(required))
+    setAmount(required ? String(required) : '')
     form.current?.scrollIntoView({ block: 'center' })
     input.current?.focus({ preventScroll: true })
   }
@@ -373,7 +579,6 @@ export function Bank() {
           <strong className="cash">{money(g.money)}</strong>
         </div>
         <div className="bank-central">
-          {bankEngravings.bank}
           <small>
             <BankMark id="bank" />
             {names.bank}
@@ -462,8 +667,10 @@ export function Bank() {
               e.preventDefault()
               if (commit(moveFunds(g, from, to, Number(amount)), 'Převod dokončen.')) {
                 setAmount('')
-                if (to !== 'bank' && to !== 'money')
-                  document.querySelector('[data-bank="' + to + '"]')?.scrollIntoView({ block: 'nearest' })
+                if (to !== 'bank' && to !== 'money') {
+                  if (!matches.includes(to) || compact) show(to)
+                  else document.querySelector('[data-bank="' + to + '"]')?.scrollIntoView({ block: 'center' })
+                }
               }
             }}
           >
@@ -493,15 +700,92 @@ export function Bank() {
           </form>
           <small className={Number(amount) > total ? 'amber' : ''}>
             K dispozici · {money(total)}
-            {Number(amount) > total && ' · Nedostatek peněz'}
+            {!total
+              ? from === 'money'
+                ? ' · Peněženka je prázdná.'
+                : ' · Účet je prázdný.'
+              : Number(amount) > total
+                ? ' · Chybí ' + money(Number(amount) - total)
+                : amount && !valid
+                  ? ' · Zadej celé dolary od $1.'
+                  : ''}
           </small>
           <p>Platíš z peněženky. Všechny účty chrání peníze před útoky i pokutami.</p>
         </div>
       </section>
-      <div className="bank-partners">
-        {partners.map((id) => (
-          <AccountCard key={id} id={id} fund={fund} />
-        ))}
+      <div className="bank-directory" ref={directory}>
+        <div className="bank-filter">
+          <label>
+            <Search size={16} />
+            <input
+              aria-label="Hledat banku nebo službu"
+              type="search"
+              value={search}
+              placeholder="Banka nebo služba"
+              onChange={(e) => {
+                setFocus(undefined)
+                setSearch(e.target.value)
+              }}
+            />
+          </label>
+          <div className="tabs">
+            <button className={'tag' + (!mine && !focus ? ' selected' : '')} onClick={() => show()}>
+              Všechny · {allBanks.length}
+            </button>
+            <button
+              className={'tag' + (mine ? ' selected' : '')}
+              onClick={() => {
+                setMine(true)
+                setFocus(undefined)
+                setSearch('')
+              }}
+            >
+              Moje účty · {accounts.length}
+            </button>
+            <button
+              className={'tag' + (compact ? ' selected' : '')}
+              aria-pressed={compact}
+              onClick={() => {
+                setCompact(!compact)
+                setFocus(undefined)
+              }}
+            >
+              <Columns3 size={14} />
+              {compact ? 'Karty' : 'Porovnat'}
+            </button>
+          </div>
+        </div>
+        {focus &&
+          focus === initialBank &&
+          (origin ? (
+            <button className="text-button bank-return" onClick={() => open(origin.id)}>
+              ← Zpět na {origin.name}
+            </button>
+          ) : focus === 'kvant' || focus === 'index' ? (
+            <button className="text-button bank-return" onClick={() => go('software', 'lab')}>
+              ← Zpět k výzkumu
+            </button>
+          ) : null)}
+        <div className={compact ? 'bank-compare panel' : 'bank-partners'}>
+          {matches.map((id) => (
+            <AccountCard
+              key={id + (id === initialBank ? (initialTarget ?? '') : '')}
+              id={id}
+              fund={fund}
+              compact={compact}
+              show={() => show(id)}
+              initialTarget={id === initialBank ? initialTarget : undefined}
+            />
+          ))}
+          {!matches.length && (
+            <p>
+              Žádná banka neodpovídá hledání.{' '}
+              <button className="text-button" onClick={() => show()}>
+                Zrušit filtr
+              </button>
+            </p>
+          )}
+        </div>
       </div>
       <History />
     </div>

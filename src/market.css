@@ -266,13 +266,70 @@
   color: var(--dim);
 }
 .mx-signals {
-  border-block: 1px solid var(--line);
-  padding-block: 8px;
+  display: grid;
+  gap: 6px;
 }
+.mx-outlook {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+  background: #061015;
+  padding: 10px 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.mx-outlook span {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  text-align: center;
+}
+.mx-outlook span + span {
+  border-left: 1px solid var(--line);
+}
+.mx-outlook b {
+  font-size: 15px;
+  align-self: end;
+}
+.mx-cause {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12px;
+}
+.mx-cause svg {
+  color: var(--signal);
+  margin-top: 1px;
+}
+.mx-preview {
+  display: grid;
+  gap: 6px;
+  border-block: 1px solid var(--line);
+  padding-block: 10px;
+  font-size: 12px;
+}
+.mx-preview .mx-line > span + span:not(.cash, .rust, .muted) {
+  color: var(--light);
+}
+.mx-preview p.mx-waiting {
+  color: var(--amber);
+  font-size: 12px;
+}
+.mx-spread {
+  font-size: 11.5px;
+}
+.mx-ticket {
+  gap: 11px;
+}
+.mx-ticket .mx-line div:not(.mx-toggle) button:first-of-type {
+  width: 38px;
+  font-size: 16px;
+}
+
 .mx-source {
   align-self: flex-start;
   text-align: left;
-  margin-top: -7px;
+  margin-top: -4px;
   min-height: 30px;
 }
 .mx-desks {
@@ -442,7 +499,7 @@
     gap: 10px;
   }
   .mx-plot {
-    height: 157px;
+    height: 147px;
   }
 }
 
@@ -551,6 +608,18 @@
   }
   .mx-instruments .mx-symbol {
     gap: 4px;
+  }
+  .mx-outlook {
+    font-size: 10.5px;
+  }
+  .mx-outlook b {
+    font-size: 13px;
+  }
+  .mx-spread {
+    font-size: 11px;
+  }
+  .mx-ticket .mx-toggle button {
+    padding-inline: 7px;
   }
   .mx-inspect,
   .mx-signals {

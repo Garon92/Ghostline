@@ -17,6 +17,9 @@ import {
   placeOrder,
   cancelOrder,
   portfolio,
+  previewTrade,
+  indication,
+  type Book,
   price,
   reference,
   stock,
@@ -75,6 +78,78 @@ function Glyph({ c }: { c: Category }) {
       <path d={symbol.outline} fill="none" stroke="currentColor" strokeWidth="1.8" />
       <path d={symbol.core} fill="currentColor" fillRule="evenodd" />
     </svg>
+  )
+}
+
+const percent = (amount: number, base: number) => {
+  const ratio = (100 * amount) / base
+  return (ratio > 0 ? '+' : '') + ratio.toLocaleString('cs-CZ', { maximumFractionDigits: 1 }) + ' %'
+}
+
+function lastMove(b: Book, c: Category) {
+  const before = b.history.at(-1)!.bid
+  const delta = b.bid - before
+  if (!delta) return 'Cena se nezměnila'
+  if (!b.previous) return 'Předchozí přecenění'
+  const { demand, shock, noise } = b.previous
+  const influences = [
+    {
+      weight: Math.sign(demand) * Math.min(25, 2 * Math.abs(demand)),
+      text: (demand > 0 ? 'Převaha nákupů' : 'Převaha prodejů') + ' o ' + Math.abs(demand) + ' ks',
+    },
+    { weight: shock, text: 'Zprávy ' + signed(shock, false) + ' %' },
+    { weight: noise, text: 'Kolísání trhu' },
+    {
+      weight: (24 * (reference(c) - before)) / reference(c),
+      text: 'Návrat k základu ' + money(reference(c)),
+    },
+  ]
+  return influences.sort((a, b) => Math.sign(delta) * (b.weight - a.weight))[0].text
+}
+
+function Signals({ c }: { c: Category }) {
+  const { g } = useGame()
+  const b = book(g, c)
+  const move = b.bid - price(g, c, -1)
+  const trend = b.bid - price(g, c, -5)
+  const estimate = indication(b, c)
+  const news = exchange(g).news.find((item) => item.category === c.id && item.time > g.time - (g.time % 60))
+  return (
+    <section className="mx-signals" aria-label="Pohyb trhu">
+      <div className="mx-outlook">
+        <span>
+          Posl. 5 min<b className={tone(trend)}>{percent(trend, b.bid - trend)}</b>
+        </span>
+        <span title="Rozdíl mezi nákupy a prodeji v této minutě">
+          {b.demand === 0 ? 'Vyrovnáno' : b.demand > 0 ? 'Víc nákupů' : 'Víc prodejů'}
+          <b className={tone(b.demand)}>{Math.abs(b.demand)} ks</b>
+        </span>
+        <span title="Výkup po přecenění bez dalších obchodů, zpráv a náhodného kolísání.">
+          Odhad výkupu
+          <b className={tone(estimate - b.bid)}>
+            {money(estimate)} {estimate > b.bid ? '↑' : estimate < b.bid ? '↓' : '→'}
+          </b>
+        </span>
+      </div>
+      <div className="mx-cause" title="Nejsilnější vliv při posledním přecenění">
+        <Activity size={15} />
+        <span>
+          Minulá minuta <b className={tone(move)}>{signed(move)}</b> · {lastMove(b, c)}
+        </span>
+      </div>
+      <div className="mx-cause">
+        <Radio size={15} />
+        <span>
+          {news ? (
+            <>
+              {news.text} <b className={tone(b.shock)}>Zprávy {signed(b.shock, false)} %</b>
+            </>
+          ) : (
+            <>Bez nových zpráv · základ {money(reference(c))}</>
+          )}
+        </span>
+      </div>
+    </section>
   )
 }
 
@@ -222,20 +297,11 @@ function Chart({ c }: { c: Category }) {
           <span key={min}>{min === 0 ? 'Teď' : '−' + min + 'm'}</span>
         ))}
       </div>
-      <div className="mx-line mx-signals">
-        <span title="Kotva, ke které se cena postupně vrací">Základ {money(reference(c))}</span>
-        <span title="Nákupy minus prodeje v této minutě">
-          Poptávka <b className={tone(b.demand)}>{signed(b.demand, false)} ks</b>
-        </span>
-        <span title="Součet změn po zprávách od posledního přecenění">
-          Zprávy <b className={tone(b.shock)}>{signed(b.shock, false)} %</b>
-        </span>
-      </div>
-      <p>Každé stažení dat ze serveru přidá vzorek pro výzkum nebo prodej.</p>
+      <Signals c={c} />
       {source && (
         <button className="text-button mx-source" onClick={() => open(source.id)}>
           <Server size={15} />
-          {source.name} · Úr. {source.level}
+          Vzorek · {source.name} · Úr. {source.level}
           <ArrowRight size={14} />
         </button>
       )}
@@ -256,24 +322,14 @@ function Ticket({ c }: { c: Category }) {
   const depth = buying ? b.askSize : b.bidSize
   const cost = limit ? Number(ask) : unit
   const n = Number(qty)
-  const total = n * cost
   const max = Math.min(limit ? 9999 : depth, buying ? Math.floor(g.money / (cost || 1)) : p.free)
-  const reason =
-    !Number.isInteger(n) || n < 1 || n > 9999
-      ? 'Zadej 1 až 9 999 ks.'
-      : !Number.isInteger(cost) || cost < 1 || cost > 99999
-        ? 'Zadej cenu $1 až $99 999.'
-        : buying && total > g.money
-          ? 'Na nákup nemáš dost peněz.'
-          : !buying && n > p.free
-            ? 'Nemáš dost volných vzorků.'
-            : !limit && n > depth
-              ? 'Sniž množství nebo použij limit.'
-              : null
+  const preview = previewTrade(g, c, side, n, limit ? cost : undefined)
+  const { reason } = preview
+  const spread = b.ask - b.bid
   function submit() {
     if (reason) return
     if (limit) commit(placeOrder(g, c, side, n, cost), 'Limitní pokyn přijat')
-    else commit(marketTrade(g, c, side, n, unit), label(side) + ' · ' + money(total))
+    else commit(marketTrade(g, c, side, n, unit), label(side) + ' · ' + money(n * unit))
   }
   return (
     <section className="panel mx-ticket">
@@ -300,7 +356,9 @@ function Ticket({ c }: { c: Category }) {
         })}
       </div>
       <div className="mx-line">
-        <small title="Rozdíl mezi nákupem a prodejem za kus">Rozdíl {money(b.ask - b.bid)}</small>
+        <small className="mx-spread" title="O kolik musí stoupnout výkup, aby se vrátila cena nákupu">
+          Rozdíl {money(spread)} · {percent(spread, b.bid)}
+        </small>
         <div className="mx-toggle">
           <button aria-pressed={!limit} onClick={() => setLimit(false)}>
             Ihned
@@ -318,7 +376,7 @@ function Ticket({ c }: { c: Category }) {
         </div>
       </div>
       <div className="mx-line">
-        <label htmlFor="mx-qty">Počet kusů</label>
+        <label htmlFor="mx-qty">Kusy</label>
         <div>
           <input
             id="mx-qty"
@@ -328,7 +386,14 @@ function Ticket({ c }: { c: Category }) {
             maxLength={4}
             onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))}
           />
-          <button disabled={!max} onClick={() => setQty(String(max))}>
+          <button
+            title="Polovina dostupného množství"
+            disabled={max < 2}
+            onClick={() => setQty(String(Math.floor(max / 2)))}
+          >
+            ½
+          </button>
+          <button title={'Nejvýš ' + num(max) + ' ks'} disabled={!max} onClick={() => setQty(String(max))}>
             Max
           </button>
         </div>
@@ -349,13 +414,69 @@ function Ticket({ c }: { c: Category }) {
           </div>
         </div>
       )}
-      <div className="mx-line">
-        <span>{limit ? (buying ? 'Rezervace' : 'Min. příjem') : buying ? 'Zaplatíš' : 'Dostaneš'}</span>
-        <strong>{money(total)}</strong>
-      </div>
+      {preview.reason === null && (
+        <div className="mx-preview" aria-live="polite">
+          {limit && (
+            <div className="mx-line">
+              <span>Plnění ihned</span>
+              <strong>
+                {preview.filled} / {n} ks
+              </strong>
+            </div>
+          )}
+          {preview.filled > 0 && (
+            <>
+              <div className="mx-line">
+                <span>
+                  {buying ? 'Zaplatíš' : 'Dostaneš'} · {preview.filled} × {money(unit)}
+                </span>
+                <strong>{money(preview.amount)}</strong>
+              </div>
+              <div className="mx-line">
+                <span
+                  title={
+                    buying
+                      ? 'Hodnota nových vzorků při aktuálním výkupu po odečtení kupní ceny.'
+                      : 'Výnos z prodeje po odečtení průměrných nákladů prodaných kusů.'
+                  }
+                >
+                  {buying ? 'Proti výkupu' : 'Čistý výsledek'}
+                </span>
+                <span className={tone(preview.result)}>
+                  {signed(preview.result)}
+                  {preview.basis > 0 && ' · ' + percent(preview.result, preview.basis)}
+                </span>
+              </div>
+              <div className="mx-line">
+                <span title="Minimální cena pro prodej obchodované dávky bez ztráty">Bez ztráty od</span>
+                <span>{money(preview.breakEven!)} / ks</span>
+              </div>
+              <div className="mx-line">
+                <span title="O kolik by okamžitě provedené kusy změnily příští výkup bez dalších vlivů">
+                  Vliv na odhad
+                </span>
+                <span className={tone(preview.impact)}>
+                  {money(preview.estimate)} ({signed(preview.impact)})
+                </span>
+              </div>
+            </>
+          )}
+          {preview.waiting > 0 && (
+            <p className="mx-waiting">
+              {preview.unreachable ? 'Tato cena je nedosažitelná.' : 'Čeká ' + preview.waiting + ' ks.'}{' '}
+              Blokace {buying ? money(preview.reserved) : preview.waiting + ' ks'}{' '}
+              {preview.unreachable ? 'do zrušení.' : 'do plnění nebo zrušení.'}
+            </p>
+          )}
+          <div className="mx-line">
+            <span>Poté v peněžence</span>
+            <span>{money(preview.balance)}</span>
+          </div>
+        </div>
+      )}
       <div className="sales">
         <button className="btn" disabled={!!reason} onClick={submit}>
-          {limit ? 'Zadat pokyn · ' + label(side) : (buying ? 'Koupit' : 'Prodat') + ' · ' + money(total)}
+          {limit ? 'Zadat pokyn · ' + label(side) : (buying ? 'Koupit' : 'Prodat') + ' · ' + money(n * unit)}
         </button>
         {reason && <p className="rust">{reason}</p>}
       </div>
@@ -376,12 +497,6 @@ function Ticket({ c }: { c: Category }) {
           </span>
           <span className={tone(p.unrealized)}>{signed(p.unrealized)}</span>
         </div>
-      )}
-      {limit && (
-        <p>
-          Pokyn rezervuje {buying ? 'peníze' : 'vzorky'} do zrušení. Plní se i po částech, hned a pak každou
-          minutu. {buying ? 'Rozdíl ceny se vrací.' : ''}
-        </p>
       )}
     </section>
   )
@@ -466,10 +581,15 @@ function Ledger() {
   )
 }
 
-export function Market() {
+export function Market({ initialCategory }: { initialCategory?: string } = {}) {
   const { g } = useGame()
   const s = exchange(g)
-  const [c, select] = useState(() => categories.find((x) => stock(g, x.id)) ?? categories[0])
+  const [c, select] = useState(
+    () =>
+      categories.find((x) => x.id === initialCategory) ??
+      categories.find((x) => stock(g, x.id)) ??
+      categories[0],
+  )
   const all = categories.map((x) => portfolio(g, x))
   const escrow = s.orders.reduce((v, o) => v + (o.side === 'buy' ? o.limit * o.remaining : 0), 0)
   const total = (key: 'realized' | 'unrealized' | 'value' | 'total') => all.reduce((a, p) => a + p[key], 0)
@@ -542,14 +662,16 @@ export function Market() {
       <details className="panel mx-notes">
         <summary>Jak se mění cena a co riskuji?</summary>
         <p>
-          Každou minutu se obnoví nabídky obchodníků. Každý čistý nákup zvýší tlak na cenu o 2 % ze základu,
-          každý prodej jej o tolik sníží. Vliv objemu má strop ±25 %. Přičtou se zprávy a kolísání do ±4 %.
-          Výsledný tlak nepřekročí ±38 %. Cena se zároveň vrací o 24 % rozdílu k základu.
+          Odhad vychází z právě známých obchodů a zpráv. Každou minutu se obnoví nabídky obchodníků. Každý
+          čistý nákup zvýší tlak na cenu o 2 % ze základu, každý prodej jej o tolik sníží. Vliv objemu má
+          strop ±25 %. Přičtou se zprávy a kolísání do ±4 %. Výsledný tlak nepřekročí ±38 %. Cena se zároveň
+          vrací o 24 % rozdílu k základu.
         </p>
         <p>
-          Velký prodej může srazit cenu zbytku sbírky. Při okamžitém zpětném prodeji tratíš rozdíl cen. Graf
-          ukazuje výkup plnou čarou, nabídku přerušovaně a objem sloupci. Záporný čas označuje obchody před
-          připojením.
+          Stažením dat ze serveru získáš vzorek pro výzkum nebo prodej. Limitní pokyny se plní i po částech.
+          Přebytek blokovaných peněz se vrací. Velký prodej může srazit cenu zbytku sbírky. Při okamžitém
+          zpětném prodeji tratíš rozdíl cen. Graf ukazuje výkup plnou čarou, nabídku přerušovaně a objem
+          sloupci. Záporný čas označuje obchody před připojením.
         </p>
       </details>
     </div>

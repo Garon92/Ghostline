@@ -1,7 +1,9 @@
 import type { Game, LogEntry, Tone } from './game.ts'
+import { book, buySamples } from './exchange.ts'
+import { blueprints, resources } from './lab.ts'
 import { log } from './rivals.ts'
 
-export const partners = ['kobalt', 'bastion', 'mlha'] as const
+export const partners = ['kobalt', 'bastion', 'mlha', 'rift', 'most', 'kvant', 'index'] as const
 export type Partner = (typeof partners)[number]
 export type Account = Partner | 'bank'
 export type Purse = Account | 'money'
@@ -13,12 +15,19 @@ export const names: Record<Purse, string> = {
   kobalt: 'Kobalt',
   bastion: 'Bastion',
   mlha: 'Mlha',
+  rift: 'Rift',
+  most: 'Most',
+  kvant: 'Kvant',
+  index: 'Index',
 }
 export const services = {
-  bastion: { title: 'Okamžitý štít', cost: 150, duration: 45 },
-  mlha: { title: 'Útlum stopy', cost: 90, duration: 40 },
+  bastion: { title: 'Okamžitý štít', cost: 150, duration: 45, cooldown: 90 },
+  mlha: { title: 'Útlum stopy', cost: 90, duration: 40, cooldown: 90 },
+  rift: { title: 'Delší těžba', cost: 165, duration: 35, cooldown: 150 },
+  most: { title: 'Delší přístup', cost: 80, duration: 45, cooldown: 140 },
+  kvant: { title: 'Rychlý výzkum', cost: 180, duration: 20, cooldown: 90 },
+  index: { title: 'Dvojice vzorků', cost: 0, duration: 0, cooldown: 120 },
 }
-export const cooldown = 90
 export const savings = { min: 200, max: 5000, duration: 120, bonus: 10, penalty: 5 }
 export const interest = (amount: number) => Math.floor((amount * savings.bonus) / 100)
 export const exitFee = (amount: number) => Math.ceil((amount * savings.penalty) / 100)
@@ -131,36 +140,104 @@ export function cancelTerm(g: Game) {
 
 export function serviceEnd(g: Game, id: Service) {
   const used = g.banking?.used[id]
-  return used === undefined ? 0 : used + services[id].duration
+  return used === undefined || (id !== 'bastion' && id !== 'mlha') ? 0 : used + services[id].duration
 }
 
 export function serviceReady(g: Game, id: Service) {
   const used = g.banking?.used[id]
-  return used === undefined ? 0 : used + cooldown
+  return used === undefined ? 0 : used + services[id].cooldown
 }
 
-export function blocked(g: Game, id: Service): string | null {
-  if (id !== 'bastion' && id !== 'mlha') return 'Neznámá služba.'
-  if (!isOpen(g, id)) return 'Nejdřív si otevři účet.'
-  if (serviceReady(g, id) > g.time) return 'Služba zatím není k dispozici.'
+// Index subsidizes half the spread, so immediate resale always loses money.
+// Both legs must be available at the same time and use the normal exchange ledger.
+export function sampleQuote(g: Game, target: string) {
+  const recipe = blueprints.find((b) => b.id === target)
+  if (!recipe) return null
+  const legs = resources(recipe).map((category) => {
+    const { ask, bid, askSize } = book(g, category)
+    const discount = Math.floor((ask - bid) / 2)
+    return { category, ask, discount, askSize }
+  })
+  const discount = legs.reduce((sum, item) => sum + item.discount, 0)
+  const total = legs.reduce((sum, item) => sum + item.ask, 0)
+  return { legs, total, discount, cost: total - discount, title: recipe.title }
+}
+
+export function requirement(g: Game, id: Service, target = ''): string | null {
   if (id === 'bastion') {
     if (g.shieldUntil > (g.threat?.at ?? g.time)) return 'Štít už je aktivní.'
     if (g.tasks.some((t) => t.op === 'shield')) return 'Štít se aktivuje.'
   }
-  if (balance(g, id) < services[id].cost)
-    return 'Na účtu chybí $' + (services[id].cost - balance(g, id)) + '.'
+  if (id === 'rift' || id === 'most') {
+    const server = g.targets.find((t) => t.id === target && !t.bot)
+    if (id === 'rift' && (!server || server.linkUntil <= g.time)) return 'Vyber server s běžící těžbou.'
+    if (id === 'most') {
+      if (!server || server.accessUntil <= g.time) return 'Vyber server s aktivním přístupem.'
+      if (g.tasks.some((t) => t.targetId === server.id && t.op === 'erase'))
+        return 'Mazání stop ukončí přístup. Vyber jiný server.'
+    }
+  }
+  if (id === 'kvant') {
+    const project = g.lab?.project
+    if (!project) return 'Nejdřív spusť výzkum v softwaru.'
+    if (target && project.id !== target) return 'Výzkum se změnil. Zkontroluj nový projekt.'
+    if (project.until - g.time <= services.kvant.duration) return 'Do konce výzkumu musí zbývat přes 20 s.'
+  }
+  if (id === 'index') {
+    const quote = sampleQuote(g, target)
+    if (!quote) return 'Vyber modul.'
+    if (quote.legs.some((item) => item.askSize < 1))
+      return 'Vzorky došly. Zkus jinou dvojici nebo počkej na novou nabídku burzy.'
+  }
   return null
 }
 
-export function activate(g: Game, id: Service) {
-  const problem = blocked(g, id)
+export function blocked(g: Game, id: Service, target = '', price?: number): string | null {
+  if (!Object.hasOwn(services, id)) return 'Neznámá služba.'
+  if (!isOpen(g, id)) return 'Nejdřív si otevři účet.'
+  if (serviceReady(g, id) > g.time) return 'Služba zatím není k dispozici.'
+  const reason = requirement(g, id, target)
+  if (reason) return reason
+  const cost = id === 'index' ? sampleQuote(g, target)!.cost : services[id].cost
+  if (id === 'index' && price !== cost) return 'Cena se změnila. Zkontroluj nabídku.'
+  if (balance(g, id) < cost) return 'Na účtu chybí $' + (cost - balance(g, id)) + '.'
+  return null
+}
+
+export function activate(g: Game, id: Service, target = '', price?: number) {
+  const problem = blocked(g, id, target, price)
   if (problem) return problem
   const b = initialize(g)
-  const { title, cost, duration } = services[id]
+  const { title, duration } = services[id]
+  let cost = services[id].cost
+  let detail = title + ' na ' + duration + ' s'
+  if (id === 'index') {
+    const quote = sampleQuote(g, target)!
+    cost = quote.cost
+    // Settle both purchases off the wallet and publish them together,
+    // so even a rejection of the second order leaves both ledgers untouched.
+    const draft = { ...g, money: quote.total, logs: [...g.logs], exchange: structuredClone(g.exchange) }
+    for (const { category, ask } of quote.legs) {
+      const error = buySamples(draft, category, 1, ask)
+      if (error) return error
+    }
+    g.exchange = draft.exchange
+    g.logs = draft.logs
+    g.serial = draft.serial
+    detail = title + ' pro ' + quote.title + ' · příspěvek banky $' + quote.discount
+  } else if (id === 'rift' || id === 'most') {
+    const server = g.targets.find((t) => t.id === target)!
+    const field = id === 'rift' ? 'linkUntil' : 'accessUntil'
+    server[field] += duration
+    detail = title + ' · ' + server.name + ' +' + duration + ' s'
+  } else if (id === 'kvant') {
+    g.lab!.project!.until -= duration
+    detail = title + ' · zkráceno o ' + duration + ' s'
+  }
   b.accounts[id] = balance(g, id) - cost
   b.used[id] = g.time
   if (id === 'bastion') g.shieldUntil = serviceEnd(g, id)
-  record(g, `${names[id]} · ${title} na ${duration} s, −$${cost}.`)
+  record(g, names[id] + ' · ' + detail + ', −$' + cost + '.')
   return null
 }
 

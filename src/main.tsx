@@ -6,5 +6,6 @@ import './style.css'
 import './console.css'
 import { App } from './App'
 import './station.css'
+import './live.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

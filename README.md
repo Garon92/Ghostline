@@ -8,6 +8,28 @@ Ghostline je česká hackerská strategie pro jednoho hráče. V síti je **512 
 
 [![Terminál Ghostline](docs/preview.webp)](https://garon92.github.io/Ghostline/)
 
+## Co přináší verze 3.1
+
+- **Fronta akcí** umožní přidat k průniku až tři další kroky. Na serveru `Nexus-01` vyber třeba stažení dat, těžbu a smazání stop. Uvidíš celkový čas, odměnu a horní odhad stopy. Po spuštění můžeš panel zavřít. Odpočet v dolní liště tě vrátí na server. Přes **Minulý plán** si stejný postup připravíš na jiném serveru.
+- **Vysílání** se po dvou minutách přesouvá do jiné z 29 čtvrtí. Naladíš ho zdarma. Pirátské vysílání zdvojnásobí příjem za stažení dat za cenu delšího přenosu. Noční zúčtování zvýší obsah trezorů i stopu. Vypnuté kamery pomohou se stopou za cenu pomalejších akcí. Nouzový okruh zrychlí práci a Živý přenos přinese víc reputace. Obojí zvyšuje stopu. Podmínky platí při zahájení každého kroku v dané čtvrti.
+- **Riziko** se kontroluje i za běhu. Pokud se před začátkem dalšího kroku změní situace, plán se zastaví při ztrátě přístupu nebo hrozbě 100 % stopy. Právě běžící akce může pořád vyvolat pokutu. Při útoku jde přímo z varování uložit hotovost nebo aktivovat štít.
+- **Burza** ukáže směr trhu, poslední zprávu, převahu kupujících či prodávajících a odhad další ceny. Odhad se mění s příchozími obchody. Před potvrzením vidíš i částku, za kterou musíš nakoupené vzorky prodat, aby ses vyhnul ztrátě.
+
+## Osm bank
+
+Účty jsou zdarma. Každou službu platíš z účtu příslušné banky. Přes tlačítko **Porovnat** uvidíš nabídku vedle sebe. Přímo ze serveru nebo z výzkumu se dostaneš k vybrané službě.
+
+| Banka | Služba |
+| --- | --- |
+| Centrál | Výchozí účet na ukládání rezerv a rychlý vklad při útoku |
+| Kobalt | +10 % za 120 s na vkladu od $200 do $5 000. Za předčasný výběr zaplatíš 5 % |
+| Bastion | Okamžitý štít na 45 s za $150 |
+| Mlha | O bod rychlejší útlum stopy každou sekundu po dobu 40 s za $90 |
+| Rift | Dalších 35 s těžby za $165. Při stabilním výkonu se vyplatí od $5/s |
+| Most | Dalších 45 s otevřeného přístupu za $80 |
+| Kvant | Zkrácení běžícího výzkumu o 20 s za $180 |
+| Index | Oba vzorky na vybraný modul se slevou podle rozdílu mezi nákupní a prodejní cenou |
+
 ## První připojení
 
 - Stiskni `/`, napiš `Nexus-01` a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu. Smaž stopy a tím přístup uzavři. Těžba poběží dál.
@@ -21,7 +43,8 @@ Terminál otevřeš i pomocí `Ctrl+K`. Můžeš zadat přímo jméno hackera, n
 | `help`, `helpdesk` | Vypíše příkazy nebo otevře nápovědu |
 | `open Koi` | Otevře profil hackera |
 | `random` | Vybere dostupný server a dá přednost dosud nenavštíveným uzlům |
-| `signal` | Otevře zdroj právě zachyceného signálu |
+| `signal`, `live` | Otevře zdroj signálu nebo servery v právě vysílající čtvrti |
+| `trace`, `mining`, `access`, `fav` | Vyfiltruje vlastní stopy, běžící těžby, otevřené přístupy nebo oblíbené servery |
 | `status` | Vypíše obsazenost počítače, počet průniků, digitální stopu a příjem z těžby |
 | `servers`, `hackers`, `top` | Otevře servery s mapou, kontakty nebo žebříček |
 | `market`, `bank` | Otevře burzu dat nebo banky |
@@ -43,7 +66,7 @@ Všechny adresy, finanční převody a operace jsou herní simulace. Aplikace b�
 
 Hra se ukládá do `localStorage` prohlížeče. Přepnutí na jinou kartu hru pozastaví. Hraj v jedné kartě. Mezi zařízeními se postup nepřenáší a smazáním dat webu o něj přijdeš.
 
-Ghostline 3 začíná novou partii a používá vlastní místo v úložišti. Starší pozice zůstávají nedotčené.
+Ghostline 3.1 pokračuje v partii z verze 3.0. Pozice z verzí 1 a 2 zůstávají oddělené.
 
 ## Vývoj
 
@@ -51,7 +74,7 @@ Použij Node.js 24 a npm. Příkaz `npm ci` nainstaluje závislosti a `npm run d
 
 | Příkaz | Výsledek |
 | --- | --- |
-| `npm test` | Testy simulace, soubojů, burzy, bankovnictví, výzkumu a ukládání |
+| `npm test` | Testy simulace, front, vysílání, soubojů, burzy, bankovnictví, výzkumu a ukládání |
 | `npm run build` | Typová kontrola a statická verze v adresáři `dist/` |
 | `npm run preview` | Lokální náhled sestavené hry na portu 4173 |
 | `npm run test:ui` | Testy ovládání proti spuštěnému náhledu v odděleném prohlížeči |

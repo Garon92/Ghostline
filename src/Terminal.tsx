@@ -12,7 +12,8 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { Modal, normalize, useGame, money, pages, time, type Page } from './ui'
-import { income, slots, owner, type Game } from './game'
+import { income, slots, owner } from './game'
+import { broadcast, source } from './frequencies'
 
 const commands: Record<string, Page> = {
   map: 'network',
@@ -29,11 +30,7 @@ const commands: Record<string, Page> = {
   sw: 'software',
 }
 const help =
-  'open <uzel> · random · signal · status · servers · hackers · map · ps · hw · sw · top · market · bank · log · clear'
-function source(g: Game) {
-  const available = g.targets.filter((t) => t.district && t.level <= g.upgrades.decoder)
-  return available[(Math.floor(g.time / 60) * 17) % available.length]
-}
+  'open <uzel> · random · signal · status · servers · hackers · map · ps · hw · sw · top · market · bank · log · trace · mining · access · live · fav · clear'
 function Field({ dismiss }: { dismiss?: () => void }) {
   const { g, open: show, go: navigate } = useGame()
   function go(p: Page) {
@@ -87,6 +84,10 @@ function Field({ dismiss }: { dismiss?: () => void }) {
     }
     if (command === 'clear') return
     if (command === 'random') return random()
+    if (['trace', 'mining', 'access', 'live', 'fav'].includes(command)) {
+      dismiss?.()
+      return navigate('network', command === 'live' ? 'signal' : command)
+    }
     if (command === 'signal') return open(signal.id)
     if (!command || command === 'help' || command === '?') return setResult(help)
     if (command === 'status')
@@ -217,9 +218,13 @@ function Field({ dismiss }: { dismiss?: () => void }) {
       {!dismiss && (
         <div className="terminal-tools">
           <button onClick={random}>
-            <Shuffle size={13} />
-            Náhodný volný server
+            <Shuffle size={13} /> Náhodný server
           </button>
+          {!g.breaches && (
+            <button className="instant" onClick={() => open('node-1')}>
+              Nexus-01 ↗
+            </button>
+          )}
           <button
             onClick={() => {
               setQuery('')
@@ -237,6 +242,7 @@ function Field({ dismiss }: { dismiss?: () => void }) {
 export function Terminal() {
   const { g, go, open } = useGame()
   const signal = source(g)
+  const radio = broadcast(g)
   const guard = owner(g, signal)
   const alarm = g.threat || g.trace >= 75 || g.duel
   const ally = g.bots.find((b) => b.id === g.ally?.botId)
@@ -305,10 +311,14 @@ export function Terminal() {
       </div>
       <button className="intercept" onClick={() => open(signal.id)}>
         <span>
-          <Radio size={16} /> Zachycený signál <b>{signal.name}</b>
+          <Radio size={16} /> {radio.tuned ? 'Naladěno' : 'Signál'} · {Math.ceil(radio.until - g.time)} s{' '}
+          <b>{signal.name}</b>
           <ArrowRight size={14} />
         </span>
         <strong>{signal.description}</strong>
+        <em className="signal-effect">
+          {radio.name} · {radio.effect}
+        </em>
         <small>
           {signal.district} · {guard ? 'Hlídá ' + guard.name : 'Volný server'} · Úr. {signal.level}
         </small>

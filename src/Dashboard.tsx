@@ -24,14 +24,22 @@ import { Avatar, PanelTitle, left, money, num, pct, time, useGame } from './ui'
 import { Terminal as Console } from './Terminal'
 import { NetworkMap } from './NetworkMap'
 
-export function TaskBar({ task }: { task: Task }) {
-  const { g, commit } = useGame()
+export function TaskBar({ task, detail = false }: { task: Task; detail?: boolean }) {
+  const { g, commit, open } = useGame()
+  const target = g.targets.find((t) => t.id === task.targetId)
+  const label = task.title + ' · ' + (target?.name ?? 'Můj systém')
   return (
     <div className="task-bar">
       <div>
-        <b>
-          {task.title} · {g.targets.find((t) => t.id === task.targetId)?.name || 'Můj systém'}
-        </b>
+        {detail || !target ? (
+          <b>{label}</b>
+        ) : (
+          <button className="task-link" onClick={() => open(target.id)}>
+            <b>{label}</b>
+            {!!task.next?.length && <em>+{task.next.length}</em>}
+            <ChevronRight size={14} />
+          </button>
+        )}
         <span>{left(task.end, g.time)}</span>
       </div>
       <div className="track">
@@ -174,10 +182,10 @@ function SystemStatus() {
           icon={Fingerprint}
           label="Digitální stopa"
           amount={g.trace / 100}
-          hint="Smaž stopy na navštívených uzlech"
+          hint="Najít server se stopou"
           value={g.trace + ' %'}
           color={g.trace < 75 ? 'amber' : 'rust'}
-          action={() => go('network')}
+          action={() => go('network', 'trace')}
         />
       </div>
     </section>

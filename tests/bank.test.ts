@@ -1,3 +1,4 @@
+import { book, stock, sell } from '../src/exchange.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, deposit, newGame, start, withdraw } from '../src/game.ts'
@@ -12,6 +13,8 @@ import {
   openAccount,
   partners,
   serviceReady,
+  services,
+  sampleQuote,
   type Partner,
 } from '../src/banking.ts'
 
@@ -137,4 +140,78 @@ test('Mlha only grants the next 40 single-point ticks, respects cooldown and cla
   advance(g, 40)
   assert.equal(g.trace, 0)
   assert.equal(balance(g, 'mlha'), 0)
+})
+
+test('Rift and Most extend only the selected live server, never a finished session or a hacker', () => {
+  for (const [id, field, duration] of [
+    ['rift', 'linkUntil', 35],
+    ['most', 'accessUntil', 45],
+  ] as const) {
+    const g = funded(id, 500)
+    const [a, b] = g.targets
+    const hacker = g.targets.find((t) => t.bot)!
+    a[field] = 100
+    hacker[field] = 90
+    assert.ok(activate(g, id, hacker.id))
+    assert.ok(activate(g, id, b.id))
+    assert.ok(activate(g, id))
+    assert.equal(balance(g, id), 500)
+    b[field] = 80
+    assert.equal(activate(g, id, b.id), null)
+    assert.equal(a[field], 100)
+    assert.equal(b[field], 80 + duration)
+    assert.ok(activate(g, id, a.id))
+    assert.equal(balance(g, id), 500 - services[id].cost)
+    const copy = JSON.parse(JSON.stringify(g))
+    advance(copy, services[id].cooldown)
+    assert.ok(activate(copy, id, b.id))
+    copy.targets[1][field] = copy.time + 30
+    assert.equal(activate(copy, id, b.id), null)
+  }
+})
+
+test('Kvant only accelerates a running project, respects its finish boundary and saves', () => {
+  const g = funded('kvant', 360)
+  assert.ok(activate(g, 'kvant'))
+  g.lab = { installed: null, unlocked: [], project: { id: 'echo', until: 20 } }
+  assert.ok(activate(g, 'kvant'))
+  g.lab.project!.until = 40
+  assert.ok(activate(g, 'kvant', 'pulse'))
+  assert.equal(activate(g, 'kvant', 'echo'), null)
+  assert.equal(g.lab.project!.until, 20)
+  assert.equal(balance(g, 'kvant'), 180)
+  const copy = JSON.parse(JSON.stringify(g))
+  advance(copy, 20)
+  assert.deepEqual(copy.lab.unlocked, ['echo'])
+  assert.ok(activate(copy, 'kvant'))
+})
+
+test('Index settles two live orders together, with no cash leak, stale price or instant resale profit', () => {
+  const g = newGame(91)
+  openAccount(g, 'index')
+  const q = sampleQuote(g, 'veil')!
+  const [a, b] = q.legs
+  const desk = book(g, b.category)
+  const askSize = desk.askSize
+  assert.ok(activate(g, 'index', 'veil', q.cost))
+  g.money = q.cost * 2
+  moveFunds(g, 'money', 'index', g.money)
+  assert.ok(activate(g, 'index', 'veil', q.cost - 1))
+  assert.ok(activate(g, 'index', 'bad', q.cost))
+  desk.askSize = 0
+  assert.ok(activate(g, 'index', 'veil', q.cost))
+  assert.equal(stock(g), 0)
+  assert.equal(balance(g, 'index'), q.cost * 2)
+  desk.askSize = askSize
+  assert.equal(activate(g, 'index', 'veil', q.cost), null)
+  assert.ok(activate(g, 'index', 'veil', q.cost))
+  assert.equal(balance(g, 'index'), q.cost)
+  assert.equal(g.money, 0)
+  assert.equal(stock(g), 2)
+  assert.equal(book(g, b.category).askSize, askSize - 1)
+  for (const item of [a, b]) {
+    assert.equal(stock(g, item.category.id), 1)
+    assert.equal(sell(g, item.category, 1, book(g, item.category).bid), null)
+  }
+  assert.ok(g.money < q.cost)
 })

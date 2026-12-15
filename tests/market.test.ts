@@ -4,6 +4,9 @@ import { newGame, advance } from '../src/game.ts'
 import {
   categories,
   marketTrade,
+  previewTrade,
+  indication,
+  reference,
   exchange,
   book,
   placeOrder,
@@ -138,4 +141,67 @@ test('a fresh auction fills higher bids first and equal bids in time order', () 
   assert.equal(s.orders.find((o) => o.id === 3)?.remaining, 13)
   for (const id of [1, 2, 3]) assert.equal(cancelOrder(g, id), null)
   assert.equal(g.money + portfolio(g, c).cost, 100000)
+})
+test('reading an indication and a partial buy never reveals future trades or advances the market', () => {
+  const g = rich()
+  const b = book(g, c)
+  const before = JSON.stringify(g)
+  const estimate = indication(b, c)
+  const n = b.askSize + 3
+  const limit = b.ask + 20
+  const preview = previewTrade(g, c, 'buy', n, limit)
+  assert.equal(preview.reason, null)
+  assert.equal(preview.filled, b.askSize)
+  assert.equal(preview.waiting, 3)
+  assert.equal(preview.reserved, 3 * limit)
+  assert.equal(preview.breakEven, b.ask)
+  assert.equal(preview.result, (b.bid - b.ask) * b.askSize)
+  assert.equal(JSON.stringify(g), before)
+  assert.equal(placeOrder(g, c, 'buy', n, limit), null)
+  assert.equal(preview.balance, g.money)
+  assert.equal(stock(g), preview.filled)
+  assert.equal(preview.estimate, indication(b, c))
+  assert.equal(preview.impact, indication(b, c) - estimate)
+})
+test('sell preview uses actual proceeds and rounded cost basis including free downloads', () => {
+  const g = rich()
+  const b = book(g, c)
+  g.targets.find((t) => !t.bot && t.specialty === c.id)!.downloads = 12
+  assert.equal(marketTrade(g, c, 'buy', 1, b.ask), null)
+  const n = b.bidSize + 1
+  assert.ok(previewTrade(g, c, 'sell', n).reason)
+  const preview = previewTrade(g, c, 'sell', n, b.bid - 10)
+  assert.equal(preview.reason, null)
+  assert.equal(preview.basis, Math.round((b.invested * b.bidSize) / 13))
+  assert.equal(preview.waiting, 1)
+  assert.equal(preview.amount, b.bidSize * b.bid)
+  assert.equal(placeOrder(g, c, 'sell', n, b.bid - 10), null)
+  assert.equal(g.money, preview.balance)
+  assert.equal(preview.result, b.realized)
+  assert.equal(portfolio(g, c).locked, preview.waiting)
+})
+test('unreachable buy is clearly flagged and shows only escrow, no fictitious profit', () => {
+  const g = rich()
+  const preview = previewTrade(g, c, 'buy', 3, 2)
+  assert.equal(preview.reason, null)
+  assert.equal(preview.unreachable, true)
+  assert.equal(preview.filled, 0)
+  assert.equal(preview.impact, 0)
+  assert.equal(preview.result, 0)
+  assert.equal(preview.breakEven, null)
+  assert.equal(preview.balance, g.money - 6)
+})
+test('indicative prices follow repricing with reversion, news and capped demand', () => {
+  const b = book(rich(), c)
+  const ref = reference(c)
+  b.bid = ref
+  b.demand = 20
+  b.shock = -25
+  assert.equal(indication(b, c), ref)
+  assert.equal(indication(b, c, 5), ref)
+  assert.ok(indication(b, c, -15) < ref)
+  b.shock = 22
+  assert.equal(indication(b, c), Math.round(ref * 1.38))
+  b.bid = ref * 2
+  assert.equal(indication(b, c), ref * 2)
 })

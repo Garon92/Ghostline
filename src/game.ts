@@ -1,3 +1,5 @@
+import { modifiers } from './frequencies.ts'
+import { continueChain } from './chain.ts'
 import { tickLab, activeModule, type LabState } from './lab.ts'
 import { tickExchange, type ExchangeState } from './exchange.ts'
 import { moveFunds, tickBanking, type BankingState } from './banking.ts'
@@ -92,6 +94,7 @@ export interface Threat {
   power: number
 }
 export interface Task {
+  next?: Op[]
   id: number
   op: Op
   targetId: string
@@ -103,6 +106,8 @@ export interface Task {
   trace: number
 }
 export interface Game {
+  lastPlan?: Op[]
+  frequency?: number
   soldSamples: Record<string, number>
   version: 3
   seed: number
@@ -159,7 +164,7 @@ export interface Rank {
   rep: number
   rank: number
 }
-const ACCESS = 90
+export const ACCESS = 90
 const REFILL = 120
 const LINK = 120
 const SHIELD = 30
@@ -661,7 +666,7 @@ export function rename(g: Game, name: string): string | null {
   return null
 }
 
-const titles: Record<Op, string> = {
+export const titles: Record<Op, string> = {
   breach: 'Proniknout',
   download: 'Stáhnout data',
   drain: 'Vybrat trezor',
@@ -673,7 +678,12 @@ export function downloadValue(t: Target, g?: Game) {
   if (t.bot) return 0
   const base = scale(t.id, 'data', 200 * t.level * (t.specialty === 'Archiv' ? 2 : 1))
   const boost = ally(g)?.style === 'Archivář' ? 1.5 : 1
-  return Math.round(base * boost * (g && activeModule(g) === 'echo' ? 1.5 : 1))
+  return (
+    Math.round(base * boost * (g && activeModule(g) === 'echo' ? 1.5 : 1)) * modifiers(g, t, 'download').money
+  )
+}
+export function vaultValue(g: Game, t: Target) {
+  return Math.round(t.loot * (ally(g)?.style === 'Makléř' ? 1.25 : 1) * modifiers(g, t, 'drain').money)
 }
 export function income(g: Game, t: Target) {
   if (t.bot) return 0
@@ -720,7 +730,7 @@ export function actions(g: Game, targetId: string): Action[] {
       ? `Server hlídá ${guard.name}. Vyhraj souboj nebo uzavři dohodu.`
       : null
   const perk = ally(g)?.style
-  const loot = Math.round(t.loot * (perk === 'Makléř' ? 1.25 : 1))
+  const loot = vaultValue(g, t)
   const data = downloadValue(t, g)
   const accessMoney = Math.round(
     scale(t.id, 'breach', (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)),
@@ -741,12 +751,14 @@ export function actions(g: Game, targetId: string): Action[] {
     money: number,
     rep: number,
   ): Action {
+    const radio = modifiers(g, t!, op)
     const device = op === 'download' || op === 'link' ? 'network' : 'cpu'
     const transfer = device === 'network' && perk === 'Kurýr' ? 0.65 : 1
     const duration = Math.ceil(
-      (scale(targetId, 'time', seconds * 100) * transfer) / speed(g.upgrades[device]),
+      (scale(targetId, 'time', seconds * 100) * transfer * radio.duration) / speed(g.upgrades[device]),
     )
-    const trace = heat < 0 ? heat : Math.ceil(scale(targetId, 'trace', heat * heatFactor))
+    const trace =
+      heat < 0 ? heat : Math.ceil(scale(targetId, 'trace', heat * heatFactor * radio.heat)) + radio.extra
     return {
       op,
       targetId,
@@ -756,7 +768,7 @@ export function actions(g: Game, targetId: string): Action[] {
       trace,
       disabled: locked || busy || reason,
       money,
-      rep: Math.round(scale(targetId, 'rep', repFactor * rep)),
+      rep: Math.round(scale(targetId, 'rep', repFactor * rep)) * radio.rep,
     }
   }
   return [
@@ -997,6 +1009,7 @@ export function advance(g: Game, deltaSeconds: number): void {
     for (const task of g.tasks.filter((task) => task.end <= g.time)) {
       g.tasks.splice(g.tasks.indexOf(task), 1)
       finish(g, task)
+      if (task.next?.length) continueChain(g, task)
     }
     if (g.duel && g.duel.until <= next) settle(g, 'timeout')
     expirePact(g)
