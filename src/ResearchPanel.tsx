@@ -1,0 +1,109 @@
+import { CircuitBoard, FlaskConical, ArrowRight, Timer } from 'lucide-react'
+import { blueprints, equip, research, resources } from './lab'
+import { stock } from './exchange'
+import { owner } from './game'
+import { left, money, pct, PanelTitle, useGame } from './ui'
+
+export function Lab() {
+  const { g, go, open, commit } = useGame()
+  const researchJob = g.lab?.project
+  return (
+    <section className="lab panel">
+      <PanelTitle
+        icon={FlaskConical}
+        extra={
+          <button className="text-button" onClick={() => go('market')}>
+            Burza <ArrowRight size={14} />
+          </button>
+        }
+      >
+        Výzkum
+      </PanelTitle>
+      <p>
+        Potřebuješ jeden vzorek od každého uvedeného typu. Stáhni ho z doporučeného serveru nebo kup na burze.
+        Výzkum oba vzorky spotřebuje. Mezi hotovými moduly můžeš zdarma přepínat, když neběží žádný proces.
+      </p>
+      <div className="blueprints">
+        {blueprints.map((b) => {
+          const ready = g.lab?.unlocked.includes(b.id)
+          const active = g.lab?.installed === b.id
+          const missing = resources(b).some((c) => !stock(g, c.id))
+          const working = researchJob?.id === b.id
+          return (
+            <article key={b.id} className={active ? 'equipped' : ''}>
+              <h3>
+                <CircuitBoard size={18} />
+                {b.title}
+                <small>
+                  {active ? 'Zapojen' : ready ? 'Připraven' : working ? 'Výzkum' : b.seconds + ' s'}
+                </small>
+              </h3>
+              <p>{b.effect}</p>
+              {ready ? (
+                <button
+                  className="btn small"
+                  disabled={!!g.tasks.length}
+                  onClick={() => commit(equip(g, active ? null : b.id))}
+                >
+                  {g.tasks.length ? 'Čekám na procesy' : active ? 'Odpojit' : 'Zapojit'}
+                </button>
+              ) : working ? (
+                <>
+                  <b className="mono cash">
+                    <Timer size={15} />
+                    Výzkum · {left(researchJob.until, g.time)}
+                  </b>
+                  <div className="track">
+                    <i style={{ width: pct(1 - (researchJob.until - g.time) / b.seconds) }} />
+                  </div>
+                </>
+              ) : (
+                <>
+                  {resources(b).map((c) => {
+                    const source = g.targets.find(
+                      (t) =>
+                        !t.bot &&
+                        t.specialty === c.id &&
+                        t.level <= g.upgrades.decoder &&
+                        !(t.accessUntil > g.time && t.downloaded) &&
+                        !owner(g, t),
+                    )
+                    const n = stock(g, c.id)
+                    return (
+                      <button
+                        key={c.id}
+                        className={'sample-source ' + (n ? 'cash' : '')}
+                        onClick={() => (source ? open(source.id) : go('market'))}
+                        title={source ? 'Otevřít ' + source.name : 'Burza dat'}
+                      >
+                        <span>
+                          {c.title}
+                          <small>{source?.name ?? 'Burza dat'} ↗</small>
+                        </span>
+                        <b>{n}/1</b>
+                      </button>
+                    )
+                  })}
+                  <button
+                    className="btn small research"
+                    disabled={!!researchJob || missing || g.money < b.cost}
+                    onClick={() => commit(research(g, b.id), 'Výzkum zahájen.')}
+                  >
+                    {researchJob
+                      ? 'Laboratoř obsazena'
+                      : missing
+                        ? 'Chybí vzorky'
+                        : g.money < b.cost
+                          ? 'Chybí peníze'
+                          : 'Vyzkoumat'}{' '}
+                    · {money(b.cost)}
+                  </button>
+                </>
+              )}
+            </article>
+          )
+        })}
+      </div>
+    </section>
+  )
+}

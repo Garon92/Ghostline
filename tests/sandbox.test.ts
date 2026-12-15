@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, newGame, start } from '../src/game.ts'
+import { advance, newGame, start, deposit } from '../src/game.ts'
 import { categories, stock, price, sell } from '../src/exchange.ts'
 import { key, write, restore } from '../src/storage.ts'
 
@@ -65,4 +65,36 @@ test('the city saves and reloads a running game in its own slot', () => {
   assert.equal(saved.game.breaches, 1)
   store.set(key, '{"game":null}')
   assert.equal(restore(), null)
+})
+
+test('an autosave from a second window cannot roll back a newer deposit', (t) => {
+  let slot: string | null = null
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => slot,
+      setItem: (_key: string, value: string) => {
+        slot = value
+      },
+    },
+  })
+  const first = restore()!
+  const stale = restore()!
+  assert.equal(write(first), true)
+  const second = restore()!
+  assert.equal(deposit(first.game, 1000), null)
+  assert.equal(write(first), true)
+  advance(second.game, 2)
+  assert.equal(write(stale), 'stale')
+  assert.equal(write(second), 'stale')
+  const latest = restore()!
+  assert.equal(latest.game.bank, 1000)
+  advance(latest.game, 2)
+  assert.equal(write(latest), true)
+  assert.equal(restore()!.game.bank, 1000)
 })

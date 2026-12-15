@@ -1,3 +1,4 @@
+import { Glyph } from './Glyph'
 import { useEffect, useRef, useState, useReducer } from 'react'
 import {
   Check,
@@ -16,19 +17,22 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { advance, ranking, shield, start, type Tone } from './game'
+import { advance, defense, ranking, shield, start, slots, type Tone } from './game'
 import { fresh, restore, write } from './storage'
 import { Avatar, Context, Modal, left, money, num, pages, time, useGame, type Page, type UI } from './ui'
 import { Dashboard, Log, Ranking, Processes, DuelReminder } from './Dashboard'
 import { Network, TargetDetails } from './Network'
-import { Bank, Guide, SettingsPage, Store } from './System'
+import { Bank } from './Bank'
+import { Hackers } from './Hackers'
+import { QuickBar } from './Terminal'
+import { Guide, SettingsPage, Store } from './System'
 import { Market } from './Market'
 import { stock } from './exchange'
 import { chime } from './sound'
 
 const nav: [string, Page[]][] = [
-  ['Hra', ['home', 'network', 'processes', 'market', 'ranking']],
-  ['Systém', ['hardware', 'software', 'bank', 'log']],
+  ['Síť', ['home', 'network', 'hackers', 'market', 'bank']],
+  ['Systém', ['processes', 'software', 'hardware', 'ranking', 'log']],
   ['', ['guide', 'settings']],
 ]
 function Sidebar({ page, mobile, close }: { page: Page; mobile: boolean; close: () => void }) {
@@ -47,7 +51,7 @@ function Sidebar({ page, mobile, close }: { page: Page; mobile: boolean; close: 
       {mobile && <button className="backdrop" onClick={close} aria-label="Zavřít navigaci" />}
       <aside className={mobile ? 'sidebar show' : 'sidebar'} aria-label="Hlavní navigace">
         <div className="logo-row">
-          <button className="brand" onClick={() => go('home')}>
+          <button className="brand" aria-label="Ghostline" onClick={() => go('home')}>
             <img src="./ghost.svg" alt="" />
             GHOST<span>LINE</span>
           </button>
@@ -60,16 +64,17 @@ function Sidebar({ page, mobile, close }: { page: Page; mobile: boolean; close: 
             <div key={title} className={'nav-group ' + (!title ? 'nav-bottom' : '')}>
               {title && <p className="eyebrow">{title}</p>}
               {items.map((p) => {
-                const [label, Icon] = pages[p]
+                const label = pages[p]
                 return (
                   <button
                     key={p}
                     className={'nav-btn ' + (page === p ? 'selected' : '')}
+                    aria-label={label}
                     aria-current={page === p ? 'page' : undefined}
                     onClick={() => go(p)}
                   >
-                    <Icon size={19} />
-                    {label}
+                    <Glyph name={p} />
+                    <span>{label}</span>
                     {!!counts[p] && <span className="count">{counts[p]}</span>}
                   </button>
                 )
@@ -98,7 +103,11 @@ function Header({ page, menu }: { page: Page; menu: () => void }) {
       <button className="mobile icon-btn" aria-label="Otevřít menu" onClick={menu}>
         <Menu size={23} />
       </button>
-      <h1>{pages[page][0]}</h1>
+      <button className="mast" onClick={() => go('home')}>
+        GHOST<span>LINE</span>
+      </button>
+      <h1>{pages[page]}</h1>
+      <QuickBar page={page} />
       <div className="stats">
         <button onClick={() => go('bank')} className="cash" title="Peníze v peněžence">
           <Wallet size={19} />
@@ -150,7 +159,8 @@ function Warning() {
   const t = g.threat
   if (!t) return null
   const a = shield(g)
-  const safe = g.upgrades.firewall >= t.power || g.shieldUntil > t.at
+  const safe =
+    (g.ally && g.ally.until <= t.at ? g.upgrades.firewall : defense(g)) >= t.power || g.shieldUntil > t.at
   return (
     <div className={'threat ' + (safe ? 'safe' : '')}>
       <ShieldAlert size={22} />
@@ -182,6 +192,8 @@ function Content({ page }: { page: Page }) {
       return <Dashboard />
     case 'network':
       return <Network />
+    case 'hackers':
+      return <Hackers />
     case 'market':
       return <Market />
     case 'processes':
@@ -211,6 +223,7 @@ export function App() {
   const [menu, setMenu] = useState(false)
   const [target, setTarget] = useState('')
   const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null)
+  const [conflict, setConflict] = useState(false)
   const [saveError, setSaveError] = useState(!initial)
   const snapshot = useRef(initial ?? fresh())
   const [, redraw] = useReducer((v) => v + 1, 0)
@@ -221,8 +234,15 @@ export function App() {
     setNotice({ tone, text })
     timer.current = window.setTimeout(() => setNotice(null), 4100)
   }
-  function save() {
-    if (!saveError && !write(snapshot.current)) setSaveError(true)
+  function save(replacement?: typeof snapshot.current) {
+    if (conflict || (saveError && !replacement)) return
+    const result = write(replacement ?? snapshot.current, snapshot.current)
+    if (result === 'stale') {
+      setConflict(true)
+      return
+    }
+    if (replacement) snapshot.current = replacement
+    setSaveError(!result)
   }
   function commit(err: string | null, success?: string) {
     if (err) {
@@ -273,8 +293,7 @@ export function App() {
       commit(null)
     },
     reset: () => {
-      snapshot.current = { ...fresh(), sound }
-      setSaveError(!write(snapshot.current))
+      save({ ...fresh(), sound })
       go('home')
       redraw()
       toast('Nová hra začala.', 'success')
@@ -299,6 +318,7 @@ export function App() {
     }
   }, [])
   useEffect(() => {
+    if (conflict) return
     let prev = performance.now(),
       lastSaved = prev
     function tick() {
@@ -359,8 +379,22 @@ export function App() {
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('pagehide', unload)
     }
-  }, [saveError])
+  }, [saveError, conflict])
 
+  if (conflict)
+    return (
+      <Modal title="Novější uložená hra" onClose={() => location.reload()} className="center-modal">
+        <Pause size={38} className="steel" />
+        <h2>Hra pokračuje v jiném okně</h2>
+        <p>
+          Tady se hra zastavila, abys nepřišel o novější postup. Pokud chceš hrát tady, zavři druhé okno a
+          načti poslední pozici.
+        </p>
+        <button className="btn" onClick={() => location.reload()}>
+          Načíst poslední pozici
+        </button>
+      </Modal>
+    )
   const message = notice && (
     <div role="status" className={'toast ' + notice.tone}>
       {notice.tone === 'danger' || notice.tone === 'warning' ? (
@@ -377,7 +411,16 @@ export function App() {
   return (
     <Context.Provider value={api}>
       <Sidebar page={page} mobile={menu} close={() => setMenu(false)} />
-      <main>
+      <main
+        data-page={page}
+        data-mood={
+          g.threat || g.trace >= 75 || g.duel
+            ? 'alarm'
+            : g.ally || g.shieldUntil > g.time
+              ? 'shelter'
+              : 'neon'
+        }
+      >
         <Header page={page} menu={() => setMenu(true)} />
         <div className="content">
           {saveError && (
@@ -389,9 +432,40 @@ export function App() {
           {g.duel && <DuelReminder />}
           <Content page={page} />
         </div>
+
+        <footer className="sysbar">
+          <button onClick={() => go('processes')}>
+            <span className="dot cash" /> Procesy {g.tasks.length}/{slots(g)}
+          </button>
+          <button onClick={() => go('software')} className="status-firewall">
+            {g.shieldUntil > g.time ? 'Štít ' + left(g.shieldUntil, g.time) : 'Firewall ' + defense(g)}
+          </button>
+          <button onClick={() => go('network')} className={g.trace >= 75 ? 'rust' : ''}>
+            Stopa {g.trace} %{' '}
+            <span className="trace-meter">
+              <i style={{ width: g.trace + '%' }} />
+            </span>
+          </button>
+          {g.ally && (
+            <button className="cash" onClick={() => setTarget(g.ally!.botId)}>
+              Dohoda · {g.bots.find((b) => b.id === g.ally!.botId)?.name} · {left(g.ally.until, g.time)}
+            </button>
+          )}
+          {g.lab?.project && (
+            <button className="steel" onClick={() => go('software')}>
+              Výzkum · {left(g.lab.project.until, g.time)}
+            </button>
+          )}
+          <button className="sys-log" onClick={() => go('log')}>
+            {g.logs[0]?.text}
+          </button>
+          <button className="sys-ip" onClick={() => go('settings')}>
+            {g.ip}
+          </button>
+        </footer>
       </main>
       {target ? (
-        <TargetDetails id={target} close={() => setTarget('')}>
+        <TargetDetails key={target} id={target} close={() => setTarget('')}>
           {message}
         </TargetDetails>
       ) : (
@@ -401,7 +475,7 @@ export function App() {
         <Modal title="Pauza" onClose={() => api.setPaused(false)} className="center-modal">
           <Pause size={38} className="steel" />
           <h2>Hra pozastavena</h2>
-          <p>Čas i všichni soupeři čekají na tebe.</p>
+          <p>Simulace je pozastavená. Odpočty stojí.</p>
           <button className="btn" onClick={() => api.setPaused(false)}>
             <Play size={16} />
             Pokračovat

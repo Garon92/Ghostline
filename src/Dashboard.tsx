@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   Activity,
   ArrowRight,
-  Radio,
   ChevronRight,
   CircleCheck,
   Cpu,
@@ -20,8 +19,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { income, upgrades, cancel, ranking, shield, slots, type Target, type Task, type Tone } from './game'
-import { Avatar, PanelTitle, left, money, num, opText, pct, time, useGame } from './ui'
+import { income, defense, upgrades, cancel, ranking, shield, slots, type Task, type Tone } from './game'
+import { Avatar, PanelTitle, left, money, num, pct, time, useGame } from './ui'
 import { Terminal as Console } from './Terminal'
 import { NetworkMap } from './NetworkMap'
 
@@ -49,11 +48,11 @@ export function TaskBar({ task }: { task: Task }) {
     </div>
   )
 }
-function Featured({ signal }: { signal: Target }) {
+function Featured() {
   const { g } = useGame()
   return (
     <>
-      <Console signal={signal} />
+      <Console />
       {g.tasks.length > 0 && (
         <div className="panel running">
           <PanelTitle icon={Activity} to="processes" label="Procesy">
@@ -71,7 +70,7 @@ export function MapPanel({ expanded = false, visibleIds }: { expanded?: boolean;
   const { g, open } = useGame()
   return (
     <section className={'panel map-panel ' + (expanded ? 'large-map' : '')}>
-      <PanelTitle icon={Globe2} to={expanded ? undefined : 'network'} label="Otevřít síť">
+      <PanelTitle icon={Globe2} to={expanded ? undefined : 'network'} label="Servery">
         Mapa sítě
       </PanelTitle>
       <div className="map-box">
@@ -86,10 +85,12 @@ export function MapPanel({ expanded = false, visibleIds }: { expanded?: boolean;
           <i className="dot steel" />
           Servery
         </span>
-        <span>
-          <i className="dot rust" />
-          Boti
-        </span>
+        {!expanded && (
+          <span>
+            <i className="dot rust" />
+            Hackeři
+          </span>
+        )}
       </div>
     </section>
   )
@@ -126,7 +127,7 @@ function SystemStatus() {
   const { g, go } = useGame()
   const stats = upgrades(g)
   const gear = (id: string) => stats.find((u) => u.id === id)!
-  const firewall = g.upgrades.firewall
+  const firewall = defense(g)
   return (
     <section className="panel system">
       <PanelTitle icon={Monitor} to="hardware" label="Vylepšit">
@@ -164,7 +165,7 @@ function SystemStatus() {
           icon={ShieldCheck}
           label="Firewall"
           amount={firewall / 8}
-          hint="Ochrana před boty"
+          hint="Obrana proti hackerům"
           value={'Úroveň ' + firewall}
           color="cash"
           action={() => go('software')}
@@ -223,27 +224,6 @@ export function Log({ small = false }: { small?: boolean }) {
     </section>
   )
 }
-function Signal({ source }: { source: Target }) {
-  const { g, open } = useGame()
-  return (
-    <section className="panel signal">
-      <PanelTitle icon={Radio} extra={<small className="mono">{time(g.time - (g.time % 60))}</small>}>
-        Zachycený signál
-      </PanelTitle>
-      <button onClick={() => open(source.id)}>
-        <span className="signal-band mono">
-          <i />
-          {source.district} · {source.ip}
-        </span>
-        <b>
-          {source.name} <ArrowRight size={17} />
-        </b>
-        <span>{source.description}</span>
-      </button>
-    </section>
-  )
-}
-
 export function Ranking() {
   const { g, open, go } = useGame()
   const list = ranking(g)
@@ -263,17 +243,13 @@ export function Ranking() {
             : 'Na posun o příčku výš potřebuješ ještě ' +
               num(list[me.rank - 2].rep - g.rep + 1) +
               ' REP.'}{' '}
-          Kliknutím na soupeře zobrazíš jeho schopnosti a můžeš ho vyzvat na souboj.
+          Vyber hackera pro dohodu nebo souboj.
         </p>
       </section>
       <section className="panel rank-panel">
         <PanelTitle
           icon={Trophy}
-          extra={
-            <span className="tag steel">
-              Výhry {g.bots.filter((b) => b.defeated).length}/{g.bots.length}
-            </span>
-          }
+          extra={<span className="tag steel">Výhry {g.bots.reduce((n, b) => n + b.wins, 0)}</span>}
         >
           Pořadí v síti
         </PanelTitle>
@@ -308,7 +284,7 @@ export function DuelReminder() {
     <button className="panel duel-reminder" onClick={() => open(bot.id)}>
       <Avatar id={bot.id} />
       <span>
-        <b>Souboj · {bot.name}</b> {opText[d.steps[d.progress]]}
+        <b>Souboj · {bot.name}</b> {d.yours} : {d.theirs}
       </span>
       <strong className="mono">{left(d.until, g.time)}</strong>
       <ArrowRight size={17} />
@@ -317,13 +293,10 @@ export function DuelReminder() {
 }
 export function Dashboard() {
   const { g, open } = useGame()
-  const available = g.targets.filter((t) => t.district && t.level <= g.upgrades.decoder)
-  // 17 is coprime to every tier's pool size (58 × level). Visit all sources before repeating.
-  const source = available[(Math.floor(g.time / 60) * 17) % available.length]
   const active = g.targets.filter((t) => t.accessUntil > g.time).sort((a, b) => b.accessUntil - a.accessUntil)
   return (
     <div className="dash">
-      <Featured signal={source} />
+      <Featured />
       {active.length > 0 && (
         <div className="panel links">
           <span>
@@ -341,8 +314,6 @@ export function Dashboard() {
       )}
       <MapPanel />
       <SystemStatus />
-      <Log small />
-      <Signal source={source} />
     </div>
   )
 }
@@ -379,8 +350,8 @@ export function Processes() {
       <section className="panel inset">
         <PanelTitle icon={ShieldCheck}>Ochrana počítače</PanelTitle>
         <p>
-          Firewall úrovně {g.upgrades.firewall} zastaví stejně silné i slabší útoky. Štít tě na 30 sekund
-          ochrání před všemi soupeři.
+          Obrana úrovně {defense(g)} zastaví stejně silné i slabší útoky. Štít tě na 30 sekund ochrání před
+          všemi soupeři.
         </p>
         <button className="btn small" disabled={!!barrier.disabled} onClick={() => act(barrier)}>
           {g.shieldUntil > g.time

@@ -116,7 +116,9 @@ function route([fromX, fromY]: Point, [toX, toY]: Point) {
 }
 
 function description(t: Target) {
-  return `${t.bot ? 'Bot' : 'Server'} ${t.name}, úroveň ${t.level}, ${t.ip}, ${t.specialty}`
+  return t.bot
+    ? `Hacker ${t.name}, síla ${t.level}, ${t.ip}`
+    : `Server ${t.name}, úroveň ${t.level}, ${t.ip}, ${t.specialty}`
 }
 
 // Return to the world when the filter changes, retaining the current region on re-sort.
@@ -220,7 +222,7 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
             >
               <b>{t.name}</b>
               <small data-specialty={t.specialty}>
-                {t.bot ? 'Bot' : 'Server'} Úr. {t.level}
+                {t.bot ? 'Hacker' : 'Server'} Úr. {t.level}
               </small>
               <span>{t.ip}</span>
             </button>
@@ -261,7 +263,7 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
         const target = members[0]
         const grouped = members.length > 1
         const bots = members.filter((t) => t.bot).length
-        const counts = `Servery ${members.length - bots} · Boti ${bots}`
+        const counts = `Servery ${members.length - bots} · Hackeři ${bots}`
         const type = bots === members.length ? 'is-bot' : ''
         const marker = `linear-gradient(to right, var(--bot) ${(100 * bots) / members.length}%, var(--node) 0)`
         return (
@@ -287,7 +289,13 @@ function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
               aria-hidden="true"
             >
               {grouped ? name : target.name}
-              <small>{grouped ? counts : `${target.ip} · Úr. ${target.level}`}</small>
+              <small>
+                {grouped
+                  ? counts
+                  : target.bot
+                    ? `Hacker · ${game.bots.find((b) => b.id === target.id)?.style}`
+                    : `Server · Úr. ${target.level}`}
+              </small>
             </span>
           </button>
         )

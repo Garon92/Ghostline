@@ -1,74 +1,22 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
-import {
-  Activity,
-  ArrowRight,
-  BookOpen,
-  Boxes,
-  CircleDollarSign,
-  Cpu,
-  Database,
-  Download,
-  Eraser,
-  Fingerprint,
-  Globe2,
-  Wifi,
-  Landmark,
-  LayoutDashboard,
-  LockKeyholeOpen,
-  MemoryStick,
-  Network,
-  Radar,
-  Settings,
-  Shield,
-  ShieldCheck,
-  ChartNoAxesCombined,
-  Gpu,
-  Terminal,
-  Trophy,
-  X,
-  type LucideIcon,
-} from 'lucide-react'
-import type { Action, Game, Op, Tone, UpgradeId } from './game'
+import { ArrowRight, Shield, Radar, X, type LucideIcon } from 'lucide-react'
+import type { Action, Game, Tone } from './game'
 
 export const pages = {
-  home: ['Přehled', LayoutDashboard],
-  network: ['Síť', Globe2],
-  market: ['Burza dat', ChartNoAxesCombined],
-  processes: ['Procesy', Activity],
-  hardware: ['Hardware', Cpu],
-  software: ['Software', Boxes],
-  bank: ['Banka', Landmark],
-  log: ['Systémový log', Terminal],
-  ranking: ['Žebříček', Trophy],
-  guide: ['Nápověda', BookOpen],
-  settings: ['Nastavení', Settings],
+  home: 'Terminál',
+  network: 'Servery',
+  hackers: 'Hackeři',
+  market: 'Burza dat',
+  processes: 'Procesy',
+  hardware: 'Hardware',
+  software: 'Software',
+  bank: 'Banky',
+  log: 'Log',
+  ranking: 'Žebříček',
+  guide: 'Nápověda',
+  settings: 'Nastavení',
 } as const
 export type Page = keyof typeof pages
-export const opText: Record<Op, string> = {
-  breach: 'Průnik',
-  download: 'Stažení dat',
-  drain: 'Výběr peněz',
-  link: 'Těžba',
-  erase: 'Smazání stop',
-  shield: 'Štít',
-}
-export const opIcon: Record<Op, LucideIcon> = {
-  breach: LockKeyholeOpen,
-  download: Download,
-  drain: CircleDollarSign,
-  link: Network,
-  erase: Eraser,
-  shield: ShieldCheck,
-}
-export const partIcon: Record<UpgradeId, LucideIcon> = {
-  cpu: Cpu,
-  gpu: Gpu,
-  ram: MemoryStick,
-  network: Wifi,
-  decoder: Database,
-  firewall: Shield,
-  cloak: Fingerprint,
-}
 export type UI = {
   g: Game
   go: (p: Page) => void
@@ -160,6 +108,9 @@ export function Modal({
     dialog.showModal()
     return () => dialog.close()
   }, [])
+  useEffect(() => {
+    ref.current?.scrollTo(0, 0)
+  }, [className])
   return (
     <dialog
       aria-label={title}

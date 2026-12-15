@@ -544,7 +544,6 @@ main {
   gap: var(--gap);
   grid-template-columns: minmax(0, 1.63fr) minmax(340px, 1fr);
 }
-.hero,
 .running {
   grid-column: 1/-1;
 }

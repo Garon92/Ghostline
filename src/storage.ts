@@ -1,7 +1,7 @@
 import { newGame, SERVER_COUNT, type Game } from './game.ts'
 
-// A separate slot keeps games from the smaller network untouched.
-export const key = 'ghostline.game.v2.city'
+// Each ruleset has its own save slot.
+export const key = 'ghostline.game.v3'
 export const playerPortraits = Array.from({ length: 14 }, (_, i) => i)
 export interface Save {
   game: Game
@@ -14,14 +14,21 @@ export function fresh(): Save {
   return { game: newGame(), avatar: 0, sound: false, paused: false, favorites: [] }
 }
 
+// Keep the last serialized snapshot for each window out of the save payload.
+// Comparing it before writing prevents a stale autosave replacing a newer game.
+const baselines = new WeakMap<Save, string | null>()
+function remember(save: Save, raw: string | null) {
+  baselines.set(save, raw)
+  return save
+}
 export function restore(): Save | null {
   try {
     const raw = localStorage.getItem(key)
-    if (!raw) return fresh()
+    if (!raw) return remember(fresh(), raw)
     const saved = JSON.parse(raw) as Save
     const game = saved.game
     if (
-      game.version !== 2 ||
+      game.version !== 3 ||
       !game.upgrades ||
       !Array.isArray(game.tasks) ||
       !Array.isArray(game.logs) ||
@@ -32,20 +39,26 @@ export function restore(): Save | null {
       game.tasks.some((t) => !Number.isFinite(t.end) || t.end <= game.time)
     )
       return null
-    return {
-      game,
-      avatar: playerPortraits.includes(saved.avatar) ? saved.avatar : 0,
-      sound: saved.sound,
-      paused: saved.paused,
-      favorites: saved.favorites ?? [],
-    }
+    return remember(
+      {
+        game,
+        avatar: playerPortraits.includes(saved.avatar) ? saved.avatar : 0,
+        sound: saved.sound,
+        paused: saved.paused,
+        favorites: saved.favorites ?? [],
+      },
+      raw,
+    )
   } catch {
     return null
   }
 }
-export function write(snapshot: Save) {
+export function write(snapshot: Save, previous = snapshot): boolean | 'stale' {
   try {
-    localStorage.setItem(key, JSON.stringify(snapshot))
+    if (baselines.has(previous) && localStorage.getItem(key) !== baselines.get(previous)) return 'stale'
+    const raw = JSON.stringify(snapshot)
+    localStorage.setItem(key, raw)
+    remember(snapshot, raw)
     return true
   } catch {
     return false

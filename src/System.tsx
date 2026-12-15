@@ -1,21 +1,20 @@
+import { EquipmentArt } from './EquipmentArt'
+import { Lab } from './ResearchPanel'
 import { playerPortraits } from './storage'
 import { useState } from 'react'
 import {
   ArrowRight,
   CircleCheck,
   CircleHelp,
-  Coins,
   Cpu,
   Database,
-  Landmark,
   RotateCcw,
-  ShieldCheck,
   UserRound,
   Volume2,
   Wallet,
 } from 'lucide-react'
-import { buy, deposit, rename, upgrades, withdraw } from './game'
-import { Avatar, Modal, PanelTitle, money, partIcon, useGame } from './ui'
+import { buy, rename, upgrades } from './game'
+import { Avatar, Modal, PanelTitle, money, useGame } from './ui'
 
 export function Store({ kind }: { kind: 'hardware' | 'software' }) {
   const { g, commit, go } = useGame()
@@ -36,13 +35,12 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
       {upgrades(g)
         .filter((u) => u.kind === kind)
         .map((u) => {
-          const Icon = partIcon[u.id]
           const max = u.level === u.max
           return (
-            <section className="panel store" key={u.id}>
-              <span className="tile">
-                <Icon size={28} />
-              </span>
+            <section className="panel store" data-kit={u.id} key={u.id}>
+              <div className="kit-art">
+                <EquipmentArt id={u.id} level={u.level} />
+              </div>
               <div>
                 <div className="target-line">
                   <h2>{u.title}</h2>
@@ -78,6 +76,7 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
             </section>
           )
         })}
+      {!hard && <Lab />}
       {hard ? (
         <button className="text-button" onClick={() => go('software')}>
           <Database size={16} />
@@ -93,131 +92,58 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
   )
 }
 
-export function Bank() {
-  const { g, commit } = useGame()
-  const [amount, setAmount] = useState('')
-  const [out, setOut] = useState(false)
-  const total = out ? g.bank : g.money
-  const transactions = g.logs.filter(
-    (l) => l.text.startsWith('Vklad do banky') || l.text.startsWith('Výběr z banky'),
-  )
-  return (
-    <div className="stack">
-      <div className="duo">
-        <section className="panel inset">
-          <PanelTitle icon={Wallet}>Peněženka</PanelTitle>
-          <h2 className="balance cash">{money(g.money)}</h2>
-          <p>Odtud platíš za všechna vylepšení.</p>
-        </section>
-        <section className="panel inset">
-          <PanelTitle icon={Landmark}>Bankovní účet</PanelTitle>
-          <h2 className="balance steel">{money(g.bank)}</h2>
-          <p>Peníze v bance jsou v bezpečí i po útoku.</p>
-        </section>
-      </div>
-      <section className="panel inset">
-        <PanelTitle icon={Coins}>Převod peněz</PanelTitle>
-        <div className="tabs">
-          {['Vložit do banky', 'Vybrat z banky'].map((l, i) => (
-            <button
-              onClick={() => {
-                setOut(!!i)
-                setAmount('')
-              }}
-              className={+out === i ? 'tag selected' : 'tag'}
-              key={l}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-        <form
-          className="inline"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (commit((out ? withdraw : deposit)(g, Number(amount)), 'Převod dokončen.')) setAmount('')
-          }}
-        >
-          <input
-            type="number"
-            placeholder="Částka v $"
-            aria-label="Částka v dolarech"
-            min="1"
-            step="1"
-            max={total}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            required
-          />
-          <button type="button" className="btn subtle" onClick={() => setAmount(String(total))}>
-            Vše
-          </button>
-          <button className="btn" disabled={!total || !amount}>
-            {out ? 'Vybrat' : 'Vložit'}
-            <ArrowRight size={16} />
-          </button>
-        </form>
-      </section>
-      <section className="panel inset">
-        <PanelTitle icon={ShieldCheck}>Poslední převody</PanelTitle>
-        {transactions.length ? (
-          transactions.slice(0, 6).map((t) => (
-            <p key={t.id} className="mono">
-              {t.text}
-            </p>
-          ))
-        ) : (
-          <p>Zatím neproběhly žádné převody.</p>
-        )}
-      </section>
-    </div>
-  )
-}
-
 const guide = [
   [
     'Kde začít?',
-    'V síti je 512 serverů a 100 samostatných botů. Vyber si kterýkoli uzel na úrovni svého dekodéru. Můžeš také zkusit Náhodný cíl v přehledu. Po průniku máš na 90 sekund přístup. Vydělávej na datech, vybírej trezory nebo spusť těžbu.',
+    'Stiskni /, napiš Nexus-01 a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu na dvě minuty. Pak smaž stopy. Přístup tím uzavřeš, těžba poběží dál.',
+  ],
+  [
+    'Kdo hlídá server?',
+    'V síti je 512 serverů a 100 hackerů. Na serverech získáváš peníze a data. Hackeři hlídají část sítě, obchodují a soupeří o reputaci. Na začátku hlídá Endstop těžař Koi. Otevři jeho profil přímo ze serveru a rozhodni se mezi dohodou a soubojem. Volné servery najdeš přes filtr Volné.',
+  ],
+  [
+    'Co získám dohodou?',
+    'Na dvě nebo pět minut si zaplatíš jednoho spojence. Přestane po tobě jít, pustí tě ke svému serveru a propůjčí ti svou výhodu. Třeba Koi přidá 50 % k výnosu všech těžeb. Pořád potřebuješ dekodér odpovídající úrovně.',
+  ],
+  [
+    'Jak vyhrát souboj?',
+    'Vsadíš dolary a hraješ do tří bodů. Útok (1) porazí klam (3), klam překoná kryt (2) a kryt zastaví útok. Sleduj odhad soupeřova tahu. Střídej taktiku, soupeř si pamatuje čtyři poslední tahy i v odvetě. Po sedmi kolech vyhrává vyšší skóre. Při remíze se sázka vrací, po vypršení času propadá.',
+  ],
+  [
+    'Co bude po výhře?',
+    'Získáš dolary a reputaci. Pokud soupeř hlídal server, uvolní ho nejméně na tři minuty. Výhrou si ale vysloužíš jeho zášť, takže může přijít odveta. V sekci Hackeři najdeš pod filtrem Rivalové i ty, kdo ti už jdou po krku.',
   ],
   [
     'Jak se vyznat v síti?',
-    'Servery v každé čtvrti se připojují přes různé brány po světě. Na mapě otevři oblast a procházej její uzly šipkami. V adresáři můžeš vybrat městskou čtvrť nebo hledat i bez diakritiky podle oblasti, názvu, IP, stylu soupeře či vlastností serveru. Filtry platí i pro mapu. Zachycený signál na přehledu tě zavede na dostupný server.',
-  ],
-  [
-    'Jak používat terminál?',
-    'V přehledu stiskni / nebo klikni do příkazového řádku. Zadej jméno soupeře, název uzlu či herní IP. Příkaz random vybere cíl, signal otevře zdroj zachyceného signálu, status vypíše stav a help ukáže další příkazy. Šipkami nahoru a dolů procházíš historii.',
-  ],
-  [
-    'Co se vyplatí hledat?',
-    'Archivy platí víc za data, trezory mají vyšší zůstatek a těžební uzly vydělávají víc za sekundu. Úkryty zanechají menší stopu. Prestižní uzly vynesou víc reputace a rozcestníky platí víc za průnik. Na první návštěvě každého uzlu získáš bonus.',
+    'V sekci Servery vyber na mapě jednu z 18 oblastí a procházej uzly šipkami. Filtry adresáře platí i pro mapu. Archivy platí víc za data, trezory mají vyšší zůstatek a těžební uzly vydělávají víc za sekundu. Úkryty zanechají menší stopu. Prestižní uzly přinesou víc reputace a rozcestníky platí víc za průnik.',
   ],
   [
     'Co s daty?',
-    'Po stažení dostaneš okamžitou odměnu a jeden vzorek podle typu uzlu. Vzorky můžeš prodat na burze, kde se ceny mění každou herní minutu. Přepnutí na jinou kartu čas pozastaví.',
+    'Stažením dat získáš peníze a jeden vzorek. Na burze můžeš vzorky prodat nebo přikoupit. Ceny ovlivňují zprávy i obchody hackerů. Sleduj rozdíl mezi nákupní a prodejní cenou. Limitním pokynem si určíš nejvyšší cenu nákupu nebo nejnižší cenu prodeje. Dokud čekáš na obchod, zůstávají peníze nebo vzorky blokované. Nevyřízený zbytek můžeš zrušit.',
   ],
   [
-    'Kdo jsou soupeři?',
-    'Boti vydělávají, stoupají v žebříčku a útočí na ostatní. V detailu soupeře vidíš jeho taktiku, sílu útoku, obranu a rychlost. Čím výraznější stopu na jeho uzlu necháš, tím větší je riziko odvety.',
+    'Jak spustit výzkum?',
+    'V sekci Software vyber modul. Potřebuješ dva různé vzorky a peníze. Po dokončení výzkumu zůstane modul odemčený. Echo zvedne odměny za stažení, Závoj omezí stopu a Pulz posílí těžbu. Zapojit můžeš vždy jen jeden modul. Před výměnou počkej, až doběhnou procesy.',
   ],
   [
-    'Jak fungují souboje?',
-    'V detailu soupeře můžeš tlačítkem Vyzvat spustit souboj. Do vypršení času dokonči zvýrazněné kroky ve správném pořadí. Po výhře ti soupeř přenechá část reputace. Po prohře můžeš za 30 sekund zkusit odvetu. Každého bota můžeš porazit jednou. Hra pokračuje i z prvního místa.',
-  ],
-  [
-    'Co znamená digitální stopa?',
-    'Při práci v síti za sebou necháváš stopy, které lákají soupeře. Na 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V síti vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Přístup tím uzavřeš. Těžba poběží dál. Stopa klesá také sama o bod každé čtyři sekundy.',
+    'Kam ukládat dolary?',
+    'Z peněženky platíš za vybavení, dohody i burzovní obchody. Rezervu převeď do banky, kde ji neohrozí útok ani pokuta. Účet u Centrálu už máš. Kobalt nabízí 10 % za dvouminutový vklad, při dřívějším výběru ztratíš 5 %. Bastion zapne okamžitý štít a Mlha urychlí pokles stopy. Službu platíš z účtu příslušné banky.',
   ],
   [
     'Jak se bránit?',
-    'Peníze uložené v bance jsou před boty i pokutami v bezpečí. Firewall odrazí útok své nebo nižší úrovně. Když přijde varování, můžeš v procesech spustit štít. Potřebuje volný proces a čtyři sekundy na aktivaci. Potom tě ochrání na 30 sekund.',
+    'Čím vyšší je tvoje stopa, tím víc pozornosti přitahuješ. Při 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V sekci Servery vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Firewall odrazí útok své nebo nižší úrovně. Na silnější útok zareaguj štítem v Procesech. Aktivace trvá čtyři sekundy.',
   ],
   [
     'Co vylepšovat?',
-    'Dekodér zpřístupní silnější uzly a maskování sníží stopu. Procesor a síťová karta zkrátí trvání akcí. Paměť RAM ti umožní spustit víc procesů najednou. Grafická karta zvýší příjem z těžby, která po spuštění žádný proces nezabírá.',
+    'Dekodér zpřístupní silnější uzly a spolu s procesorem zpřesní odhad v souboji. Maskování sníží stopu. Procesor a síťová karta zkrátí trvání akcí. Paměť RAM ti umožní spustit víc procesů najednou. Grafická karta zvýší příjem i z rozběhnuté těžby.',
+  ],
+  [
+    'Jak používat terminál?',
+    'Stiskni / nebo Ctrl+K. Zadej jméno hackera, název serveru či herní IP. Příkaz random vybere volný cíl, signal otevře zdroj zachyceného signálu, status vypíše stav a help ukáže další příkazy. Šipkami nahoru a dolů procházíš návrhy nebo historii.',
   ],
   [
     'Jak se hra ukládá?',
-    'Postup se ukládá automaticky v tomto prohlížeči. Při smazání dat webu o něj přijdeš. Hraj vždy jen v jedné kartě. Všechny adresy, servery, dolary a akce existují jen v této hře.',
+    'Postup se ukládá automaticky v tomto prohlížeči. Přepnutí na jinou kartu hru pozastaví. Hraj vždy jen v jedné kartě. Při smazání dat webu o postup přijdeš. Všechny adresy, servery, dolary a akce existují jen v této hře.',
   ],
 ]
 export function Guide() {

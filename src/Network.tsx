@@ -1,3 +1,4 @@
+import { Glyph } from './Glyph'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -14,29 +15,17 @@ import {
   Eye,
   Unlock,
 } from 'lucide-react'
-import { actions, ranking, challenge, duelOffer, income, downloadValue } from './game'
-import {
-  Avatar,
-  Modal,
-  PanelTitle,
-  StatusTag,
-  TraceTag,
-  left,
-  money,
-  num,
-  normalize,
-  opIcon,
-  opText,
-  useGame,
-} from './ui'
+import { actions, owner, income, downloadValue } from './game'
+import { Avatar, Modal, PanelTitle, StatusTag, TraceTag, left, money, num, normalize, useGame } from './ui'
 import { targetRegion } from './NetworkMap'
+import { HackerDetails } from './Hackers'
 import { categories } from './exchange'
 import { MapPanel, TaskBar } from './Dashboard'
 
 const pageSize = 24
-const filters = ['Vše', 'Dostupné', 'Servery', 'Boti', 'Přístup', 'Moje stopy', 'Oblíbené']
+const filters = ['Vše', 'Volné', 'Hlídané', 'Těžba', 'Přístup', 'Moje stopy', 'Oblíbené']
 export function Network() {
-  const { g, open, favorites } = useGame()
+  const { g, open, favorites, go } = useGame()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(0)
   const [category, setCategory] = useState('')
@@ -47,37 +36,27 @@ export function Network() {
   const list = useRef<HTMLElement>(null)
   const q = normalize(query.trim())
   // Index only static text. The game loop mutates timers and balances five times a second.
-  const { bots, districts, index } = useMemo(() => {
-    const bots = new Map(g.bots.map((b) => [b.id, b]))
+  const { districts, index } = useMemo(() => {
     const districts = [...new Set(g.targets.flatMap((t) => (t.district ? [t.district] : [])))].sort((a, b) =>
       a.localeCompare(b, 'cs'),
     )
     const index = new Map(
       g.targets.map((t) => [
         t.id,
-        normalize(
-          [
-            t.name,
-            t.ip,
-            t.specialty,
-            t.district,
-            t.trait,
-            targetRegion(t),
-            bots.get(t.id)?.style,
-            t.description,
-          ].join(' '),
-        ),
+        normalize([t.name, t.ip, t.specialty, t.district, t.trait, targetRegion(t), t.description].join(' ')),
       ]),
     )
-    return { bots, districts, index }
-  }, [g.targets, g.bots])
+    return { districts, index }
+  }, [g.targets])
+  const guards = new Map(g.bots.filter((b) => b.holding).map((b) => [b.holding, b]))
   const targets = g.targets.filter(
     (t) =>
+      !t.bot &&
       [
         true,
-        t.level <= g.upgrades.decoder,
-        !t.bot,
-        t.bot,
+        t.level <= g.upgrades.decoder && (!guards.has(t.id) || guards.get(t.id)?.id === g.ally?.botId),
+        guards.has(t.id),
+        t.linkUntil > g.time,
         t.accessUntil > g.time,
         t.traced,
         favorites.includes(t.id),
@@ -85,7 +64,7 @@ export function Network() {
       (!tier || t.level === Number(tier)) &&
       (!category || t.specialty === category) &&
       (!district || t.district === district) &&
-      (!q || index.get(t.id)!.includes(q)),
+      (!q || index.get(t.id)!.includes(q) || normalize(guards.get(t.id)?.name ?? '').includes(q)),
   )
   targets.sort((a, b) => {
     switch (sort) {
@@ -94,7 +73,7 @@ export function Network() {
       case 'mining':
         return income(g, b) - income(g, a)
       case 'data':
-        return downloadValue(b) - downloadValue(a)
+        return downloadValue(b, g) - downloadValue(a, g)
       case 'fresh':
         return a.visits - b.visits || a.level - b.level
       case 'name':
@@ -151,6 +130,15 @@ export function Network() {
   }
   return (
     <div className="stack">
+      <div className="network-tip">
+        <Server size={18} />
+        <span>
+          Na serverech získáš data a dolary. Hlídaný server ti uvolní dohoda s hackerem nebo výhra nad ním.
+        </span>
+        <button className="text-button" onClick={() => go('hackers')}>
+          Hackeři <ArrowRight size={14} />
+        </button>
+      </div>
       <MapPanel expanded visibleIds={targets.map((t) => t.id)} />
       <section className="panel nodes" ref={list}>
         <PanelTitle
@@ -171,7 +159,6 @@ export function Network() {
                 className={filter === i ? 'tag selected' : 'tag'}
                 aria-pressed={filter === i}
                 onClick={() => {
-                  if (name === 'Boti') setDistrict('')
                   setFilter(i)
                   setPage(0)
                 }}
@@ -184,7 +171,7 @@ export function Network() {
             <Search size={16} />
             <input
               aria-label="Hledat podle IP, názvu, oblasti nebo vlastností"
-              placeholder="Název, IP, oblast, styl…"
+              placeholder="Server, IP, čtvrť, strážce…"
               type="search"
               value={query}
               onChange={(e) => {
@@ -198,7 +185,7 @@ export function Network() {
           <select
             aria-label="Čtvrť"
             value={district}
-            disabled={filters[filter] === 'Boti'}
+
             onChange={(e) => {
               setDistrict(e.target.value)
               setPage(0)
@@ -259,16 +246,17 @@ export function Network() {
         {pager}
         {targets.slice(offset, offset + pageSize).map((t) => (
           <button key={t.id} className="node" onClick={() => open(t.id)}>
-            {t.bot ? (
-              <Avatar id={t.id} />
-            ) : (
-              <span className="tile">
-                <Server size={18} />
-              </span>
-            )}
+            <span className="tile">
+              <Glyph name="network" size={21} />
+            </span>
             <span className="node-name">
               <b>{t.name}</b>
               <small className="mono">{t.ip}</small>
+              {guards.has(t.id) && (
+                <small className={guards.get(t.id)?.id === g.ally?.botId ? 'cash' : 'amber'}>
+                  Hlídá {guards.get(t.id)?.name}
+                </small>
+              )}
             </span>
             <span className="node-icons">
               {favorites.includes(t.id) && (
@@ -284,12 +272,12 @@ export function Network() {
               {sort === 'mining'
                 ? money(income(g, t)) + '/s'
                 : sort === 'data'
-                  ? money(downloadValue(t))
+                  ? money(downloadValue(t, g))
                   : t.refillAt > g.time
                     ? left(t.refillAt, g.time)
                     : money(t.loot)}
             </span>
-            <small>{bots.get(t.id)?.style || t.district || 'Server'}</small>
+            <small>{t.district || 'Ústředí'}</small>
             <StatusTag level={t.level} />
             <ChevronRight size={17} />
           </button>
@@ -298,35 +286,6 @@ export function Network() {
         {!targets.length && <p className="empty">Žádný uzel neodpovídá filtru.</p>}
       </section>
     </div>
-  )
-}
-function Duel({ id }: { id: string }) {
-  const { g, commit } = useGame()
-  const bot = g.bots.find((b) => b.id === id)!
-  const d = g.duel?.botId === id ? g.duel : null
-  const offer = duelOffer(g, id)
-  if (bot.defeated) return <div className="victory cash">Souboj vyhrán</div>
-  return (
-    <section className="duel">
-      <div className="split">
-        <strong>Souboj o {offer.rep} REP</strong>
-        {d ? (
-          <b className="mono amber">{left(d.until, g.time)}</b>
-        ) : (
-          <button className="btn small" disabled={!!offer.disabled} onClick={() => commit(challenge(g, id))}>
-            Vyzvat · {offer.duration} s
-          </button>
-        )}
-      </div>
-      <div className="steps">
-        {(d?.steps ?? offer.steps).map((op, i) => (
-          <span key={op} className={d ? (i < d.progress ? 'cash' : i === d.progress ? 'steel' : '') : ''}>
-            {i + 1}. {opText[op]}
-          </span>
-        ))}
-      </div>
-      {!d && <small>{offer.disabled || 'Dokonči kroky v pořadí a v limitu, jinak získá body soupeř.'}</small>}
-    </section>
   )
 }
 export function TargetDetails({
@@ -338,31 +297,31 @@ export function TargetDetails({
   close: () => void
   children: ReactNode
 }) {
-  const { g, go, act, favorite, favorites } = useGame()
+  const { g, go, act, favorite, favorites, open } = useGame()
   const t = g.targets.find((t) => t.id === id)!
   const bot = g.bots.find((b) => b.id === id)
+  if (bot)
+    return (
+      <HackerDetails b={bot} close={close}>
+        {children}
+      </HackerDetails>
+    )
+  const guard = owner(g, t)
   const job = g.tasks.find((job) => job.targetId === id)
   const pinned = favorites.includes(id)
   const feature = categories.find((c) => c.id === t.specialty)!
-  const duelOp = g.duel?.botId === id ? g.duel.steps[g.duel.progress] : null
   const locked = g.upgrades.decoder < t.level
   const access = t.accessUntil > g.time
   const options = actions(g, t.id)
   return (
     <Modal title={t.name} onClose={close} className="target-modal">
       <div className="target-head">
-        {bot ? (
-          <Avatar id={id} />
-        ) : (
-          <span className="tile">
-            <Server size={24} />
-          </span>
-        )}
+        <span className="tile">
+          <Glyph name="network" size={28} />
+        </span>
         <div>
           <h2>{t.name}</h2>
-          <small className="mono">
-            {bot ? 'Bot' : 'Server'} · {t.ip}
-          </small>
+          <small className="mono">Server · {t.ip}</small>
         </div>
         <button
           className={'icon-btn favorite ' + (pinned ? 'amber' : '')}
@@ -378,31 +337,23 @@ export function TargetDetails({
         <span className="location mono">
           {t.district && t.district + ' · '}Brána {targetRegion(t)}
         </span>
-        {bot && (
-          <b className="steel">
-            #{ranking(g).find((r) => r.id === id)?.rank} · {bot.style} · {num(bot.rep)} REP
-            <br />
-          </b>
-        )}
-        {bot ? bot.personality + ' ' + bot.strategy : t.description}
+        {t.description}
       </p>
-      {bot && (
-        <div className="abilities">
-          {(
-            [
-              ['Útok', bot.attack],
-              ['Obrana', bot.defense],
-              ['Rychlost', bot.speed],
-            ] as const
-          ).map(([label, score]) => (
-            <div key={label}>
-              {label} <b>{score}/8</b>
-              <div className="track">
-                <i style={{ width: score * 12.5 + '%' }} />
-              </div>
-            </div>
-          ))}
-        </div>
+      {guard && (
+        <button className="guard-link" onClick={() => open(guard.id)}>
+          <Avatar id={guard.id} />
+          <span>
+            <b>
+              Hlídá {guard.name} · {guard.style}
+            </b>
+            <small>
+              {g.ally?.botId === guard.id
+                ? 'Dohoda aktivní · ' + left(g.ally.until, g.time)
+                : 'Uzavři dohodu nebo vyhraj souboj'}
+            </small>
+          </span>
+          <ArrowRight size={17} />
+        </button>
       )}
       <div className="bonus">
         <strong>{t.specialty}</strong> · {feature.hint}
@@ -435,7 +386,6 @@ export function TargetDetails({
           <ArrowRight size={15} />
         </button>
       )}
-      {bot && !locked && <Duel id={id} />}
       {g.threat && (
         <button className="btn subtle small" onClick={() => go('processes')}>
           Příchozí útok za {left(g.threat.at, g.time)} · Obrana
@@ -444,11 +394,10 @@ export function TargetDetails({
       {job ? (
         <TaskBar task={job} />
       ) : (
-        !locked && options[0].disabled && !access && <p>{options[0].disabled}</p>
+        !locked && !guard && options[0].disabled && !access && <p>{options[0].disabled}</p>
       )}
       <div className="options">
         {options.map((a) => {
-          const Icon = opIcon[a.op]
           const done =
             (access && a.op === 'breach') ||
             (a.op === 'drain' && t.refillAt > g.time) ||
@@ -457,16 +406,15 @@ export function TargetDetails({
           return (
             <button
               key={a.op}
-              className={'option ' + (duelOp === a.op ? 'needed' : '')}
+              className="option"
+              data-op={a.op}
               disabled={!!a.disabled}
               onClick={() => act(a)}
               title={a.disabled || a.description}
             >
-              <Icon size={20} />
+              <Glyph name={a.op} size={22} />
               <span>
-                <strong>
-                  {a.title} {duelOp === a.op && <small className="steel">· Souboj</small>}
-                </strong>
+                <strong>{a.title}</strong>
                 <small>{done && !locked && !job ? a.disabled : a.description}</small>
                 {a.op === 'download' && !done && <small className="blue">+1 vzorek · {feature.title}</small>}
               </span>

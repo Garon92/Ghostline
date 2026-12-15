@@ -1,3 +1,37 @@
+import { tickLab, activeModule, type LabState } from './lab.ts'
+import { tickExchange, type ExchangeState } from './exchange.ts'
+import { moveFunds, tickBanking, type BankingState } from './banking.ts'
+import {
+  type Duel,
+  type DuelResult,
+  type Move,
+  ally,
+  claim,
+  defense,
+  expirePact,
+  log,
+  operateHolding,
+  owner,
+  roll,
+  settle,
+  timestamp,
+} from './rivals.ts'
+export {
+  type Duel,
+  type DuelOffer,
+  type DuelResult,
+  type Move,
+  type PartnerOffer,
+  type PactTerm,
+  challenge,
+  defense,
+  duelOffer,
+  moves,
+  owner,
+  partner,
+  partnerOffer,
+  play,
+} from './rivals.ts'
 import { city, scale } from './catalog.ts'
 
 export type UpgradeId = 'cpu' | 'ram' | 'network' | 'gpu' | 'decoder' | 'firewall' | 'cloak'
@@ -11,6 +45,7 @@ export interface LogEntry {
 }
 export type Specialty = 'Archiv' | 'Trezor' | 'Těžba' | 'Úkryt' | 'Prestiž' | 'Rozcestník'
 export interface Target {
+  freeUntil?: number
   district?: string
   trait?: string
   specialty: Specialty
@@ -44,20 +79,12 @@ export interface Bot {
   power: number
   nextAt: number
   grudge: number
+  holding: string
+  wins: number
+  losses: number
+  memory: Move[]
   defeated: boolean
   retryAt: number
-}
-export interface Duel {
-  botId: string
-  until: number
-  steps: Op[]
-  progress: number
-}
-export interface DuelOffer {
-  disabled: string | null
-  steps: Op[]
-  duration: number
-  rep: number
 }
 export interface Threat {
   botId: string
@@ -71,10 +98,13 @@ export interface Task {
   title: string
   start: number
   end: number
+  money: number
+  rep: number
+  trace: number
 }
 export interface Game {
   soldSamples: Record<string, number>
-  version: 2
+  version: 3
   seed: number
   serial: number
   time: number
@@ -93,6 +123,11 @@ export interface Game {
   shieldUntil: number
   threat: Threat | null
   duel: Duel | null
+  lastDuel: DuelResult | null
+  ally: { botId: string; until: number } | null
+  banking?: BankingState
+  exchange?: ExchangeState
+  lab?: LabState
   safeUntil: number
 }
 export interface Action {
@@ -129,19 +164,6 @@ const REFILL = 120
 const LINK = 120
 const SHIELD = 30
 const PLAYER = 'player'
-const timestamp = (seconds: number) => Math.round(seconds * 1e6) / 1e6
-
-/** Only this seed drives the simulation. Saving the state also saves all future rolls. */
-function roll(g: Game, n: number): number {
-  g.seed = (Math.imul(g.seed, 1664525) + 1013904223) >>> 0
-  return Math.floor((g.seed / 4294967296) * n)
-}
-
-function log(g: Game, tone: Tone, text: string) {
-  g.logs.unshift({ id: ++g.serial, time: g.time, text, tone })
-  if (g.logs.length > 120) g.logs.pop()
-}
-
 // The first twelve IDs and addresses are stable across save versions.
 const SERVERS: [string, number, Specialty, string][] = [
   [
@@ -225,7 +247,6 @@ interface Profile {
   // Propensity to act against the player or raid a rival on a turn.
   attention: number
   raid: number
-  focus: Op
 }
 
 const profiles = {
@@ -236,8 +257,7 @@ const profiles = {
     speed: -1,
     attention: 1,
     raid: 3,
-    focus: 'link',
-    strategy: 'Hromadí peníze z těžby. Nejvíc ho rozčílí, když využiješ jeho výpočetní výkon.',
+    strategy: 'Čerpá vysoké výnosy z těžby a málokdy se pouští do sporů.',
   },
   Kurýr: {
     specialty: 'Rozcestník',
@@ -246,8 +266,7 @@ const profiles = {
     speed: 2,
     attention: 2,
     raid: 8,
-    focus: 'download',
-    strategy: 'Často střídá uzly a sbírá reputaci. Rychle reaguje na stažení svých dat.',
+    strategy: 'Vysokou rychlost využívá k získávání reputace i k rychlým protiútokům.',
   },
   Lovec: {
     specialty: 'Prestiž',
@@ -256,7 +275,6 @@ const profiles = {
     speed: 1,
     attention: 7,
     raid: 65,
-    focus: 'drain',
     strategy: 'Pronásleduje hráče s vysokou stopou. Při zásahu vezme navíc 3 % hotovosti.',
   },
   Strážce: {
@@ -266,7 +284,6 @@ const profiles = {
     speed: -1,
     attention: 0,
     raid: 5,
-    focus: 'drain',
     strategy: 'Střeží vlastní uzel. Nikdy nezaútočí první a těžko se přes něj dostává.',
   },
   Makléř: {
@@ -276,7 +293,6 @@ const profiles = {
     speed: -1,
     attention: 3,
     raid: 38,
-    focus: 'drain',
     strategy: 'Vybírá si movité soupeře. S prázdnou peněženkou ho nezajímáš.',
   },
   Stín: {
@@ -286,7 +302,6 @@ const profiles = {
     speed: 2,
     attention: 4,
     raid: 22,
-    focus: 'link',
     strategy: 'Číhá na těžaře. Úspěšný útok zastaví i tvoji nejvýnosnější těžbu.',
   },
   Archivář: {
@@ -296,8 +311,7 @@ const profiles = {
     speed: 0,
     attention: 1,
     raid: 6,
-    focus: 'download',
-    strategy: 'Chrání drahé datové sbírky. Po stažení jeho souborů počítej s odvetou.',
+    strategy: 'Vybírá si archivy. Spoléhá na pevnou obranu a trpělivě čeká na chybu.',
   },
   Duelant: {
     specialty: 'Prestiž',
@@ -306,8 +320,7 @@ const profiles = {
     speed: 0,
     attention: 4,
     raid: 42,
-    focus: 'download',
-    strategy: 'Pronásleduje lídry žebříčku. Při souboji se pokusí o protiútok.',
+    strategy: 'Pronásleduje lídry žebříčku a často volí přímý útok.',
   },
 } satisfies Record<string, Profile>
 export type Style = keyof typeof profiles
@@ -449,7 +462,7 @@ function node(
 
 export function newGame(seed = Date.now()): Game {
   const g: Game = {
-    version: 2,
+    version: 3,
     seed: seed >>> 0,
     serial: 0,
     time: 0,
@@ -469,6 +482,8 @@ export function newGame(seed = Date.now()): Game {
     shieldUntil: 0,
     threat: null,
     duel: null,
+    ally: null,
+    lastDuel: null,
     safeUntil: 60,
   }
   SERVERS.forEach(([name, level, specialty, description], i) => {
@@ -502,13 +517,19 @@ export function newGame(seed = Date.now()): Game {
       money: t.loot * 3 + roll(g, 500),
       nextAt: 8 + roll(g, 90),
       grudge: 0,
+      holding: i === 0 ? 'node-49' : '',
+      wins: 0,
+      losses: 0,
+      memory: [],
       defeated: false,
       retryAt: 0,
     })
   })
+  for (const b of g.bots) claim(g, b)
+  tickExchange(g)
   log(g, 'info', 'Připojeno k síti Ghostline.')
   log(g, 'success', 'Ochrana systému je aktivní.')
-  log(g, 'info', `V síti je ${SERVER_COUNT} serverů a ${RIVALS.length} soupeřů.`)
+  log(g, 'info', `V síti je ${SERVER_COUNT} serverů a ${RIVALS.length} hackerů.`)
   return g
 }
 
@@ -573,7 +594,7 @@ const gear: Component[] = [
     id: 'decoder',
     kind: 'software',
     title: 'Dekodér',
-    description: 'Umožní přístup k serverům a soupeřům s vyšší úrovní.',
+    description: 'Zpřístupní servery vyšší úrovně a zpřesní odhad tahu v souboji.',
     costs: [1150, 4500, 12000, 27000, 56000, 115000, 225000],
     value: (lv) => 'Úroveň ' + lv,
   },
@@ -625,19 +646,11 @@ export function buy(g: Game, id: UpgradeId): string | null {
   return null
 }
 
-function transfer(g: Game, amount: number, from: 'bank' | 'money', to: 'bank' | 'money') {
-  if (!Number.isSafeInteger(amount) || amount <= 0) return 'Zadej kladnou celou částku.'
-  if (amount > g[from]) return 'Nedostatek peněz.'
-  g[from] -= amount
-  g[to] += amount
-  log(g, 'info', (to === 'bank' ? 'Vklad do banky' : 'Výběr z banky') + ` · $${amount}`)
-  return null
-}
 export function deposit(g: Game, amount: number): string | null {
-  return transfer(g, amount, 'money', 'bank')
+  return moveFunds(g, 'money', 'bank', amount)
 }
 export function withdraw(g: Game, amount: number): string | null {
-  return transfer(g, amount, 'bank', 'money')
+  return moveFunds(g, 'bank', 'money', amount)
 }
 export function rename(g: Game, name: string): string | null {
   const alias = name.trim().normalize('NFC')
@@ -656,10 +669,20 @@ const titles: Record<Op, string> = {
   erase: 'Smazat stopy',
   shield: 'Aktivovat štít',
 }
-export const downloadValue = (t: Target) =>
-  Math.round(scale(t.id, 'data', 200 * t.level * (t.specialty === 'Archiv' ? 2 : 1)))
-export const income = (g: Game, t: Target) =>
-  Math.round(scale(t.id, 'mining', (g.upgrades.gpu + 2) * t.level * (t.specialty === 'Těžba' ? 2 : 1)))
+export function downloadValue(t: Target, g?: Game) {
+  if (t.bot) return 0
+  const base = scale(t.id, 'data', 200 * t.level * (t.specialty === 'Archiv' ? 2 : 1))
+  const boost = ally(g)?.style === 'Archivář' ? 1.5 : 1
+  return Math.round(base * boost * (g && activeModule(g) === 'echo' ? 1.5 : 1))
+}
+export function income(g: Game, t: Target) {
+  if (t.bot) return 0
+  const base = Math.round(
+    scale(t.id, 'mining', (g.upgrades.gpu + 2) * t.level * (t.specialty === 'Těžba' ? 2 : 1)),
+  )
+  const boost = ally(g)?.style === 'Těžař' ? 1.5 : 1
+  return Math.round(base * boost * (activeModule(g) === 'pulse' ? 1.5 : 1))
+}
 const remaining = (g: Game, until: number) => Math.ceil(until - g.time) + ' s'
 const full = (g: Game) => (g.tasks.length >= slots(g) ? 'Není místo pro další proces.' : null)
 
@@ -685,20 +708,29 @@ export function shield(g: Game): Action {
 
 export function actions(g: Game, targetId: string): Action[] {
   const t = g.targets.find((t) => t.id === targetId)
-  if (!t) return []
+  if (!t || t.bot) return []
   const lv = t.level
   const access = t.accessUntil > g.time
   const locked = g.upgrades.decoder < lv ? `Vyžaduje dekodér úrovně ${lv}.` : null
   const busy = g.tasks.some((p) => p.targetId === t.id) ? 'Na cíli už běží proces.' : full(g)
   const open = !access ? 'Nejprve získej přístup.' : null
-  const bot = g.bots.find((b) => b.id === t.id)
-  const defense = bot?.defense ?? lv
-  const loot = bot ? Math.min(t.loot, bot.money) : t.loot
+  const guard = owner(g, t)
+  const blocked =
+    guard && g.ally?.botId !== guard.id
+      ? `Server hlídá ${guard.name}. Vyhraj souboj nebo uzavři dohodu.`
+      : null
+  const perk = ally(g)?.style
+  const loot = Math.round(t.loot * (perk === 'Makléř' ? 1.25 : 1))
+  const data = downloadValue(t, g)
   const accessMoney = Math.round(
     scale(t.id, 'breach', (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)),
   )
-  const heatFactor = (100 - concealment(g.upgrades.cloak)) / (t.specialty === 'Úkryt' ? 200 : 100)
-  const repFactor = lv * (t.specialty === 'Prestiž' ? 2 : 1)
+  const heatFactor =
+    ((activeModule(g) === 'veil' ? 0.7 : 1) *
+      (perk === 'Stín' ? 0.6 : 1) *
+      (100 - concealment(g.upgrades.cloak))) /
+    (t.specialty === 'Úkryt' ? 200 : 100)
+  const repFactor = (perk === 'Duelant' ? 1.4 : 1) * lv * (t.specialty === 'Prestiž' ? 2 : 1)
 
   function action(
     op: Op,
@@ -710,7 +742,10 @@ export function actions(g: Game, targetId: string): Action[] {
     rep: number,
   ): Action {
     const device = op === 'download' || op === 'link' ? 'network' : 'cpu'
-    const duration = Math.ceil(scale(targetId, 'time', seconds * 100) / speed(g.upgrades[device]))
+    const transfer = device === 'network' && perk === 'Kurýr' ? 0.65 : 1
+    const duration = Math.ceil(
+      (scale(targetId, 'time', seconds * 100) * transfer) / speed(g.upgrades[device]),
+    )
     const trace = heat < 0 ? heat : Math.ceil(scale(targetId, 'trace', heat * heatFactor))
     return {
       op,
@@ -728,19 +763,19 @@ export function actions(g: Game, targetId: string): Action[] {
     action(
       'breach',
       `Přístup na ${ACCESS} s. ${t.visits ? 'Odměna' : 'První návštěva'} +$${accessMoney}.`,
-      3 + defense * 3,
-      8 + defense,
-      access ? 'Přístup je aktivní.' : null,
+      3 + lv * 3,
+      8 + lv,
+      access ? 'Přístup je aktivní.' : blocked,
       accessMoney,
       t.visits ? 6 : 32,
     ),
     action(
       'download',
-      `Prodej dat ti vydělá $${downloadValue(t)}.`,
+      `Práce s daty +$${data}.`,
       5 + lv * 4,
       8 + lv,
       open || (t.downloaded ? 'Data už máš. Potřebuješ nový průnik.' : null),
-      downloadValue(t),
+      data,
       12,
     ),
     action(
@@ -788,6 +823,10 @@ export function start(g: Game, op: Op, targetId = PLAYER): string | null {
     title: action.title,
     start: g.time,
     end: timestamp(g.time + action.duration),
+    // A pact ending mid-job cannot change the quote.
+    money: action.money,
+    rep: action.rep,
+    trace: action.trace,
   })
   return null
 }
@@ -800,68 +839,6 @@ export function cancel(g: Game, taskId: number): string | null {
   return null
 }
 
-const duelReward = (bot: Bot) => Math.min(bot.rep, bot.power * 60)
-
-export function duelOffer(g: Game, botId: string): DuelOffer {
-  const bot = g.bots.find((b) => b.id === botId)
-  const t = g.targets.find((t) => t.id === botId)
-  if (!bot || !t) return { disabled: 'Neznámý soupeř.', steps: [], duration: 0, rep: 0 }
-
-  const main = profiles[bot.style].focus
-  const steps: Op[] = ['breach', main]
-  if (bot.power >= 4) steps.push(main === 'download' ? 'drain' : 'download')
-  steps.push('erase')
-  const options = actions(g, t.id)
-  const duration = steps.reduce((sum, op) => sum + options.find((a) => a.op === op)!.duration + 5, 0)
-  const disabled = bot.defeated
-    ? 'Tohoto soupeře už jsi porazil.'
-    : g.duel
-      ? 'Už probíhá jiný souboj.'
-      : bot.retryAt > g.time
-        ? `Další pokus za ${remaining(g, bot.retryAt)}.`
-        : t.accessUntil > g.time
-          ? 'Nejprve smaž stopy a ukonči přístup.'
-          : options[0].disabled ||
-            (steps.includes('drain') && !bot.money ? 'Trezor je prázdný.' : null) ||
-            (steps.includes('drain') && t.refillAt > g.time
-              ? `Počkej na doplnění trezoru · ${remaining(g, t.refillAt)}.`
-              : null) ||
-            (steps.includes('link') && t.linkUntil > g.time
-              ? `Počkej na konec těžby · ${remaining(g, t.linkUntil)}.`
-              : null)
-  return { disabled, steps, duration, rep: duelReward(bot) }
-}
-
-export function challenge(g: Game, botId: string): string | null {
-  const offer = duelOffer(g, botId)
-  if (offer.disabled) return offer.disabled
-  const name = g.bots.find((b) => b.id === botId)!.name
-  g.duel = { botId, until: timestamp(g.time + offer.duration), steps: offer.steps, progress: 0 }
-  log(g, 'info', `Začíná souboj s hráčem ${name}. Limit je ${offer.duration} s.`)
-  return null
-}
-
-function duelProgress(g: Game, bot: Bot, op: Op) {
-  const d = g.duel
-  if (!d || d.botId !== bot.id || d.steps[d.progress] !== op) return
-  if (++d.progress < d.steps.length) return
-  const rep = duelReward(bot)
-  g.rep += rep
-  bot.rep -= rep
-  bot.defeated = true
-  g.duel = null
-  log(g, 'success', `Souboj vyhrán! ${bot.name} ti přenechává ${rep} REP.`)
-}
-
-function expireDuel(g: Game, d: Duel) {
-  const bot = g.bots.find((b) => b.id === d.botId)!
-  const rep = bot.power * 20
-  bot.rep += rep
-  bot.retryAt = timestamp(g.time + 30)
-  g.duel = null
-  log(g, 'warning', `Čas vypršel. Souboj vyhrává ${bot.name} (+${rep} REP). Odveta za 30 s.`)
-}
-
 function finish(g: Game, task: Task) {
   if (task.op === 'shield') {
     g.shieldUntil = timestamp(g.time + SHIELD)
@@ -869,14 +846,12 @@ function finish(g: Game, task: Task) {
     return
   }
   const t = g.targets.find((t) => t.id === task.targetId)!
-  const bot = g.bots.find((b) => b.id === task.targetId)
-  const action = actions(g, t.id).find((a) => a.op === task.op)!
   const before = g.trace
-  g.trace = Math.max(0, g.trace + action.trace)
+  g.trace = Math.max(0, g.trace + task.trace)
   t.traced = task.op !== 'erase'
-  g.money += action.money
-  g.rep += action.rep
-  const reward = [action.money ? '+$' + action.money : '', action.rep ? '+' + action.rep + ' REP' : '']
+  g.money += task.money
+  g.rep += task.rep
+  const reward = [task.money ? '+$' + task.money : '', task.rep ? '+' + task.rep + ' REP' : '']
     .filter(Boolean)
     .join(', ')
   switch (task.op) {
@@ -890,14 +865,10 @@ function finish(g: Game, task: Task) {
     case 'download':
       t.downloads++
       t.downloaded = true
-      log(g, 'success', `${t.name} · prodej dat. ${reward}.`)
+      log(g, 'success', `${t.name} · práce s daty. ${reward}.`)
       break
     case 'drain':
       t.refillAt = timestamp(g.time + REFILL)
-      if (bot) {
-        bot.money -= action.money
-        t.loot = Math.min(t.loot, bot.money)
-      }
       log(g, 'success', `${t.name} · trezor vybrán. ${reward}.`)
       break
     case 'link':
@@ -908,11 +879,6 @@ function finish(g: Game, task: Task) {
       t.accessUntil = 0
       log(g, 'success', `${t.name} · stopy smazány.` + (before > 0 ? ` −${before - g.trace} %.` : ''))
       break
-  }
-  if (bot) {
-    const focus = profiles[bot.style].focus
-    bot.grudge = task.op === 'erase' ? 0 : Math.min(4, bot.grudge + (task.op === focus ? 2 : 1))
-    duelProgress(g, bot, task.op)
   }
   if (g.trace >= 100) {
     const fine = Math.floor(g.money / 5)
@@ -926,9 +892,15 @@ function finish(g: Game, task: Task) {
 }
 
 function attackChance(g: Game, bot: Bot): number {
-  if (g.threat || !g.breaches || g.safeUntil > g.time) return 0
+  if (
+    g.threat ||
+    (!g.breaches && !bot.grudge) ||
+    g.safeUntil > g.time ||
+    g.ally?.botId === bot.id ||
+    g.duel?.botId === bot.id
+  )
+    return 0
   if (bot.style === 'Makléř' && g.money === 0) return 0
-  if (bot.style === 'Duelant' && g.duel?.botId === bot.id) return 100
   const personal = bot.grudge * 25
   const exposure = g.trace / 150
   let chance: number = profiles[bot.style].attention
@@ -939,7 +911,7 @@ function attackChance(g: Game, bot: Bot): number {
 }
 
 function raid(g: Game, bot: Bot) {
-  // Leave the vault intact: if a player already started a transfer they get the quoted amount.
+  // Reserve enough funds for a future duel.
   const a = g.bots[roll(g, g.bots.length)]
   const b = g.bots[roll(g, g.bots.length)]
   const victim =
@@ -962,20 +934,15 @@ function raid(g: Game, bot: Bot) {
 
 function act(g: Game, bot: Bot) {
   bot.nextAt = g.time + 100 - 6 * bot.speed + roll(g, 45)
-  const t = g.targets.find((t) => t.id === bot.id)!
-  const reserve = vault(bot.power, t.specialty, true)
+  operateHolding(g, bot)
   const profit = bot.style === 'Těžař' ? 320 : bot.style === 'Makléř' ? 250 : 155
   bot.money += (bot.power + 1) * profit
-  // Keep the payout fixed for a running transfer, even if the rival earns more.
-  if (t.loot < reserve && !g.tasks.some((task) => task.targetId === t.id && task.op === 'drain')) {
-    t.loot = Math.min(reserve, bot.money)
-  }
   const score = 9 + bot.power * 3 + roll(g, 20) + (bot.style === 'Kurýr' ? 14 : 0)
   bot.rep += score
   if (roll(g, 10000) < attackChance(g, bot) * 100) {
     const delay = 20 - bot.speed
     g.threat = { botId: bot.id, at: g.time + delay, power: bot.attack }
-    bot.grudge = 0
+    bot.grudge = Math.max(0, bot.grudge - 1)
     log(g, 'warning', `${bot.name} chystá útok o síle ${bot.attack}. Do zásahu zbývá ${delay} s.`)
   } else if (roll(g, 100) < profiles[bot.style].raid) {
     raid(g, bot)
@@ -986,8 +953,9 @@ function resolve(g: Game, threat: Threat) {
   const bot = g.bots.find((b) => b.id === threat.botId)!
   g.threat = null
   g.safeUntil = g.time + 25
-  if (g.shieldUntil > g.time || g.upgrades.firewall >= threat.power) {
-    const barrier = g.shieldUntil > g.time ? 'Štít' : 'Firewall'
+  if (g.shieldUntil > g.time || defense(g) >= threat.power) {
+    const barrier =
+      g.shieldUntil > g.time ? 'Štít' : g.upgrades.firewall >= threat.power ? 'Firewall' : 'Spojenec'
     log(g, 'success', `${barrier} odrazil útok od ${bot.name}.`)
   } else {
     const rate = 4 + threat.power - g.upgrades.firewall + (bot.style === 'Lovec' ? 3 : 0)
@@ -1015,6 +983,7 @@ export function advance(g: Game, deltaSeconds: number): void {
   const end = timestamp(g.time + deltaSeconds)
   while (g.time < end) {
     let next = Math.min(end, Math.floor(g.time) + 1)
+    if (g.ally) next = Math.min(next, g.ally.until)
     if (g.duel) next = Math.min(next, g.duel.until)
     for (const task of g.tasks) next = Math.min(next, task.end)
     g.time = next
@@ -1029,13 +998,16 @@ export function advance(g: Game, deltaSeconds: number): void {
       g.tasks.splice(g.tasks.indexOf(task), 1)
       finish(g, task)
     }
-    // Completing the final task exactly on the deadline still counts as a win.
-    if (g.duel && g.duel.until <= next) expireDuel(g, g.duel)
+    if (g.duel && g.duel.until <= next) settle(g, 'timeout')
+    expirePact(g)
     if (tick) {
       if (g.threat && g.threat.at <= next) resolve(g, g.threat)
       for (const bot of g.bots) {
         if (bot.nextAt <= next) act(g, bot)
       }
+      tickBanking(g)
+      tickExchange(g)
+      tickLab(g)
     }
   }
 }

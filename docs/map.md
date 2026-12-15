@@ -1,8 +1,8 @@
 # Síťová mapa
 
-Přehled ukazuje dvanáct cílů. Přednost mají probíhající akce, soupeř v souboji, útočník a otevřená spojení. Světlý čtverec označuje server, červený kosočtverec bota a monitor tvůj počítač.
+Terminál ukazuje dvanáct cílů. Přednost mají probíhající akce, soupeř v souboji, útočník a otevřená spojení. Světlý čtverec označuje server, červený kosočtverec hackera a monitor tvůj počítač.
 
-V části **Síť** najdeš všech 18 oblastí. Číslo v rámečku udává počet uzlů, které odpovídají filtrům adresáře. Kliknutím na číslo otevřeš oblast. Šipky vedle názvu oblasti přepínají stránky po devíti cílech. Pokud zbývá jediný uzel, mapa otevře rovnou jeho detail. Tlačítkem **Mapa** nebo klávesou **Esc** se vrátíš k přehledu oblastí.
+V části **Servery** je 512 serverů rozdělených do 18 oblastí. Číslo v rámečku udává počet uzlů, které odpovídají filtrům adresáře. Kliknutím na číslo otevřeš oblast. Šipky vedle názvu oblasti přepínají stránky po devíti cílech. Pokud zbývá jediný uzel, mapa otevře rovnou jeho detail. Tlačítkem **Mapa** nebo klávesou **Esc** se vrátíš k přehledu oblastí.
 
 Každá oblast obsahuje i servery první úrovně. Chceš-li procházet jen jednu oblast, zadej do vyhledávání její jméno, třeba „Kalifornie“. Zvolené řazení adresáře se projeví i na mapě.
 
