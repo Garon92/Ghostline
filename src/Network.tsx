@@ -9,10 +9,11 @@ import {
   Search,
   Server,
   ShieldAlert,
-  Target,
+  Star,
+  Eye,
   Unlock,
 } from 'lucide-react'
-import { actions, missionAction, ranking, challenge, duelOffer } from './game'
+import { actions, ranking, challenge, duelOffer, income, downloadValue } from './game'
 import {
   Avatar,
   Modal,
@@ -26,21 +27,61 @@ import {
   opText,
   useGame,
 } from './ui'
+import { categories } from './exchange'
 import { MapPanel, TaskBar } from './Dashboard'
 
-const filters = ['Vše', 'Servery', 'Boti', 'Přístup', 'Moje stopy']
+const filters = ['Vše', 'Dostupné', 'Servery', 'Boti', 'Přístup', 'Moje stopy', 'Oblíbené']
 export function Network() {
-  const { g, open } = useGame()
+  const { g, open, favorites } = useGame()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(0)
+  const [category, setCategory] = useState('')
+  const [sort, setSort] = useState('level')
+  const [tier, setTier] = useState('')
+  const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const q = normalize(query.trim())
+  const bots = new Map(g.bots.map((b) => [b.id, b]))
   const targets = g.targets.filter(
     (t) =>
-      [true, !t.bot, t.bot, t.accessUntil > g.time, t.traced][filter] &&
-      (t.name + ' ' + t.ip).toLowerCase().includes(query.trim().toLowerCase()),
+      [
+        true,
+        t.level <= g.upgrades.decoder,
+        !t.bot,
+        t.bot,
+        t.accessUntil > g.time,
+        t.traced,
+        favorites.includes(t.id),
+      ][filter] &&
+      (!tier || t.level === Number(tier)) &&
+      (!category || t.specialty === category) &&
+      (!q || normalize([t.name, t.ip, t.specialty, bots.get(t.id)?.style].join(' ')).includes(q)),
   )
+  targets.sort((a, b) => {
+    switch (sort) {
+      case 'vault':
+        return (b.refillAt > g.time ? 0 : b.loot) - (a.refillAt > g.time ? 0 : a.loot)
+      case 'mining':
+        return income(g, b) - income(g, a)
+      case 'data':
+        return downloadValue(b) - downloadValue(a)
+      case 'fresh':
+        return a.visits - b.visits || a.level - b.level
+      case 'name':
+        return a.name.localeCompare(b.name, 'cs')
+      default:
+        return a.level - b.level
+    }
+  })
+  function clear() {
+    setQuery('')
+    setFilter(0)
+    setCategory('')
+    setTier('')
+    setSort('level')
+  }
   return (
     <div className="stack">
-      <MapPanel expanded />
+      <MapPanel expanded visibleIds={targets.map((t) => t.id)} />
       <section className="panel nodes">
         <PanelTitle
           icon={Database}
@@ -50,7 +91,7 @@ export function Network() {
             </span>
           }
         >
-          Adresář uzlů
+          Adresář · {targets.length}
         </PanelTitle>
         <div className="filters">
           <div>
@@ -64,12 +105,39 @@ export function Network() {
             <Search size={16} />
             <input
               aria-label="Hledat podle IP nebo názvu"
-              placeholder="Název nebo IP"
+              placeholder="Název, IP nebo styl"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
+        </div>
+        <div className="node-tools">
+          <select aria-label="Specializace" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Všechny typy</option>
+            {categories.map((c) => (
+              <option key={c.id}>{c.id}</option>
+            ))}
+          </select>
+          <select aria-label="Úroveň" value={tier} onChange={(e) => setTier(e.target.value)}>
+            <option value="">Všechny úrovně</option>
+            {Array.from({ length: 8 }, (_, i) => (
+              <option key={i} value={i + 1}>
+                Úroveň {i + 1}
+              </option>
+            ))}
+          </select>
+          <select aria-label="Řadit podle" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <option value="level">Podle úrovně</option>
+            <option value="fresh">Neprozkoumané</option>
+            <option value="name">Podle názvu</option>
+            <option value="vault">Nejbohatší trezor</option>
+            <option value="mining">Nejlepší těžba</option>
+            <option value="data">Nejcennější data</option>
+          </select>
+          <button className="text-button" onClick={clear}>
+            Zrušit filtry
+          </button>
         </div>
         {targets.map((t) => (
           <button key={t.id} className="node" onClick={() => open(t.id)}>
@@ -84,15 +152,26 @@ export function Network() {
               <b>{t.name}</b>
               <small className="mono">{t.ip}</small>
             </span>
-            <div className="node-icons">
-              {g.missions.some((m) => m.targetId === t.id) && (
-                <Target aria-label="Mise" size={16} className="purple" />
+            <span className="node-icons">
+              {favorites.includes(t.id) && (
+                <Star size={15} fill="currentColor" aria-label="Oblíbené" className="amber" />
               )}
               {t.accessUntil > g.time && <Unlock size={16} aria-label="Otevřený přístup" className="cash" />}
               {t.linkUntil > g.time && <Pickaxe size={16} aria-label="Těžba" className="blue" />}
               {t.traced && <Fingerprint size={16} aria-label="Moje stopa" className="amber" />}
-            </div>
-            <small>{t.bot ? 'Bot' : 'Server'}</small>
+              {t.visits > 0 && <Eye size={16} aria-label="Navštíveno" />}
+            </span>
+            <span className="specialty">{t.specialty}</span>
+            <span className="yield mono cash">
+              {sort === 'mining'
+                ? money(income(g, t)) + '/s'
+                : sort === 'data'
+                  ? money(downloadValue(t))
+                  : t.refillAt > g.time
+                    ? left(t.refillAt, g.time)
+                    : money(t.loot)}
+            </span>
+            <small>{bots.get(t.id)?.style || 'Server'}</small>
             <StatusTag level={t.level} />
             <ChevronRight size={17} />
           </button>
@@ -107,7 +186,7 @@ function Duel({ id }: { id: string }) {
   const bot = g.bots.find((b) => b.id === id)!
   const d = g.duel?.botId === id ? g.duel : null
   const offer = duelOffer(g, id)
-  if (bot.defeated) return <div className="victory cash">Souboj vyhrán · +{bot.power * 60} REP</div>
+  if (bot.defeated) return <div className="victory cash">Souboj vyhrán</div>
   return (
     <section className="duel">
       <div className="split">
@@ -121,7 +200,7 @@ function Duel({ id }: { id: string }) {
         )}
       </div>
       <div className="steps">
-        {offer.steps.map((op, i) => (
+        {(d?.steps ?? offer.steps).map((op, i) => (
           <span key={op} className={d ? (i < d.progress ? 'cash' : i === d.progress ? 'purple' : '') : ''}>
             {i + 1}. {opText[op]}
           </span>
@@ -140,12 +219,12 @@ export function TargetDetails({
   close: () => void
   children: ReactNode
 }) {
-  const { g, go, act } = useGame()
+  const { g, go, act, favorite, favorites } = useGame()
   const t = g.targets.find((t) => t.id === id)!
   const bot = g.bots.find((b) => b.id === id)
   const job = g.tasks.find((job) => job.targetId === id)
-  const mission = g.missions.find((m) => m.targetId === id)
-  const needed = mission && missionAction(g, mission).op
+  const pinned = favorites.includes(id)
+  const feature = categories.find((c) => c.id === t.specialty)!
   const duelOp = g.duel?.botId === id ? g.duel.steps[g.duel.progress] : null
   const locked = g.upgrades.decoder < t.level
   const access = t.accessUntil > g.time
@@ -166,6 +245,14 @@ export function TargetDetails({
             {bot ? 'Bot' : 'Server'} · {t.ip}
           </small>
         </div>
+        <button
+          className={'icon-btn favorite ' + (pinned ? 'amber' : '')}
+          aria-pressed={pinned}
+          aria-label={pinned ? 'Odebrat z oblíbených' : 'Uložit do oblíbených'}
+          onClick={() => favorite(id)}
+        >
+          <Star size={18} fill={pinned ? 'currentColor' : 'none'} />
+        </button>
         <StatusTag level={t.level} />
       </div>
       <p>
@@ -175,8 +262,30 @@ export function TargetDetails({
             <br />
           </b>
         )}
-        {t.description}
+        {bot ? bot.personality + ' ' + bot.strategy : t.description}
       </p>
+      {bot && (
+        <div className="abilities">
+          {(
+            [
+              ['Útok', bot.attack],
+              ['Obrana', bot.defense],
+              ['Rychlost', bot.speed],
+            ] as const
+          ).map(([label, score]) => (
+            <div key={label}>
+              {label} <b>{score}/8</b>
+              <div className="track">
+                <i style={{ width: score * 12.5 + '%' }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="bonus">
+        <strong>{t.specialty}</strong> · {feature.hint}
+        <span>{t.visits ? 'Průniky · ' + num(t.visits) : 'Nový uzel'}</span>
+      </div>
       <div className="target-info">
         {access && (
           <span className="cash">
@@ -196,13 +305,6 @@ export function TargetDetails({
         </span>
         <span className="cash">{money(g.money)}</span>
       </div>
-      {mission && (
-        <button className="text-button briefing" onClick={() => go('missions')}>
-          <Target size={16} />
-          {mission.title} · {mission.progress}/{mission.steps.length}
-          <ArrowRight size={15} />
-        </button>
-      )}
       {locked && (
         <button className="text-button briefing amber" onClick={() => go('software')}>
           <ShieldAlert size={16} />
@@ -232,7 +334,7 @@ export function TargetDetails({
           return (
             <button
               key={a.op}
-              className={'option ' + ((duelOp || needed) === a.op ? 'needed' : '')}
+              className={'option ' + (duelOp === a.op ? 'needed' : '')}
               disabled={!!a.disabled}
               onClick={() => act(a)}
               title={a.disabled || a.description}
@@ -240,14 +342,10 @@ export function TargetDetails({
               <Icon size={20} />
               <span>
                 <strong>
-                  {a.title}{' '}
-                  {duelOp === a.op ? (
-                    <small className="purple">· Souboj</small>
-                  ) : (
-                    needed === a.op && <small className="purple">· Mise</small>
-                  )}
+                  {a.title} {duelOp === a.op && <small className="purple">· Souboj</small>}
                 </strong>
                 <small>{done && !locked && !job ? a.disabled : a.description}</small>
+                {a.op === 'download' && !done && <small className="blue">+1 vzorek · {feature.title}</small>}
               </span>
               <div>
                 <span>

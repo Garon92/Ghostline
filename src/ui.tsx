@@ -21,20 +21,19 @@ import {
   Settings,
   Shield,
   ShieldCheck,
-  Star,
-  Target,
+  ChartNoAxesCombined,
+  Gpu,
   Terminal,
   Trophy,
-  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { Action, Game, Mission, Op, Tone, UpgradeId } from './game'
+import type { Action, Game, Op, Tone, UpgradeId } from './game'
 
 export const pages = {
   home: ['Přehled', LayoutDashboard],
   network: ['Síť', Globe2],
-  missions: ['Mise', Target],
+  market: ['Burza dat', ChartNoAxesCombined],
   processes: ['Procesy', Activity],
   hardware: ['Hardware', Cpu],
   software: ['Software', Boxes],
@@ -63,6 +62,7 @@ export const opIcon: Record<Op, LucideIcon> = {
 }
 export const partIcon: Record<UpgradeId, LucideIcon> = {
   cpu: Cpu,
+  gpu: Gpu,
   ram: MemoryStick,
   network: Wifi,
   decoder: Database,
@@ -78,6 +78,8 @@ export type UI = {
   commit: (err: string | null, success?: string) => boolean
   sound: boolean
   toggleSound: () => void
+  favorites: string[]
+  favorite: (id: string) => void
   avatar: number
   setAvatar: (num: number) => void
   reset: () => void
@@ -93,13 +95,23 @@ export const time = (n: number) =>
 export const left = (end: number, now: number) => Math.max(0, Math.ceil(end - now)) + ' s'
 export const pct = (n: number) => Math.min(100, Math.max(0, n * 100)) + '%'
 export function Avatar({ id, index }: { id?: string; index?: number }) {
-  const { g, avatar } = useGame()
-  const i = index ?? (id && id !== 'player' ? g.bots.findIndex((b) => b.id === id) + 1 : avatar)
+  const { avatar } = useGame()
+  // The original atlas reserves slots 0 and 13–15 for the player.
+  const bot = id?.startsWith('bot-') ? Number(id.slice(4)) : 0
+  const portrait = index ?? (bot ? (bot > 12 ? bot + 3 : bot) : avatar)
+  const grid = portrait < 64 ? 4 : 5
+  const sheet = portrait < 64 ? Math.floor(portrait / 16) : 4 + Math.floor((portrait - 64) / 25)
+  const i = portrait < 64 ? portrait % 16 : (portrait - 64) % 25
+  const pct = 100 / (grid - 1)
   return (
     <span
       aria-hidden
       className="avatar"
-      style={{ backgroundPosition: ((i % 4) * 100) / 3 + '% ' + (Math.floor(i / 4) * 100) / 3 + '%' }}
+      style={{
+        backgroundImage: sheet ? 'url("./art/rivals-' + sheet + '.webp")' : undefined,
+        backgroundSize: grid * 100 + '% ' + grid * 100 + '%',
+        backgroundPosition: (i % grid) * pct + '% ' + Math.floor(i / grid) * pct + '%',
+      }}
     />
   )
 }
@@ -129,18 +141,6 @@ export function PanelTitle({
         </button>
       )}
       {extra}
-    </div>
-  )
-}
-export function Rewards({ m }: { m: Mission }) {
-  return (
-    <div className="rewards">
-      <span className="cash">
-        <Wallet size={16} />+{money(m.money)}
-      </span>
-      <span className="purple">
-        <Star size={16} />+{num(m.rep)} REP
-      </span>
     </div>
   )
 }

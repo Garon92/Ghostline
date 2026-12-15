@@ -1,23 +1,23 @@
 :root {
   font-family: 'Inter Variable', system-ui, sans-serif;
-  --display: 'Space Grotesk Variable', 'Inter Variable', sans-serif;
+  --display: var(--mono);
   --mono: 'JetBrains Mono Variable', monospace;
-  --bg: #0b0c14;
-  --bar: #10111c;
-  --panel: #131521;
-  --line: #262838;
+  --bg: #080a0f;
+  --bar: #0c0f16;
+  --panel: #0f131c;
+  --line: #262e3b;
   --dim: #989cb5;
   --light: #c6c9df;
-  --purple: #ae91ff;
-  --green: #4fe2b4;
+  --purple: #b295ff;
+  --green: #4ce9b2;
   --blue: #61b9ff;
   --amber: #ffb85b;
   --pink: #ff789c;
   --accent: #8656fa;
   --side: clamp(210px, 16vw, 248px);
-  --gap: 20px;
+  --gap: 16px;
   --pad: clamp(22px, 2.4vw, 46px);
-  --top: 76px;
+  --top: 68px;
   color: #f3f4fc;
   font-size: 14px;
   line-height: 1.5;
@@ -112,7 +112,6 @@ select {
   min-width: 0;
   background: #0d0f19;
   border: 1px solid #2c3044;
-  border-radius: 8px;
   padding: 10px 12px;
 }
 input::placeholder {
@@ -132,18 +131,15 @@ select {
 }
 ::-webkit-scrollbar-thumb {
   background: #37374e;
-  border-radius: 4px;
 }
 .mono,
 .count,
 .clock,
 .balance,
 .tag,
-.rewards,
 .rank-rep,
 .stats,
 .log-body,
-.kicker,
 .meter b {
   font-family: var(--mono);
 }
@@ -171,7 +167,6 @@ select {
   color: #ffd26e;
 }
 .btn,
-.round,
 .icon-btn,
 .tag,
 .tile,
@@ -182,7 +177,6 @@ select {
   color: #fff;
   background: linear-gradient(112deg, #8959ff, #7443ee);
   border: 1px solid #ffffff1f;
-  border-radius: 8px;
   padding: 0 19px;
   min-height: 42px;
   font-weight: 630;
@@ -224,15 +218,12 @@ select {
 .btn.reset {
   background: #ba365c;
 }
-.icon-btn,
-.round {
+.icon-btn {
   width: 34px;
   height: 34px;
-  border-radius: 7px;
   color: var(--dim);
 }
-.icon-btn:hover,
-.round:hover {
+.icon-btn:hover {
   color: white;
   background: #ffffff0b;
 }
@@ -257,9 +248,7 @@ select {
 .mono,
 .target-info span,
 .option div > span,
-.mission-cta > span,
 .stats button,
-.rewards span,
 .tag,
 .split,
 .tabs,
@@ -292,7 +281,6 @@ select {
 }
 .tag {
   width: max-content;
-  border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
@@ -302,7 +290,7 @@ select {
 }
 .tag.mint {
   color: var(--green);
-  background: #4fe2b413;
+  background: #4ce9b213;
 }
 .tag.amber {
   color: var(--amber);
@@ -314,7 +302,6 @@ select {
   height: 7px;
   flex-shrink: 0;
   background: currentColor;
-  border-radius: 50%;
   box-shadow: 0 0 7px currentColor;
 }
 .sidebar {
@@ -371,8 +358,7 @@ nav {
 .nav-group + .nav-group {
   padding-top: 30px;
 }
-.eyebrow,
-.kicker {
+.eyebrow {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.14em;
@@ -392,7 +378,6 @@ nav {
   color: #a8adc5;
   font-size: 14px;
   font-weight: 510;
-  border-radius: 8px;
 }
 .nav-btn:hover {
   color: white;
@@ -410,7 +395,6 @@ nav {
   top: 10px;
   bottom: 10px;
   width: 3px;
-  border-radius: 2px;
   background: #986cff;
   box-shadow: 0 0 8px #9267f988;
 }
@@ -421,7 +405,6 @@ nav {
   margin-left: auto;
   background: #7141db3d;
   color: #c1a8ff;
-  border-radius: 6px;
   min-width: 21px;
   padding: 2px 6px;
   font-size: 11px;
@@ -473,11 +456,8 @@ main {
 .controls,
 .profile,
 .clock,
-.rewards,
-.carousel,
 .legend,
 .legend span,
-.kicker,
 .panel-title h2,
 .panel-title {
   display: flex;
@@ -521,14 +501,12 @@ main {
   display: inline-block;
   width: 38px;
   aspect-ratio: 1;
-  border-radius: 9px;
   background: url('/art/avatars.webp') 0 0 / 400% 400%;
   box-shadow: inset 0 0 0 1px #ffffff18;
   vertical-align: middle;
 }
 .profile .avatar {
   width: 40px;
-  border-radius: 11px;
   outline: 1px solid #8965df7a;
 }
 .profile-text {
@@ -576,7 +554,6 @@ main {
   min-height: clamp(252px, 19.5vw, 314px);
   display: flex;
   align-items: center;
-  border-radius: 15px;
   border: 1px solid #493178;
   background: #0b091c;
   box-shadow: 0 5px 30px #04041238;
@@ -601,17 +578,7 @@ main {
   width: 54%;
   max-width: 595px;
 }
-.kicker {
-  color: #bb9cff;
-  gap: 8px;
-  font-weight: 680;
-  letter-spacing: 0.12em;
-  font-size: 12px;
-  width: max-content;
-}
-.kicker:hover {
-  color: #dbcaff;
-}
+
 .hero h2 {
   font-size: clamp(34px, 2.8vw, 48px);
   line-height: 1.15;
@@ -626,83 +593,16 @@ main {
   line-height: 1.55;
   max-width: 420px;
 }
-.rewards {
-  gap: 22px;
-  font-size: 14px;
-  line-height: 1.4;
-  font-weight: 650;
-}
-.hero .rewards {
-  margin: 17px 0 23px;
-}
-.rewards span {
-  gap: 7px;
-  white-space: nowrap;
-}
-.rewards .purple {
-  color: #ba9aff;
-}
-.mission-cta {
-  display: flex;
-  gap: 15px;
-  align-items: center;
-}
-.mission-cta small {
-  max-width: 190px;
-}
-.mission-cta > span {
-  font: 500 12px var(--mono);
-  gap: 4px;
-}
+
 .hero .btn {
   min-width: 160px;
   gap: 16px;
 }
-.carousel {
-  position: absolute;
-  bottom: 18px;
-  right: 21px;
-  gap: 1px;
-}
-.round {
-  background: #151226ba;
-  border: 1px solid #ded5ff38;
-  border-radius: 8px;
-  width: 31px;
-  height: 31px;
-  color: #f7f4ff;
-  backdrop-filter: blur(10px);
-}
-.round:first-child {
-  margin-right: 7px;
-}
-.round:last-child {
-  margin-left: 7px;
-}
-.round:hover {
-  background: #604496;
-}
-.page-dot {
-  width: 14px;
-  height: 31px;
-}
-.page-dot i {
-  display: block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #c9b9ff78;
-}
-.page-dot.active i,
-.page-dot:hover i {
-  background: white;
-  box-shadow: 0 0 10px #d2b7ff99;
-}
+
 .panel {
   min-width: 0;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 13px;
   box-shadow: 0 2px 4px #03030d1a;
 }
 .panel-title {
@@ -786,14 +686,12 @@ main {
   height: 6px;
   background: #272a3b;
   overflow: hidden;
-  border-radius: 5px;
   display: block;
 }
 .track i {
   display: block;
   height: 100%;
   background: currentColor;
-  border-radius: 5px;
   transition: width 0.2s linear;
 }
 .meter .track {
@@ -866,7 +764,6 @@ main {
 }
 .mini .rank-row .avatar {
   width: 31px;
-  border-radius: 7px;
 }
 .place {
   width: 26px;
@@ -920,7 +817,6 @@ main {
 }
 
 .inset,
-.mission,
 .store {
   padding: 24px;
 }
@@ -933,8 +829,7 @@ main {
 }
 .inset p,
 .inside p,
-.store p,
-.mission p {
+.store p {
   margin: 12px 0 18px;
   font-size: 14px;
   color: #b1b5ce;
@@ -990,12 +885,10 @@ main {
 }
 .avatars .avatar {
   width: 53px;
-  border-radius: 10px;
 }
 .avatars button {
   padding: 3px;
   border: 2px solid transparent;
-  border-radius: 15px;
 }
 .avatars button:hover {
   border-color: #503683;
@@ -1004,7 +897,6 @@ main {
   border-color: #9c71ff;
 }
 .switch {
-  border-radius: 20px;
   height: 26px;
   width: 46px;
   background: #393d54;
@@ -1014,7 +906,6 @@ main {
 .switch i {
   height: 18px;
   width: 18px;
-  border-radius: 50%;
   background: white;
   transition: transform 0.2s;
 }
@@ -1041,7 +932,6 @@ main {
   color: #c4adff;
 }
 .store,
-.mission,
 .target-head,
 .target-info,
 .steps,
@@ -1063,7 +953,6 @@ main {
   place-self: center;
   width: 54px;
   height: 54px;
-  border-radius: 13px;
   background: #8050f51c;
   border: 1px solid #aa81ff26;
   color: var(--purple);
@@ -1076,37 +965,14 @@ main {
 .upgrade svg {
   color: #888faa;
 }
-.store p,
-.mission p {
+.store p {
   margin: 7px 0 14px;
 }
 .target-line {
   gap: 12px;
   flex-wrap: wrap;
 }
-.mission {
-  justify-content: space-between;
-  gap: 20px;
-}
-.mission h2 {
-  font-size: 24px;
-  margin-top: 12px;
-}
-.mission-end {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
-  min-width: 258px;
-  gap: 20px;
-}
-.mission-end .mission-cta {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.mission-end .btn {
-  min-width: 180px;
-}
+
 .steps {
   flex-wrap: wrap;
   gap: 15px;
@@ -1124,7 +990,6 @@ main {
   width: 19px;
   height: 19px;
   border: 1px solid currentColor;
-  border-radius: 20px;
 }
 .empty {
   text-align: center;
@@ -1139,7 +1004,6 @@ main {
   margin: 12px 0;
   padding: 12px;
   background: #171927;
-  border-radius: 7px;
 }
 .running {
   display: flex;
@@ -1198,27 +1062,13 @@ main {
   margin-top: 24px;
   width: 100%;
 }
-.hero .task-bar {
-  max-width: 340px;
-  padding-top: 4px;
-  height: 42px;
-}
-.hero .task-bar .track {
-  background: #47455c;
-}
-.hero .task-bar .icon-btn {
-  border-color: #7963ba77;
-}
-.mission-end .task-bar {
-  width: 258px;
-}
+
 .threat {
   border: 1px solid #ea567749;
   background: #35192a;
   gap: 16px;
   padding: 14px 20px;
   margin-bottom: var(--gap);
-  border-radius: 12px;
   color: #ff9daf;
   font-size: 13px;
 }
@@ -1245,7 +1095,6 @@ main {
   width: max-content;
   max-width: min(480px, 95vw);
   background: #1b1e30;
-  border-radius: 12px;
   border: 1px solid #383a53;
   box-shadow: 0 12px 45px #04040bc7;
   display: flex;
@@ -1278,7 +1127,6 @@ main {
   display: flex;
   gap: 8px;
   padding: 0 12px;
-  border-radius: 7px;
   border: 1px solid #303145;
   align-items: center;
   color: var(--dim);
@@ -1308,7 +1156,6 @@ main {
 .node .avatar {
   width: 38px;
   height: 38px;
-  border-radius: 9px;
 }
 .node-name,
 .node-name small,
@@ -1338,7 +1185,6 @@ dialog {
   background: var(--panel);
   color: inherit;
   border: 1px solid #363955;
-  border-radius: 16px;
   padding: 0;
   width: min(540px, 94vw);
   max-height: 90dvh;
@@ -1406,7 +1252,6 @@ dialog::backdrop,
   justify-content: flex-start;
   margin-top: 16px;
   background: #7854dc21;
-  border-radius: 7px;
   padding: 11px 12px;
 }
 .briefing svg:last-child {
@@ -1423,7 +1268,6 @@ dialog::backdrop,
   margin-top: 18px;
 }
 .option {
-  border-radius: 10px;
   background: #1a1d2c;
   border: 1px solid #2b2e44;
   padding: 13px 15px;
@@ -1541,12 +1385,6 @@ dialog::backdrop,
   .profile-text strong {
     max-width: 78px;
   }
-  .mission-end {
-    min-width: 226px;
-  }
-  .mission-end .task-bar {
-    width: 220px;
-  }
 }
 @media (max-width: 1000px) {
   :root {
@@ -1634,9 +1472,7 @@ dialog::backdrop,
   .hero h2 {
     font-size: 31px;
   }
-  .hero .rewards {
-    margin: 14px 0 20px;
-  }
+
   .hero:after {
     background: linear-gradient(90deg, #100d21fc, #100d21da 32%, #100d2155 62%, transparent);
   }
@@ -1675,18 +1511,10 @@ dialog::backdrop,
     font-size: 12px;
   }
   .store,
-  .mission,
   .inset {
     padding: 20px;
   }
-  .mission {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 18px;
-  }
-  .mission-end {
-    gap: 15px;
-  }
+
   .running {
     flex-wrap: wrap;
     gap: 12px;
@@ -1768,7 +1596,6 @@ dialog::backdrop,
   }
   .profile .avatar {
     width: 30px;
-    border-radius: 8px;
   }
   .hero {
     min-height: 274px;
@@ -1798,42 +1625,14 @@ dialog::backdrop,
     color: #e3def3;
     text-shadow: 0 1px 5px #090915;
   }
-  .hero .rewards {
-    margin: 18px 0 23px;
-    font-size: 13px;
-    gap: 16px;
-  }
+
   .hero .btn {
     min-width: 0;
     gap: 9px;
     padding-inline: 14px;
     font-size: 13px;
   }
-  .hero .mission-cta {
-    display: block;
-    width: 60%;
-  }
-  .hero .mission-cta small {
-    margin-top: 5px;
-    display: block;
-  }
-  .hero .task-bar {
-    max-width: 57%;
-    height: auto;
-  }
-  .hero .task-bar b {
-    font-size: 11px;
-  }
-  .hero .task-bar span {
-    font-size: 11px;
-  }
-  .kicker {
-    font-size: 10px;
-  }
-  .carousel {
-    bottom: 24px;
-    right: 16px;
-  }
+
   .panel-title {
     padding: 0 16px;
     min-height: 53px;
@@ -1911,8 +1710,7 @@ dialog::backdrop,
     grid-template-columns: minmax(0, 1fr);
   }
   .inset,
-  .store,
-  .mission {
+  .store {
     padding: 18px;
   }
   .inset .panel-title h2,
@@ -1921,7 +1719,6 @@ dialog::backdrop,
   }
   .split,
   .inset p,
-  .mission p,
   .store p {
     font-size: 13px;
   }
@@ -2055,27 +1852,14 @@ dialog::backdrop,
     background-position: 67% top;
     background-size: auto 80%;
   }
-  .carousel {
-    right: 12px;
-    gap: 0;
-  }
-  .carousel .round {
-    margin-inline: 0;
-    width: 29px;
-    height: 29px;
-  }
-  .page-dot {
-    width: 12px;
-  }
+
   .hero h2 {
     font-size: 26px;
   }
   .hero p {
     font-size: 12.5px;
   }
-  .hero .mission-cta .btn {
-    max-width: 100%;
-  }
+
   .top h1 {
     font-size: 17px;
   }
@@ -2157,7 +1941,6 @@ dialog .toast {
 .duel {
   padding: 10px 12px;
   border: 1px solid #9a72ff43;
-  border-radius: 9px;
   background: #1f1b34;
   margin-top: 12px;
 }
@@ -2229,7 +2012,6 @@ dialog .toast {
   border: 1px solid #a87eff31;
   color: #cbbaff;
   font-size: 13px;
-  border-radius: 7px;
 }
 .links button:hover {
   background: #3a2b61;
@@ -2278,9 +2060,7 @@ dialog .toast {
   .links button {
     font-size: 12px;
   }
-  .hero .carousel {
-    bottom: 34px;
-  }
+
   .hero:after {
     background:
       linear-gradient(0deg, #100d21 6%, #100d2188 35%, transparent 65%),

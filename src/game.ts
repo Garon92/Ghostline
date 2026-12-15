@@ -1,4 +1,4 @@
-export type UpgradeId = 'cpu' | 'ram' | 'network' | 'decoder' | 'firewall' | 'cloak'
+export type UpgradeId = 'cpu' | 'ram' | 'network' | 'gpu' | 'decoder' | 'firewall' | 'cloak'
 export type Op = 'breach' | 'download' | 'drain' | 'link' | 'erase' | 'shield'
 export type Tone = 'info' | 'success' | 'warning' | 'danger'
 export interface LogEntry {
@@ -7,7 +7,11 @@ export interface LogEntry {
   text: string
   tone: Tone
 }
+export type Specialty = 'Archiv' | 'Trezor' | 'Těžba' | 'Úkryt' | 'Prestiž' | 'Rozcestník'
 export interface Target {
+  specialty: Specialty
+  visits: number
+  downloads: number
   id: string
   name: string
   ip: string
@@ -25,7 +29,12 @@ export interface Target {
 export interface Bot {
   id: string
   name: string
-  style: string
+  style: Style
+  attack: number
+  defense: number
+  speed: number
+  personality: string
+  strategy: string
   rep: number
   money: number
   power: number
@@ -59,18 +68,9 @@ export interface Task {
   start: number
   end: number
 }
-export interface Mission {
-  id: number
-  title: string
-  description: string
-  targetId: string
-  money: number
-  rep: number
-  steps: Op[]
-  progress: number
-}
 export interface Game {
-  version: 1
+  soldSamples: Record<string, number>
+  version: 2
   seed: number
   serial: number
   time: number
@@ -84,16 +84,16 @@ export interface Game {
   bots: Bot[]
   targets: Target[]
   tasks: Task[]
-  missions: Mission[]
   logs: LogEntry[]
-  completed: number
   breaches: number
   shieldUntil: number
   threat: Threat | null
   duel: Duel | null
-  wonAt: number | null
+  safeUntil: number
 }
 export interface Action {
+  money: number
+  rep: number
   op: Op
   targetId: string
   title: string
@@ -120,15 +120,12 @@ export interface Rank {
   rep: number
   rank: number
 }
-export const GOAL = 10000
 const ACCESS = 90
 const REFILL = 120
 const LINK = 120
 const SHIELD = 30
 const PLAYER = 'player'
 const timestamp = (seconds: number) => Math.round(seconds * 1e6) / 1e6
-const botLoot = (power: number) => 100 + power * 220
-const repCap = (power: number) => 7200 + power * 900
 
 /** Only this seed drives the simulation. Saving the state also saves all future rolls. */
 function roll(g: Game, n: number): number {
@@ -141,48 +138,284 @@ function log(g: Game, tone: Tone, text: string) {
   if (g.logs.length > 120) g.logs.pop()
 }
 
-const SERVERS: [string, number, string][] = [
-  ['Nexus-01', 1, 'Starý datový uzel na okraji města. Ideální první cíl.'],
-  ['Lumen', 1, 'Archiv záznamů městské dopravy.'],
-  ['Bitforge', 1, 'Malá směnárna v přístavní čtvrti.'],
-  ['Arclight', 2, 'Rozvodna, která drží při životě noční tržiště.'],
-  ['Silo-7', 2, 'Zapomenutá záloha výzkumné divize.'],
-  ['Mirage', 2, 'Nezávislé studio vysílající pod falešným jménem.'],
-  ['Helix', 3, 'Laboratoř, jejíž výzkum někdo vymazal z registru.'],
-  ['Monolith', 3, 'Výpočetní centrum v hlubinách podzemní dráhy.'],
-  ['Parallax', 4, 'Řídicí uzel orbitálních reklamních panelů.'],
-  ['Strata', 4, 'Centrála obchodníků se syntetickými vzpomínkami.'],
-  ['Oracle-9', 5, 'Predikční síť, která každé ráno určuje ceny ve městě.'],
-  ['Zenith', 6, 'Nejstřeženější uzel města. Sem se dostane jen špička.'],
+// The first twelve IDs and addresses are stable across save versions.
+const SERVERS: [string, number, Specialty, string][] = [
+  ['Nexus-01', 1, 'Rozcestník', 'Místní ústředna. Za nové připojení platí štědrou prémii.'],
+  ['Lumen', 1, 'Archiv', 'Archiv nočních linek. Město by rádo vědělo, kam mizí poslední vlak.'],
+  ['Bitforge', 1, 'Trezor', 'Malá směnárna schovaná mezi sklady v přístavu.'],
+  ['Arclight', 2, 'Těžba', 'Rozvodna využívá přebytečnou energii z nočního tržiště.'],
+  ['Silo-7', 2, 'Archiv', 'Záloha výzkumné divize, kterou před lety rozpustili.'],
+  ['Mirage', 2, 'Úkryt', 'Pirátské studio. Tvoje stopy tu snadno splynou s vysíláním.'],
+  ['Helix', 3, 'Archiv', 'Opuštěná laboratoř. Její výzkum někdo vymazal z registru.'],
+  ['Monolith', 3, 'Těžba', 'Výpočetní centrum v hlubinách podzemní dráhy.'],
+  ['Parallax', 4, 'Rozcestník', 'Řídicí uzel orbitálních reklamních panelů.'],
+  ['Strata', 4, 'Trezor', 'Centrála obchodníků se syntetickými vzpomínkami.'],
+  ['Oracle-9', 5, 'Archiv', 'Predikční síť, která každé ráno určuje ceny ve městě.'],
+  ['Zenith', 6, 'Prestiž', 'Výkladní skříň výzkumného parku. Tvoje jméno tu všichni uvidí.'],
+  ['Kilowatt', 1, 'Těžba', 'Studentská farma v zadní místnosti prádelny.'],
+  ['Fogbank', 1, 'Úkryt', 'Plovoucí síť za vlnolamem se na radaru tváří jako mlha.'],
+  ['Rookie FM', 1, 'Prestiž', 'Školní rádio vysílá seznam nových talentů v síti.'],
+  ['Switchyard', 2, 'Rozcestník', 'Překladiště dat mezi průmyslovými čtvrtěmi.'],
+  ['Copper', 2, 'Trezor', 'Žetony z heren napříč městem končí v tomhle trezoru.'],
+  ['Hattrick', 2, 'Prestiž', 'Výsledková tabule pouliční ligy přitahuje tisíce fanoušků.'],
+  ['Junction', 3, 'Rozcestník', 'Zdejší dispečink řídí doručování zásilek na střechy.'],
+  ['Oyster', 3, 'Trezor', 'Malá burza perel ukrývá obrovskou hotovost.'],
+  ['Farside', 3, 'Úkryt', 'Odvrácená strana satelitu poskytuje chvíli klidu.'],
+  ['Arena-3', 3, 'Prestiž', 'Tribuny virtuální arény čekají na další rekord.'],
+  ['Foundry', 4, 'Těžba', 'Výkon celého bloku taví digitální mince místo oceli.'],
+  ['Quartz', 4, 'Archiv', 'Skleněné disky uchovávají celé roky srážkových map.'],
+  ['Lowpass', 4, 'Úkryt', 'Stanice na hřebeni hor zachytí jen nejsilnější signál.'],
+  ['Hologram', 4, 'Prestiž', 'Obří projekce na radnici promítá dění v tomto uzlu.'],
+  ['Firefly', 5, 'Rozcestník', 'Naváděcí systém pro roje průzkumných světlušek.'],
+  ['Bullion', 5, 'Trezor', 'Aukční dům prodává vzácné kovy z vysloužilých družic.'],
+  ['Pulsar', 5, 'Těžba', 'Pravidelný tep výpočetních sálů rozechvívá chodník.'],
+  ['Anemone', 5, 'Úkryt', 'Komunikační bóje zastrčená do podmořského kaňonu.'],
+  ['Broadcast', 5, 'Prestiž', 'Mezinárodní stanice právě přenáší mistrovství světa.'],
+  ['Portico', 6, 'Rozcestník', 'Hraniční uzel spojuje obchodní čtvrť s volnou zónou.'],
+  ['Aeon', 6, 'Archiv', 'Poslední úplná kopie města před velkým výpadkem.'],
+  ['Dividend', 6, 'Trezor', 'Zúčtovací centrum vyplácí podíly akcionářům.'],
+  ['Inferno', 6, 'Těžba', 'Geotermální elektrárna napájí tisíce grafických karet.'],
+  ['Hush', 6, 'Úkryt', 'Pod hangárem starého letiště leží tichá místnost.'],
+  ['Meridian', 7, 'Rozcestník', 'Hodiny zdejší observatoře seřizují čas napříč kontinenty.'],
+  ['Palimpsest', 7, 'Archiv', 'Knihovna ukládá každou verzi každé napsané knihy.'],
+  ['Crown', 7, 'Trezor', 'Zlatá rezerva původního městského konsorcia.'],
+  ['Cryostat', 7, 'Těžba', 'Polární stanice chladí čipy přímo ledovou vodou.'],
+  ['Undertow', 7, 'Úkryt', 'Pohyblivý uzel se nechává unášet hlubokým proudem.'],
+  ['Pantheon', 7, 'Prestiž', 'Digitální síň slávy, do které se zapisují jen nejlepší.'],
+  ['Starport', 8, 'Rozcestník', 'Poslední zastávka před přenosem na měsíční základnu.'],
+  ['Mnemonic', 8, 'Archiv', 'Soukromá sbírka umělých snů zakladatelů města.'],
+  ['Aureus', 8, 'Trezor', 'Centrální trezor osmi propojených burz.'],
+  ['Dyson', 8, 'Těžba', 'Orbitální farma přeměňuje sluneční záření ve výpočetní výkon.'],
+  ['Eventide', 8, 'Úkryt', 'V rádiovém stínu planety je snadné splynout s pozadím.'],
+  ['Apex', 8, 'Prestiž', 'Vrchol celé sítě. Každý pohyb odsud sledují všechny kontinenty.'],
 ]
 
-const RIVALS: [string, number, string, number][] = [
-  ['Koi', 1, 'Těžař', 60],
-  ['Sparrow', 1, 'Kurýr', 165],
-  ['Blitz', 2, 'Lovec', 385],
-  ['Echo', 2, 'Kurýr', 610],
-  ['Drift', 3, 'Těžař', 1080],
-  ['Vanta', 3, 'Lovec', 1520],
-  ['Rook', 4, 'Těžař', 2130],
-  ['Nyx', 4, 'Lovec', 2750],
-  ['Proxy', 5, 'Kurýr', 3480],
-  ['Hexborn', 5, 'Těžař', 4020],
-  ['Cipher', 6, 'Lovec', 5160],
-  ['Spectre', 6, 'Kurýr', 6280],
+interface Profile {
+  specialty: Specialty
+  strategy: string
+  attack: number
+  defense: number
+  speed: number
+  // Propensity to act against the player or raid a rival on a turn.
+  attention: number
+  raid: number
+  focus: Op
+}
+
+const profiles = {
+  Těžař: {
+    specialty: 'Těžba',
+    attack: -1,
+    defense: 0,
+    speed: -1,
+    attention: 1,
+    raid: 3,
+    focus: 'link',
+    strategy: 'Hromadí peníze z těžby. Nejvíc ho rozčílí, když využiješ jeho výpočetní výkon.',
+  },
+  Kurýr: {
+    specialty: 'Rozcestník',
+    attack: -1,
+    defense: -1,
+    speed: 2,
+    attention: 2,
+    raid: 8,
+    focus: 'download',
+    strategy: 'Často střídá uzly a sbírá reputaci. Rychle reaguje na stažení svých dat.',
+  },
+  Lovec: {
+    specialty: 'Prestiž',
+    attack: 1,
+    defense: -1,
+    speed: 1,
+    attention: 7,
+    raid: 65,
+    focus: 'drain',
+    strategy: 'Pronásleduje hráče s vysokou stopou. Při zásahu vezme navíc 3 % hotovosti.',
+  },
+  Strážce: {
+    specialty: 'Úkryt',
+    attack: 0,
+    defense: 2,
+    speed: -1,
+    attention: 0,
+    raid: 5,
+    focus: 'drain',
+    strategy: 'Střeží vlastní uzel. Nikdy nezaútočí první a těžko se přes něj dostává.',
+  },
+  Makléř: {
+    specialty: 'Trezor',
+    attack: 0,
+    defense: 1,
+    speed: -1,
+    attention: 3,
+    raid: 38,
+    focus: 'drain',
+    strategy: 'Vybírá si movité soupeře. S prázdnou peněženkou ho nezajímáš.',
+  },
+  Stín: {
+    specialty: 'Úkryt',
+    attack: 0,
+    defense: -1,
+    speed: 2,
+    attention: 4,
+    raid: 22,
+    focus: 'link',
+    strategy: 'Číhá na těžaře. Úspěšný útok zastaví i tvoji nejvýnosnější těžbu.',
+  },
+  Archivář: {
+    specialty: 'Archiv',
+    attack: -1,
+    defense: 1,
+    speed: 0,
+    attention: 1,
+    raid: 6,
+    focus: 'download',
+    strategy: 'Chrání drahé datové sbírky. Po stažení jeho souborů počítej s odvetou.',
+  },
+  Duelant: {
+    specialty: 'Prestiž',
+    attack: 1,
+    defense: 0,
+    speed: 0,
+    attention: 4,
+    raid: 42,
+    focus: 'download',
+    strategy: 'Pronásleduje lídry žebříčku. Při souboji se pokusí o protiútok.',
+  },
+} satisfies Record<string, Profile>
+export type Style = keyof typeof profiles
+
+const RIVALS: [string, number, Style, number, string][] = [
+  ['Koi', 1, 'Těžař', 60, 'Věří, že trpělivost vynáší víc než rychlost.'],
+  ['Sparrow', 1, 'Kurýr', 165, 'Doručuje zprávy, které nikdo jiný nevezme.'],
+  ['Blitz', 2, 'Lovec', 385, 'Raději jedná, než by čekal na jistotu.'],
+  ['Echo', 2, 'Kurýr', 610, 'Pamatuje si každý hlas, který kdy slyšel.'],
+  ['Drift', 3, 'Těžař', 1080, 'Staví počítače z vyřazených součástek.'],
+  ['Vanta', 3, 'Lovec', 1520, 'Výhry slaví vypnutím všech světel.'],
+  ['Rook', 4, 'Těžař', 2130, 'Plánuje každý tah jako šachový mistr.'],
+  ['Nyx', 4, 'Lovec', 2750, 'Nejlepší nápady dostává těsně před úsvitem.'],
+  ['Proxy', 5, 'Kurýr', 3480, 'Ani dlouholetí klienti neznají jeho pravé jméno.'],
+  ['Hexborn', 5, 'Těžař', 4020, 'Zná zpaměti cenu každého čipu na trhu.'],
+  ['Cipher', 6, 'Lovec', 5160, 'Od každé výpravy očekává nový hlavolam.'],
+  ['Spectre', 6, 'Kurýr', 6280, 'Zakázku vždy dokončí o vteřinu dřív.'],
+  ['Panther', 1, 'Lovec', 130, 'Tichý začátečník s překvapivě rychlým skokem.'],
+  ['Ginger', 1, 'Makléř', 245, 'První kapitál získala prodejem starých desek.'],
+  ['Nautilus', 1, 'Strážce', 380, 'Snáší dobře tlak i dlouhé ticho.'],
+  ['Nebula', 1, 'Archivář', 205, 'Loví mezi soubory stopy cizích civilizací.'],
+  ['Cobalt', 1, 'Duelant', 415, 'Vyzve kohokoliv, kdo se na něj podívá.'],
+  ['Bandit', 1, 'Stín', 270, 'Za největší poklad považuje cizí odpad.'],
+  ['Pixie', 2, 'Kurýr', 785, 'Malé balíčky schovává mezi svítící pixely.'],
+  ['Lens', 2, 'Archivář', 815, 'Všímá si i těch nejmenších nesrovnalostí.'],
+  ['Alba', 2, 'Strážce', 925, 'Každou noc přepočítává relé ve své čtvrti.'],
+  ['OldRed', 2, 'Těžař', 715, 'Na svůj první počítač dodnes nedá dopustit.'],
+  ['Jade', 2, 'Makléř', 990, 'Nerada se dělí o svou hromadu zlata.'],
+  ['Ruby', 2, 'Stín', 545, 'Nikdy se nedívá stejným směrem dvakrát.'],
+  ['Gloop', 3, 'Stín', 1870, 'Vklouzne všude, kde zůstala malá mezera.'],
+  ['Riot', 3, 'Duelant', 1710, 'Ráno začíná hlasitou kytarou a odvetou.'],
+  ['Regent', 3, 'Strážce', 1990, 'Považuje každý server za malé království.'],
+  ['Stripe', 3, 'Lovec', 1345, 'Do akce vyráží až po dlouhém pozorování.'],
+  ['Halo', 3, 'Archivář', 1480, 'Sbírá staré nahrávky pouličních varhaníků.'],
+  ['Hop', 4, 'Kurýr', 2860, 'Sází na krátké skoky mezi sousedními uzly.'],
+  ['Cosmo', 4, 'Těžař', 2980, 'Výtěžek ukládá na jednosměrnou letenku do vesmíru.'],
+  ['Lupus', 4, 'Lovec', 3190, 'Osamělý vlk, který dobře zná každou smečku.'],
+  ['Morel', 4, 'Makléř', 2440, 'Pěstuje si kontakty jako vzácné podhoubí.'],
+  ['Ember', 4, 'Duelant', 2680, 'Z prohry se oklepe rychleji než z vítězství.'],
+  ['Bunny', 5, 'Kurýr', 4310, 'Dlouhé trasy si vždy zkrátí o jednu zastávku.'],
+  ['Orbit', 5, 'Stín', 4590, 'Dokáže celé hodiny kroužit kolem jediného cíle.'],
+  ['Reel', 5, 'Archivář', 3830, 'Sestříhal celou historii města do jedné minuty.'],
+  ['Asp', 5, 'Lovec', 4780, 'K jedinému úderu potřebuje naprosté soustředění.'],
+  ['Seer', 5, 'Strážce', 4130, 'Ví o návštěvách dřív, než zazvoní u dveří.'],
+  ['Ursa', 6, 'Makléř', 6670, 'Každou zimu tráví v trezoru s přehledem kurzů.'],
+  ['Marlowe', 6, 'Archivář', 5320, 'Nevyřešené případy skladuje na papíře.'],
+  ['Kraken', 6, 'Těžař', 5850, 'Jediným pohybem obslouží osm pracovišť.'],
+  ['Torque', 6, 'Strážce', 6240, 'Slabinu hledá nejdřív na vlastním stroji.'],
+  ['Wisp', 6, 'Stín', 5760, 'Modrá záře zmizí, jakmile se přiblížíš.'],
+  ['Pincer', 7, 'Makléř', 7230, 'Nikdy nepustí peníze z obou klepet najednou.'],
+  ['Canary', 7, 'Kurýr', 8110, 'Přináší zprávy i ze zapomenutých hlubin.'],
+  ['Prism', 7, 'Strážce', 8290, 'Stěny svého sálu brousí do dokonalého lesku.'],
+  ['Rio', 7, 'Archivář', 7710, 'V jediném rozhovoru napodobí dvanáct jazyků.'],
+  ['Baron', 7, 'Duelant', 8730, 'Po každém vítězství vyráží na vyhlídkový let.'],
+  ['Bamboo', 7, 'Těžař', 7560, 'Největší výdělky mívá během odpoledního spánku.'],
+  ['Sylvan', 7, 'Stín', 7920, 'Prochází datovým lesem beze zvuku.'],
+  ['Keeper', 7, 'Lovec', 8460, 'Odmítá opustit hřiště před závěrečným hvizdem.'],
+  ['Sonar', 8, 'Stín', 9360, 'Slyší i poslední ozvěnu běžící těžby.'],
+  ['Platina', 8, 'Makléř', 10040, 'Její jedinou slabinou jsou vzácné kovy.'],
+  ['Orb', 8, 'Strážce', 10200, 'Nenechává na svém obvodu jediné slepé místo.'],
+  ['Mako', 8, 'Lovec', 11150, 'Cizí zaváhání vycítí na druhém konci sítě.'],
+  ['Scarab', 8, 'Těžař', 9700, 'Nosí s sebou první minci, kterou vytěžil.'],
+  ['Rune', 8, 'Archivář', 9260, 'Čte opuštěné disky jako staré knihy kouzel.'],
+  ['Lynx', 8, 'Kurýr', 10650, 'Na rozcestí se nikdy nepotřebuje zastavit.'],
+  ['Aurum', 8, 'Duelant', 11750, 'Na každý cop si připíná zlatý kroužek za výhru.'],
+  ['Pebble', 1, 'Těžař', 105, 'První farmu postavil na okenním parapetu.'],
+  ['Lark', 1, 'Kurýr', 195, 'Zpívá si, dokud zásilka nedorazí.'],
+  ['Dew', 1, 'Archivář', 360, 'Ukládá každé ráno jinou fotografii města.'],
+  ['Thistle', 1, 'Strážce', 440, 'Každou branku opatří vlastním zámkem.'],
+  ['Copperhead', 1, 'Lovec', 295, 'Nikdy neodmítne malou výzvu.'],
+  ['Zip', 2, 'Stín', 475, 'Vypaří se dřív, než doprší.'],
+  ['Clover', 2, 'Makléř', 805, 'Sází na štěstí a záložní plán.'],
+  ['Moxie', 2, 'Duelant', 680, 'O soupeřích se učí přímo během hry.'],
+  ['Postman', 2, 'Kurýr', 898, 'Doručuje i na adresy, které už neexistují.'],
+  ['Boiler', 2, 'Těžař', 940, 'Teplem ze serverovny vytápí celý dům.'],
+  ['Chorus', 3, 'Archivář', 1160, 'Vede kroniku zapomenutých hudebních žánrů.'],
+  ['Picket', 3, 'Strážce', 1270, 'Každou volnou chvíli tráví na hlídce.'],
+  ['Dagger', 3, 'Lovec', 1410, 'Dává přednost krátkým výpravám za úsvitu.'],
+  ['Porter', 3, 'Makléř', 1620, 'Zná ceny ve všech přístavních skladech.'],
+  ['Umbra', 3, 'Stín', 1880, 'Setkání pořádá výhradně za zatmění.'],
+  ['Tempo', 4, 'Duelant', 2360, 'Každé kolo začíná úderem metronomu.'],
+  ['Yarrow', 4, 'Kurýr', 2590, 'Do svých zpráv přikládá sušené bylinky.'],
+  ['Magma', 4, 'Těžař', 2930, 'Jeho stroje mají vlastní chladicí věž.'],
+  ['Atlas', 4, 'Archivář', 3070, 'Ve sbírce map má i města, která nikdy nevznikla.'],
+  ['Bastion', 4, 'Strážce', 3390, 'Pouští návštěvy jen na předem domluvenou hodinu.'],
+  ['Flint', 5, 'Lovec', 3660, 'Stačí mu nepatrná jiskra pozornosti.'],
+  ['Silk', 5, 'Makléř', 3920, 'Při vyjednávání nikdy nezvyšuje hlas.'],
+  ['Sable', 5, 'Stín', 4160, 'Místo vizitky nechává černý samet.'],
+  ['TempoX', 5, 'Duelant', 4300, 'Svého učitele už jednou porazil o setinu.'],
+  ['Vega', 5, 'Kurýr', 4650, 'Orientuje se podle světel na oběžné dráze.'],
+  ['Tundra', 6, 'Těžař', 5220, 'Chladné noci jsou pro něj tím pravým bohatstvím.'],
+  ['Libram', 6, 'Archivář', 5490, 'Útržky záznamů skládá do velkých příběhů.'],
+  ['Tower', 6, 'Strážce', 5980, 'Z nejvyššího patra vidí provoz celého města.'],
+  ['Kestrel', 6, 'Lovec', 6320, 'Střemhlav míří na nejslabší článek skupiny.'],
+  ['Velvet', 6, 'Makléř', 6790, 'Pro každou měnu má vlastní trezor.'],
+  ['Smoke', 7, 'Stín', 7120, 'Těsně před cílem rád mění podobu.'],
+  ['Rally', 7, 'Duelant', 7830, 'Své výhry si připomíná nálepkami na monitoru.'],
+  ['Jetstream', 7, 'Kurýr', 8170, 'Při správném větru obletí síť za okamžik.'],
+  ['Titan', 7, 'Těžař', 8520, 'Buduje největší soukromou farmu v síti.'],
+  ['NexusBook', 7, 'Archivář', 8970, 'Nejvzácnější soubory uchovává na děrných štítcích.'],
+  ['Citadel', 8, 'Strážce', 9170, 'Ke svému stolku v pevnosti má jediný klíč.'],
+  ['Falcon', 8, 'Lovec', 9850, 'Nikdy nevyrazí dvakrát stejnou cestou.'],
+  ['Sterling', 8, 'Makléř', 10090, 'Nákupem celé burzy si splnil dětský sen.'],
+  ['Eclipse', 8, 'Stín', 11240, 'Jeho příchod ohlašuje vteřina naprosté tmy.'],
+  ['Champion', 8, 'Duelant', 11650, 'Rád by konečně našel rovnocenného soupeře.'],
 ]
 
-function node(id: string, name: string, level: number, ip: string, description: string, bot = false): Target {
+const vault = (level: number, specialty: Specialty, bot: boolean) =>
+  (bot ? 130 + level * 370 : 80 + level * 300) * (specialty === 'Trezor' ? 2 : 1)
+const rating = (base: number, modifier: number) => Math.min(8, Math.max(1, base + modifier))
+
+function node(
+  id: string,
+  name: string,
+  level: number,
+  ip: string,
+  description: string,
+  specialty: Specialty,
+  bot = false,
+): Target {
   return {
     id,
     name,
     ip,
     level,
     description,
+    specialty,
     bot,
+    visits: 0,
+    downloads: 0,
     accessUntil: 0,
     refillAt: 0,
     linkUntil: 0,
-    loot: bot ? botLoot(level) : 100 + level * 130,
+    loot: vault(level, specialty, bot),
     traced: false,
     downloaded: false,
   }
@@ -190,7 +423,7 @@ function node(id: string, name: string, level: number, ip: string, description: 
 
 export function newGame(seed = Date.now()): Game {
   const g: Game = {
-    version: 1,
+    version: 2,
     seed: seed >>> 0,
     serial: 0,
     time: 0,
@@ -200,84 +433,57 @@ export function newGame(seed = Date.now()): Game {
     bank: 0,
     rep: 0,
     trace: 0,
-    upgrades: { cpu: 1, ram: 1, network: 1, decoder: 1, firewall: 1, cloak: 1 },
+    upgrades: { cpu: 1, ram: 1, network: 1, gpu: 1, decoder: 1, firewall: 1, cloak: 1 },
     bots: [],
     targets: [],
     tasks: [],
-    missions: [],
     logs: [],
-    completed: 0,
+    soldSamples: {},
     breaches: 0,
     shieldUntil: 0,
     threat: null,
     duel: null,
-    wonAt: null,
+    safeUntil: 60,
   }
-  SERVERS.forEach(([name, level, description], i) => {
-    g.targets.push(node(`node-${i + 1}`, name, level, `10.24.${level}.${11 + i * 7}`, description))
+  SERVERS.forEach(([name, level, specialty, description], i) => {
+    const ip = `10.24.${level}.${i < 12 ? 11 + i * 7 : 100 + i}`
+    g.targets.push(node(`node-${i + 1}`, name, level, ip, description, specialty))
   })
-  RIVALS.forEach(([name, power, style, rep], i) => {
+  RIVALS.forEach(([name, power, style, rep, personality], i) => {
     const id = `bot-${i + 1}`
-    const styleText =
-      style === 'Lovec'
-        ? 'Často útočí na soupeře.'
-        : style === 'Kurýr'
-          ? 'Rychle získává reputaci.'
-          : 'Hromadí peníze z těžby.'
-    g.targets.push(node(id, name, power, `10.72.${power}.${200 - i * 13}`, styleText, true))
+    const ip = `10.${i < 12 ? 72 : 73}.${power}.${i < 12 ? 200 - i * 13 : 1 + i}`
+    const p = profiles[style]
+    // Rivals sharing an archetype still trade attack, speed and defense differently.
+    const attack = rating(power, p.attack + (i % 3) - 1)
+    const defense = rating(power, p.defense + (Math.floor(i / 3) % 3) - 1)
+    const speed = rating(power, p.speed + (Math.floor(i / 9) % 3) - 1)
+    const t = node(id, name, power, ip, personality, p.specialty, true)
+    g.targets.push(t)
     g.bots.push({
       id,
       name,
       style,
       rep,
-      money: power * 1200,
       power,
-      nextAt: 10 + i * 4 + roll(g, 9),
+      attack,
+      defense,
+      speed,
+      personality,
+      strategy: p.strategy,
+      money: t.loot * 3 + roll(g, 500),
+      nextAt: 8 + roll(g, 90),
       grudge: 0,
       defeated: false,
       retryAt: 0,
     })
   })
-  g.missions.push(
-    {
-      id: ++g.serial,
-      title: 'První průnik',
-      description: 'Získej přístup k serveru Nexus‑01 a ukaž, co umíš.',
-      targetId: 'node-1',
-      money: 500,
-      rep: 100,
-      steps: ['breach'],
-      progress: 0,
-    },
-    {
-      id: ++g.serial,
-      title: 'Ztracený archiv',
-      description: 'Pronikni do uzlu Lumen a stáhni ztracené záznamy.',
-      targetId: 'node-2',
-      money: 720,
-      rep: 115,
-      steps: ['breach', 'download'],
-      progress: 0,
-    },
-    {
-      id: ++g.serial,
-      title: 'Černý rozpočet',
-      description: 'Získej přístup do směnárny Bitforge a vyber její trezor.',
-      targetId: 'node-3',
-      money: 640,
-      rep: 95,
-      steps: ['breach', 'drain'],
-      progress: 0,
-    },
-  )
   log(g, 'info', 'Připojeno k síti Ghostline.')
   log(g, 'success', 'Ochrana systému je aktivní.')
-  log(g, 'info', 'K dispozici jsou 3 nové mise.')
+  log(g, 'info', `V síti je ${SERVERS.length} serverů a ${RIVALS.length} soupeřů.`)
   return g
 }
 
 export function ranking(g: Game): Rank[] {
-  // Equal scores keep the incumbent ahead. Winning requires overtaking every rival.
   return [...g.bots.map(({ id, name, rep }) => ({ id, name, rep })), { id: PLAYER, name: g.name, rep: g.rep }]
     .sort((a, b) => b.rep - a.rep)
     .map((r, i) => ({ ...r, rank: i + 1 }))
@@ -295,7 +501,7 @@ interface Component {
   costs: number[]
   value: (level: number) => string
 }
-const speed = (level: number) => 100 + (level - 1) * 20
+const speed = (level: number) => 100 + (level - 1) * 25
 const concealment = (level: number) => (level - 1) * 8
 const gear: Component[] = [
   {
@@ -303,47 +509,59 @@ const gear: Component[] = [
     kind: 'hardware',
     title: 'Procesor',
     description: 'Zrychlí průniky, výběr z trezoru a mazání stop.',
-    costs: [650, 2000, 6200, 15000, 38000],
-    value: (lv) => speed(lv) + ' %',
+    costs: [750, 2300, 6500, 16000, 38000, 80000, 155000],
+    value: (lv) =>
+      [6, 8, 12, 16, 24, 32, 64, 96][lv - 1] +
+      ' jader · ' +
+      ['4,2', '4,6', '5,0', '5,4', '5,6', '5,4', '5,2', '5,1'][lv - 1] +
+      ' GHz',
   },
   {
     id: 'ram',
     kind: 'hardware',
     title: 'Operační paměť',
-    description: 'Zvýší počet souběžných procesů.',
-    costs: [2400, 10000],
-    value: (lv) => String(lv + 1),
+    description: 'Každá úroveň přidá místo pro další souběžný proces.',
+    costs: [1250, 3400, 8500, 20500, 44000, 88000, 160000],
+    value: (lv) => [16, 24, 32, 48, 64, 96, 128, 256][lv - 1] + ' GB',
   },
   {
     id: 'network',
     kind: 'hardware',
     title: 'Síťová karta',
     description: 'Urychlí stahování dat a spuštění těžby.',
-    costs: [550, 1700, 5200, 13000, 32000],
-    value: (lv) => speed(lv) + ' %',
+    costs: [650, 2000, 5600, 14500, 31000, 73000, 150000],
+    value: (lv) => ['1', '2,5', '5', '10', '25', '100', '200', '400'][lv - 1] + ' Gbit/s',
+  },
+  {
+    id: 'gpu',
+    kind: 'hardware',
+    title: 'Grafická karta',
+    description: 'Každá úroveň zvýší výnos i u rozběhnuté těžby.',
+    costs: [980, 2900, 7600, 18800, 46000, 93000, 190000],
+    value: (lv) => [8, 12, 16, 24, 32, 48, 96, 192][lv - 1] + ' GB VRAM',
   },
   {
     id: 'decoder',
     kind: 'software',
     title: 'Dekodér',
-    description: 'Odemkne servery vyšší úrovně a lukrativnější mise.',
-    costs: [850, 3500, 10000, 22500, 43500],
-    value: (lv) => 'Lv. ' + lv,
+    description: 'Umožní přístup k serverům a soupeřům s vyšší úrovní.',
+    costs: [1150, 4500, 12000, 27000, 56000, 115000, 225000],
+    value: (lv) => 'Úroveň ' + lv,
   },
   {
     id: 'firewall',
     kind: 'software',
     title: 'Firewall',
     description: 'Zastaví útoky stejné nebo nižší síly i bez štítu.',
-    costs: [700, 1800, 5000, 12000, 25000],
-    value: (lv) => 'Lv. ' + lv,
+    costs: [700, 1800, 5000, 12000, 26000, 55000, 118000],
+    value: (lv) => 'Úroveň ' + lv,
   },
   {
     id: 'cloak',
     kind: 'software',
     title: 'Maskování',
     description: 'Sníží nárůst stopy při všech operacích na síti.',
-    costs: [650, 1900, 5800, 14000, 29000],
+    costs: [680, 2100, 5800, 14500, 32500, 67000, 142000],
     value: (lv) => (lv === 1 ? '' : '−') + concealment(lv) + ' %',
   },
 ]
@@ -409,8 +627,9 @@ const titles: Record<Op, string> = {
   erase: 'Smazat stopy',
   shield: 'Aktivovat štít',
 }
-const downloadValue = (t: Target) => 80 * t.level
-const income = (t: Target) => 2 * t.level
+export const downloadValue = (t: Target) => 200 * t.level * (t.specialty === 'Archiv' ? 2 : 1)
+export const income = (g: Game, t: Target) =>
+  (g.upgrades.gpu + 2) * t.level * (t.specialty === 'Těžba' ? 2 : 1)
 const remaining = (g: Game, until: number) => Math.ceil(until - g.time) + ' s'
 const full = (g: Game) => (g.tasks.length >= slots(g) ? 'Není místo pro další proces.' : null)
 
@@ -428,6 +647,8 @@ export function shield(g: Game): Action {
     duration: 4,
     trace: 0,
     disabled,
+    money: 0,
+    rep: 0,
     description: `Zablokuje útoky všech soupeřů na ${SHIELD} s.`,
   }
 }
@@ -440,10 +661,25 @@ export function actions(g: Game, targetId: string): Action[] {
   const locked = g.upgrades.decoder < lv ? `Vyžaduje dekodér úrovně ${lv}.` : null
   const busy = g.tasks.some((p) => p.targetId === t.id) ? 'Na cíli už běží proces.' : full(g)
   const open = !access ? 'Nejprve získej přístup.' : null
-  function action(op: Op, description: string, seconds: number, heat: number, reason: string | null): Action {
+  const bot = g.bots.find((b) => b.id === t.id)
+  const defense = bot?.defense ?? lv
+  const loot = bot ? Math.min(t.loot, bot.money) : t.loot
+  const accessMoney = (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)
+  const heatFactor = (100 - concealment(g.upgrades.cloak)) / (t.specialty === 'Úkryt' ? 200 : 100)
+  const repFactor = lv * (t.specialty === 'Prestiž' ? 2 : 1)
+
+  function action(
+    op: Op,
+    description: string,
+    seconds: number,
+    heat: number,
+    reason: string | null,
+    money: number,
+    rep: number,
+  ): Action {
     const device = op === 'download' || op === 'link' ? 'network' : 'cpu'
     const duration = Math.ceil((seconds * 100) / speed(g.upgrades[device]))
-    const trace = heat < 0 ? heat : Math.ceil((heat * (100 - concealment(g.upgrades.cloak))) / 100)
+    const trace = heat < 0 ? heat : Math.ceil(heat * heatFactor)
     return {
       op,
       targetId,
@@ -452,36 +688,50 @@ export function actions(g: Game, targetId: string): Action[] {
       duration,
       trace,
       disabled: locked || busy || reason,
+      money,
+      rep: repFactor * rep,
     }
   }
   return [
     action(
       'breach',
-      `Získáš přístup na ${ACCESS} s.`,
-      3 + lv * 3,
-      10 + lv,
+      `Přístup na ${ACCESS} s. ${t.visits ? 'Odměna' : 'První návštěva'} +$${accessMoney}.`,
+      3 + defense * 3,
+      8 + defense,
       access ? 'Přístup je aktivní.' : null,
+      accessMoney,
+      t.visits ? 6 : 32,
     ),
     action(
       'download',
       `Prodej dat ti vydělá $${downloadValue(t)}.`,
       5 + lv * 4,
-      9 + lv,
+      8 + lv,
       open || (t.downloaded ? 'Data už máš. Potřebuješ nový průnik.' : null),
+      downloadValue(t),
+      12,
     ),
     action(
       'drain',
-      `Převedeš si $${t.loot} z trezoru.`,
+      `Převedeš si $${loot} z trezoru.`,
       6 + lv * 3,
-      16 + lv,
-      t.refillAt > g.time ? `Trezor se doplní za ${remaining(g, t.refillAt)}.` : open,
+      13 + lv,
+      t.refillAt > g.time
+        ? `Trezor se doplní za ${remaining(g, t.refillAt)}.`
+        : !loot
+          ? 'Trezor je prázdný.'
+          : open,
+      loot,
+      10,
     ),
     action(
       'link',
-      `Těžba vynese $${income(t)}/s po dobu ${LINK} s.`,
+      `Těžba vynese $${income(g, t)}/s po dobu ${LINK} s.`,
       11 + lv * 4,
-      18 + lv,
+      15 + lv,
       t.linkUntil > g.time ? `Těžba skončí za ${remaining(g, t.linkUntil)}.` : open,
+      0,
+      8,
     ),
     action(
       'erase',
@@ -489,17 +739,10 @@ export function actions(g: Game, targetId: string): Action[] {
       4 + lv,
       -30 - 2 * lv,
       t.traced ? null : 'Na cíli nemáš žádné stopy.',
+      0,
+      0,
     ),
   ]
-}
-
-export function missionAction(g: Game, mission: Mission): Action {
-  const options = actions(g, mission.targetId)
-  const op = mission.steps[mission.progress]
-  const target = g.targets.find((t) => t.id === mission.targetId)!
-  // Access may expire between steps. Reconnecting doesn't reset completed work.
-  if (op !== 'erase' && target.accessUntil <= g.time) return options[0]
-  return options.find((a) => a.op === op)!
 }
 
 export function start(g: Game, op: Op, targetId = PLAYER): string | null {
@@ -532,7 +775,7 @@ export function duelOffer(g: Game, botId: string): DuelOffer {
   const t = g.targets.find((t) => t.id === botId)
   if (!bot || !t) return { disabled: 'Neznámý soupeř.', steps: [], duration: 0, rep: 0 }
 
-  const main = bot.style === 'Těžař' ? 'link' : bot.style === 'Lovec' ? 'drain' : 'download'
+  const main = profiles[bot.style].focus
   const steps: Op[] = ['breach', main]
   if (bot.power >= 4) steps.push(main === 'download' ? 'drain' : 'download')
   steps.push('erase')
@@ -547,6 +790,7 @@ export function duelOffer(g: Game, botId: string): DuelOffer {
         : t.accessUntil > g.time
           ? 'Nejprve smaž stopy a ukonči přístup.'
           : options[0].disabled ||
+            (steps.includes('drain') && !bot.money ? 'Trezor je prázdný.' : null) ||
             (steps.includes('drain') && t.refillAt > g.time
               ? `Počkej na doplnění trezoru · ${remaining(g, t.refillAt)}.`
               : null) ||
@@ -579,105 +823,11 @@ function duelProgress(g: Game, bot: Bot, op: Op) {
 
 function expireDuel(g: Game, d: Duel) {
   const bot = g.bots.find((b) => b.id === d.botId)!
-  const rep = Math.min(repCap(bot.power) - bot.rep, bot.power * 20)
+  const rep = bot.power * 20
   bot.rep += rep
   bot.retryAt = timestamp(g.time + 30)
   g.duel = null
   log(g, 'warning', `Čas vypršel. Souboj vyhrává ${bot.name} (+${rep} REP). Odveta za 30 s.`)
-}
-
-interface Contract {
-  title: string
-  steps: Op[]
-  brief: (name: string) => string
-}
-const contracts: Contract[] = [
-  { title: 'Soukromá sbírka', steps: ['download'], brief: (n) => `Stáhni soukromou sbírku dat z uzlu ${n}.` },
-  { title: 'Opuštěný účet', steps: ['drain'], brief: (n) => `Převeď zůstatek z trezoru na uzlu ${n}.` },
-  { title: 'Volný výkon', steps: ['link'], brief: (n) => `Využij výkon uzlu ${n} k těžbě.` },
-  {
-    title: 'Neviditelný kurýr',
-    steps: ['download', 'erase'],
-    brief: (n) => `Stáhni data z uzlu ${n} a smaž po sobě stopy.`,
-  },
-  { title: 'Tichý odběr', steps: ['link', 'erase'], brief: (n) => `Spusť těžbu na uzlu ${n} a smaž stopy.` },
-  {
-    title: 'Splátka dluhu',
-    steps: ['drain', 'erase'],
-    brief: (n) => `Vyber trezor na uzlu ${n} a smaž stopy.`,
-  },
-  {
-    title: 'Dvojitý zisk',
-    steps: ['download', 'drain'],
-    brief: (n) => `Stáhni data z uzlu ${n} a pak vyber trezor.`,
-  },
-  {
-    title: 'Vedlejší příjem',
-    steps: ['link', 'download'],
-    brief: (n) => `Spusť těžbu na uzlu ${n} a stáhni data.`,
-  },
-  {
-    title: 'Poslední směna',
-    steps: ['drain', 'link', 'erase'],
-    brief: (n) => `Vyber trezor na uzlu ${n}, spusť těžbu a smaž stopy.`,
-  },
-  {
-    title: 'Čistá práce',
-    steps: ['download', 'drain', 'erase'],
-    brief: (n) => `Stáhni data z uzlu ${n}, vyber trezor a smaž stopy.`,
-  },
-]
-
-function newContract(g: Game): Mission {
-  const eligible = g.targets.filter(
-    (t) => t.level <= g.upgrades.decoder && !g.missions.some((m) => m.targetId === t.id),
-  )
-  // Favour new targets and high tiers, but let low-level rivals occasionally resurface.
-  const fresh = eligible.filter(
-    (t) => t.accessUntil <= g.time && !g.tasks.some((task) => task.targetId === t.id),
-  )
-  const pool = fresh.length ? fresh : eligible
-  const choices = pool.filter((t) => t.level >= g.upgrades.decoder - 1)
-  const preferred = choices.length && roll(g, 5) ? choices : pool
-  const target = preferred[roll(g, preferred.length)]
-  const options = contracts.filter(
-    (c) =>
-      (!c.steps.includes('link') || target.linkUntil <= g.time) &&
-      (!c.steps.includes('drain') || target.refillAt <= g.time) &&
-      (!c.steps.includes('download') || !target.downloaded || target.accessUntil <= g.time),
-  )
-  const distinct = options.filter((c) => !g.missions.some((m) => m.title === c.title))
-  const templates = distinct.length ? distinct : options
-  const template = templates[roll(g, templates.length)] ?? {
-    title: 'Anonymní stopa',
-    steps: ['erase'] as Op[],
-    brief: (n: string) => `Smaž svoji stopu na uzlu ${n}.`,
-  }
-  const steps: Op[] = target.accessUntil > g.time ? [...template.steps] : ['breach', ...template.steps]
-  return {
-    id: ++g.serial,
-    title: template.title,
-    description: template.brief(target.name),
-    targetId: target.id,
-    steps,
-    progress: 0,
-    money: target.level * 360 + 140 * steps.length + (target.bot ? 180 : 0),
-    rep: target.level * 16 + 17 * steps.length + (target.bot ? 12 : 0),
-  }
-}
-
-function progress(g: Game, task: Task) {
-  const mission = g.missions.find((m) => m.targetId === task.targetId)
-  if (!mission || mission.steps[mission.progress] !== task.op) return
-  mission.progress++
-  if (mission.progress < mission.steps.length) return
-  g.completed++
-  g.money += mission.money
-  g.rep += mission.rep
-  log(g, 'success', `Mise „${mission.title}“ splněna. +$${mission.money}, +${mission.rep} REP.`)
-  const replacement = newContract(g)
-  g.missions.splice(g.missions.indexOf(mission), 1)
-  g.missions.push(replacement)
 }
 
 function finish(g: Game, task: Task) {
@@ -692,40 +842,46 @@ function finish(g: Game, task: Task) {
   const before = g.trace
   g.trace = Math.max(0, g.trace + action.trace)
   t.traced = task.op !== 'erase'
+  g.money += action.money
+  g.rep += action.rep
+  const reward = [action.money ? '+$' + action.money : '', action.rep ? '+' + action.rep + ' REP' : '']
+    .filter(Boolean)
+    .join(', ')
   switch (task.op) {
     case 'breach':
       g.breaches++
-      g.rep += 3 * t.level
+      t.visits++
       t.accessUntil = timestamp(g.time + ACCESS)
       t.downloaded = false
-      log(g, 'success', `${t.name} · přístup získán na ${ACCESS} s. +${3 * t.level} REP.`)
+      log(g, 'success', `${t.name} · přístup získán na ${ACCESS} s. ${reward}.`)
       break
     case 'download':
-      g.money += downloadValue(t)
-      g.rep += 5 * t.level
+      t.downloads++
       t.downloaded = true
-      log(g, 'success', `${t.name} · prodej dat. +$${downloadValue(t)}, +${5 * t.level} REP.`)
+      log(g, 'success', `${t.name} · prodej dat. ${reward}.`)
       break
     case 'drain':
       t.refillAt = timestamp(g.time + REFILL)
-      g.money += t.loot
-      if (bot) bot.money -= t.loot
-      g.rep += 5 * t.level
-      log(g, 'success', `${t.name} · trezor vybrán. +$${t.loot}, +${5 * t.level} REP.`)
+      if (bot) {
+        bot.money -= action.money
+        t.loot = Math.min(t.loot, bot.money)
+      }
+      log(g, 'success', `${t.name} · trezor vybrán. ${reward}.`)
       break
     case 'link':
       t.linkUntil = timestamp(g.time + LINK)
-      g.rep += 3 * t.level
-      log(g, 'success', `${t.name} · těžba +$${income(t)}/s na ${LINK} s. +${3 * t.level} REP.`)
+      log(g, 'success', `${t.name} · těžba +$${income(g, t)}/s na ${LINK} s. ${reward}.`)
       break
     case 'erase':
       t.accessUntil = 0
       log(g, 'success', `${t.name} · stopy smazány.` + (before > 0 ? ` −${before - g.trace} %.` : ''))
       break
   }
-  if (bot) bot.grudge = task.op === 'erase' ? 0 : Math.min(4, bot.grudge + 1)
-  progress(g, task)
-  if (bot) duelProgress(g, bot, task.op)
+  if (bot) {
+    const focus = profiles[bot.style].focus
+    bot.grudge = task.op === 'erase' ? 0 : Math.min(4, bot.grudge + (task.op === focus ? 2 : 1))
+    duelProgress(g, bot, task.op)
+  }
   if (g.trace >= 100) {
     const fine = Math.floor(g.money / 5)
     g.money -= fine
@@ -737,47 +893,85 @@ function finish(g: Game, task: Task) {
   }
 }
 
-// Rivals act on separate schedules. Couriers prize rank, miners hoard cash, hunters
-// raid other wallets. Repeated visits without cleanup draw a rival's attention.
-function act(g: Game, bot: Bot) {
-  const hunter = bot.style === 'Lovec'
-  const courier = bot.style === 'Kurýr'
-  bot.nextAt = g.time + 35 + roll(g, 26)
-  bot.money += (bot.power + 1) * (bot.style === 'Těžař' ? 140 : 75)
-  const score = 9 + bot.power * 3 + roll(g, 20) + (courier ? 14 : 0)
-  const chance = bot.grudge * 23 + Math.floor(g.trace * (hunter ? 0.42 : 0.2))
-  if (!g.threat && g.breaches && roll(g, 100) < chance) {
-    g.threat = { botId: bot.id, at: g.time + 16, power: bot.power }
-    bot.grudge = 0
-    log(g, 'warning', `${bot.name} chystá útok o síle ${bot.power}. Do zásahu zbývá 16 s.`)
-  } else if (roll(g, 100) < (hunter ? 72 : 14)) {
-    const others = g.bots.filter((b) => b !== bot)
-    const victim = others[roll(g, others.length)]
-    // Keep the advertised vault payout intact while the player is accessing it.
-    const available = Math.max(0, victim.money - botLoot(victim.power))
-    const amount = Math.min(35 * bot.power, Math.floor(available / 12))
-    victim.money -= amount
-    bot.money += amount
-    if (amount && roll(g, 3) === 0)
-      log(g, 'info', `${bot.name} získává $${amount} z účtu hráče ${victim.name}.`)
+function attackChance(g: Game, bot: Bot): number {
+  if (g.threat || !g.breaches || g.safeUntil > g.time) return 0
+  if (bot.style === 'Makléř' && g.money === 0) return 0
+  if (bot.style === 'Duelant' && g.duel?.botId === bot.id) return 100
+  const personal = bot.grudge * 25
+  const exposure = g.trace / 150
+  let chance: number = profiles[bot.style].attention
+  if (bot.style === 'Makléř' && g.money >= bot.money) chance *= 2
+  if (bot.style === 'Duelant' && g.rep <= bot.rep) chance = 0
+  if (bot.style === 'Stín' && !g.targets.some((t) => t.linkUntil > g.time)) chance = 0
+  return personal + exposure * chance
+}
+
+function raid(g: Game, bot: Bot) {
+  // Leave the vault intact: if a player already started a transfer they get the quoted amount.
+  const a = g.bots[roll(g, g.bots.length)]
+  const b = g.bots[roll(g, g.bots.length)]
+  const victim =
+    bot.style === 'Makléř' && b.money > a.money
+      ? b
+      : bot.style === 'Duelant' && b.rep > a.rep
+        ? b
+        : bot.style === 'Lovec' && b.defense < a.defense
+          ? b
+          : a
+  if (victim === bot || bot.attack + roll(g, 4) < victim.defense) return
+  const available = Math.max(0, victim.money - vault(victim.power, profiles[victim.style].specialty, true))
+  const amount = Math.min(60 * bot.attack, Math.floor(available / 10))
+  victim.money -= amount
+  bot.money += amount
+  if (amount && roll(g, 5) === 0) {
+    log(g, 'info', `${bot.name} získává $${amount} z účtu hráče ${victim.name}.`)
   }
-  // Opponents approach their skill ceiling so even a long-idle save is winnable.
-  bot.rep = Math.min(repCap(bot.power), bot.rep + score)
-  const target = g.targets.find((t) => t.id === bot.id)!
-  target.loot = Math.min(botLoot(bot.power), bot.money)
+}
+
+function act(g: Game, bot: Bot) {
+  bot.nextAt = g.time + 100 - 6 * bot.speed + roll(g, 45)
+  const t = g.targets.find((t) => t.id === bot.id)!
+  const reserve = vault(bot.power, t.specialty, true)
+  const profit = bot.style === 'Těžař' ? 320 : bot.style === 'Makléř' ? 250 : 155
+  bot.money += (bot.power + 1) * profit
+  // Keep the payout fixed for a running transfer, even if the rival earns more.
+  if (t.loot < reserve && !g.tasks.some((task) => task.targetId === t.id && task.op === 'drain')) {
+    t.loot = Math.min(reserve, bot.money)
+  }
+  const score = 9 + bot.power * 3 + roll(g, 20) + (bot.style === 'Kurýr' ? 14 : 0)
+  bot.rep += score
+  if (roll(g, 10000) < attackChance(g, bot) * 100) {
+    const delay = 20 - bot.speed
+    g.threat = { botId: bot.id, at: g.time + delay, power: bot.attack }
+    bot.grudge = 0
+    log(g, 'warning', `${bot.name} chystá útok o síle ${bot.attack}. Do zásahu zbývá ${delay} s.`)
+  } else if (roll(g, 100) < profiles[bot.style].raid) {
+    raid(g, bot)
+  }
 }
 
 function resolve(g: Game, threat: Threat) {
   const bot = g.bots.find((b) => b.id === threat.botId)!
   g.threat = null
+  g.safeUntil = g.time + 25
   if (g.shieldUntil > g.time || g.upgrades.firewall >= threat.power) {
     const barrier = g.shieldUntil > g.time ? 'Štít' : 'Firewall'
     log(g, 'success', `${barrier} odrazil útok od ${bot.name}.`)
   } else {
-    const stolen = Math.ceil((g.money * (5 + 2 * (threat.power - g.upgrades.firewall))) / 100)
+    const rate = 4 + threat.power - g.upgrades.firewall + (bot.style === 'Lovec' ? 3 : 0)
+    const stolen = Math.ceil((g.money * rate) / 100)
     g.money -= stolen
     bot.money += stolen
-    bot.rep = Math.min(repCap(bot.power), bot.rep + 30)
+    bot.rep += 30
+    if (bot.style === 'Stín') {
+      const mine = g.targets
+        .filter((t) => t.linkUntil > g.time)
+        .sort((a, b) => income(g, b) - income(g, a))[0]
+      if (mine) {
+        mine.linkUntil = 0
+        log(g, 'danger', `${bot.name} navíc zastavil těžbu na uzlu ${mine.name}.`)
+      }
+    }
     log(g, 'danger', `${bot.name} pronikl do systému a odnesl si $${stolen}. Bankovní účet zůstal v bezpečí.`)
   }
 }
@@ -794,9 +988,9 @@ export function advance(g: Game, deltaSeconds: number): void {
     g.time = next
     const tick = Number.isInteger(next)
     if (tick) {
-      if (next % 6 === 0 && g.trace > 0) g.trace--
+      if (next % 4 === 0 && g.trace > 0) g.trace--
       for (const target of g.targets) {
-        if (target.linkUntil >= next) g.money += income(target)
+        if (target.linkUntil >= next) g.money += income(g, target)
       }
     }
     for (const task of g.tasks.filter((task) => task.end <= g.time)) {
@@ -810,10 +1004,6 @@ export function advance(g: Game, deltaSeconds: number): void {
       for (const bot of g.bots) {
         if (bot.nextAt <= next) act(g, bot)
       }
-    }
-    if (g.wonAt === null && g.rep >= GOAL && ranking(g)[0].id === PLAYER) {
-      g.wonAt = g.time
-      log(g, 'success', 'Vítězství! Ovládl jsi žebříček sítě Ghostline.')
     }
   }
 }

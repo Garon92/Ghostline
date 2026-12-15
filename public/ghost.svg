@@ -1,6 +1,5 @@
-<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
-  <defs><linearGradient id="a" x1="13" y1="0" x2="20" y2="31" gradientUnits="userSpaceOnUse"><stop stop-color="#c5a6ff"/><stop offset="1" stop-color="#7644fa"/></linearGradient></defs>
-  <path fill="url(#a)" d="M10 2h12v2h4v4h2v4h2v18h-4v-3h-4v-3h-2v3h-2v3h-4v-3h-2v-3h-2v3H6v3H2V12h2V8h2V4h4z"/>
-  <path fill="#121328" d="M8 11h5v8H8zM19 11h5v8h-5z"/>
-  <path fill="#fff" d="M8 11h2v3H8zM19 11h2v3h-2z"/>
+<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <path fill="#9e7bff" fill-rule="evenodd" d="M12 2h13l9 12v18l-7-5-5 6-4-4-4 4-5-6-7 5V14zm-5 14 4-3h14l4 3-3 7-8 2-8-2z"/>
+  <path fill="#e1dcff" d="m9 16 7 2v3l-5-1zm18 0-7 2v3l5-1z"/>
+  <path fill="#090a0f" d="M0 24h7v2H0zm29-14h7v2h-7z"/>
 </svg>

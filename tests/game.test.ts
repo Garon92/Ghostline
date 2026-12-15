@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GOAL,
+  income,
+  downloadValue,
   actions,
   advance,
   buy,
@@ -9,7 +10,6 @@ import {
   challenge,
   deposit,
   duelOffer,
-  missionAction,
   newGame,
   ranking,
   rename,
@@ -40,7 +40,22 @@ function complete(g: Game, op: Op, target = HOME) {
 test('a fresh world has unique fictional addresses, rival targets and aliases', () => {
   const g = newGame()
   assert.equal(g.money, 1250)
-  assert.equal(g.bots.length, 12)
+  assert.equal(g.version, 2)
+  assert.equal(g.bots.length, 100)
+  assert.equal(g.targets.length, 148)
+  assert.equal(g.targets[0].name, 'Nexus-01')
+  assert.equal(g.targets[11].name, 'Zenith')
+  assert.equal(g.bots[11].name, 'Spectre')
+  assert.equal(new Set(g.targets.map((t) => t.name)).size, 148)
+  assert.equal(new Set(g.bots.map((b) => b.personality)).size, 100)
+  assert.equal(new Set(g.bots.map((b) => b.style)).size, 8)
+  for (const [i, b] of g.bots.entries()) {
+    assert.equal(b.id, 'bot-' + (i + 1))
+    assert.ok([b.power, b.speed, b.attack, b.defense].every((n) => Number.isInteger(n) && n >= 1 && n <= 8))
+    assert.ok(b.strategy.length > 10)
+  }
+  for (const ip of [g.ip, ...g.targets.map((t) => t.ip)])
+    assert.ok(ip.split('.').every((octet) => Number(octet) >= 0 && Number(octet) <= 255))
   const ips = [g.ip, ...g.targets.map((t) => t.ip)]
   assert.equal(new Set(ips).size, ips.length)
   assert.ok(ips.every((ip) => ip.startsWith('10.')))
@@ -54,25 +69,44 @@ test('a fresh world has unique fictional addresses, rival targets and aliases', 
   assert.equal(g.name, 'Příšera_1')
 })
 
-test('tutorial completes once at its exact deadline and pays base plus contract rewards', () => {
+test('a first visit pays the advertised discovery bonus exactly once', () => {
   const g = newGame(10)
-  const m = g.missions[0]
-  assert.equal(m.title, 'První průnik')
-  const a = missionAction(g, m)
+  const a = actions(g, HOME)[0]
   assert.equal(a.disabled, null)
+  assert.equal(a.duration, 6)
   assert.equal(start(g, a.op, a.targetId), null)
   advance(g, 5.999)
-  assert.equal(g.completed, 0)
   assert.equal(g.money, 1250)
   advance(g, 0.001)
-  assert.equal(g.completed, 1)
   assert.equal(g.money, 1750)
-  assert.equal(g.rep, 103)
-  assert.equal(g.trace, 11)
+  assert.equal(g.rep, 32)
+  assert.equal(g.trace, 9)
   assert.equal(g.breaches, 1)
-  assert.equal(g.missions.length, 3)
-  assert.ok(g.missions.every((x) => x.targetId !== m.targetId))
+  assert.equal(g.targets[0].visits, 1)
   assert.ok(start(g, 'breach', HOME))
+  complete(g, 'erase')
+  complete(g, 'breach')
+  assert.equal(g.targets[0].visits, 2)
+  assert.equal(g.money, 1790)
+  assert.equal(g.rep, 38)
+})
+
+test('each server tier offers six different specialties with real effects', () => {
+  const g = quietGame()
+  for (let level = 1; level <= 8; level++) {
+    g.upgrades.decoder = level
+    const servers = g.targets.filter((t) => !t.bot && t.level === level)
+    const pick = (s: string) => servers.find((t) => t.specialty === s)!
+    assert.equal(servers.length, 6)
+    assert.equal(new Set(servers.map((t) => t.specialty)).size, 6)
+    assert.equal(downloadValue(pick('Archiv')), 2 * downloadValue(pick('Úkryt')))
+    assert.equal(pick('Trezor').loot, 2 * pick('Archiv').loot)
+    assert.equal(income(g, pick('Těžba')), 2 * income(g, pick('Archiv')))
+    const plain = actions(g, pick('Archiv').id)[0]
+    assert.equal(actions(g, pick('Rozcestník').id)[0].money, plain.money * 2)
+    assert.equal(actions(g, pick('Prestiž').id)[0].rep, plain.rep * 2)
+    assert.equal(actions(g, pick('Úkryt').id)[0].trace, Math.ceil(plain.trace / 2))
+  }
 })
 
 test('a lock, busy target, or full queue rejects work without side effects, cancellation frees one slot', () => {
@@ -93,25 +127,29 @@ test('a lock, busy target, or full queue rejects work without side effects, canc
   advance(g, 6)
   assert.ok(g.shieldUntil > 6)
   assert.equal(g.breaches, 1)
-  assert.equal(g.completed, 0)
-  assert.equal(g.missions[1].progress, 1)
+  assert.equal(g.targets[1].visits, 1)
   assert.equal(g.tasks.length, 0)
 })
 
-test('expired access can be recovered mid-mission without losing progress', () => {
+test('expired access can be recovered, downloads require new access and count once per success', () => {
   const g = quietGame()
-  const m = g.missions[1]
-  complete(g, 'breach', m.targetId)
-  assert.equal(missionAction(g, m).op, 'download')
+  const t = g.targets[1]
+  assert.deepEqual(g.soldSamples, {})
+  complete(g, 'breach', t.id)
   advance(g, 90)
-  assert.ok(start(g, 'download', m.targetId))
-  assert.equal(missionAction(g, m).op, 'breach')
-  complete(g, 'breach', m.targetId)
-  assert.equal(m.progress, 1)
-  complete(g, 'download', m.targetId)
-  assert.equal(g.completed, 1)
-  assert.ok(start(g, 'download', m.targetId))
-  assert.equal(g.money, 1250 + m.money + 80)
+  assert.ok(start(g, 'download', t.id))
+  for (let n = 1; n <= 3; n++) {
+    complete(g, 'breach', t.id)
+    const before = g.money
+    assert.equal(start(g, 'download', t.id), null)
+    assert.equal(cancel(g, g.tasks[0].id), null)
+    assert.equal(t.downloads, n - 1)
+    complete(g, 'download', t.id)
+    assert.equal(t.downloads, n)
+    assert.equal(g.money, before + downloadValue(t))
+    assert.ok(start(g, 'download', t.id))
+    complete(g, 'erase', t.id)
+  }
 })
 
 test('draining a rival costs them money and the cooldown survives renewed access', () => {
@@ -122,7 +160,7 @@ test('draining a rival costs them money and the cooldown survives renewed access
   complete(g, 'breach', b.id)
   complete(g, 'drain', b.id)
   assert.equal(b.money, before - t.loot)
-  assert.equal(g.money, 1250 + t.loot)
+  assert.equal(g.money, 1250 + 250 + t.loot)
   assert.equal(b.grudge, 2)
   complete(g, 'erase', b.id)
   assert.equal(b.grudge, 0)
@@ -145,7 +183,7 @@ test('mining pays 120 seconds even after deleting traces, with no rounding profi
   assert.ok(start(g, 'link', HOME))
   complete(g, 'erase')
   advance(g, 120)
-  assert.equal(g.money, balance + 240)
+  assert.equal(g.money, balance + 360)
   assert.equal(g.targets[0].accessUntil, 0)
 })
 
@@ -157,7 +195,7 @@ test('hitting 100% trace costs one fifth of wallet and stops mining but spares s
   g.trace = 99
   const before = g.money
   complete(g, 'download')
-  const gross = before + 80 + 9 * 2
+  const gross = before + 200 + 9 * 3
   assert.equal(g.money, gross - Math.floor(gross / 5))
   assert.equal(g.bank, 500)
   assert.equal(g.trace, 0)
@@ -182,8 +220,9 @@ test('money transfers reject negative, fractional, nonfinite and excessive amoun
 test('every equipment upgrade improves its advertised effect and stops at max', () => {
   const g = newGame()
   const old = actions(g, HOME)
-  g.money = 1_000_000
+  g.money = 10_000_000
   for (const gear of upgrades(g)) {
+    assert.equal(gear.max, 8)
     for (let level = gear.level; level < gear.max; level++) {
       const row = upgrades(g).find((u) => u.id === gear.id)!
       const money = g.money
@@ -193,42 +232,80 @@ test('every equipment upgrade improves its advertised effect and stops at max', 
     }
     assert.ok(buy(g, gear.id))
   }
-  assert.equal(slots(g), 4)
+  assert.equal(slots(g), 9)
   assert.ok(actions(g, HOME)[0].duration < old[0].duration)
   assert.ok(actions(g, HOME)[1].duration < old[1].duration)
   assert.ok(actions(g, HOME)[0].trace < old[0].trace)
   assert.ok(g.targets.every((t) => !actions(g, t.id)[0].disabled))
 })
 
+test('GPU upgrades increase the actual yield of active mines immediately', () => {
+  const g = quietGame()
+  const t = g.targets.find((t) => t.level === 1 && t.specialty === 'Těžba')!
+  complete(g, 'breach', t.id)
+  complete(g, 'link', t.id)
+  const past = income(g, t)
+  assert.equal(buy(g, 'gpu'), null)
+  assert.ok(income(g, t) > past)
+  const before = g.money
+  advance(g, 15)
+  assert.equal(g.money, before + 15 * income(g, t))
+})
+
 test('a real bot turn issues a warning, then resolves against wallet or shield or firewall', () => {
   const g = quietGame()
-  g.upgrades.decoder = 6
+  g.upgrades.decoder = 8
   const bot = g.bots.at(-1)!
   complete(g, 'breach', bot.id)
   complete(g, 'download', bot.id)
   complete(g, 'drain', bot.id)
-  complete(g, 'link', bot.id)
+  assert.equal(bot.grudge, 4)
   bot.nextAt = g.time + 1
   advance(g, 1)
+  const delay = 20 - bot.speed
   assert.equal(g.threat?.botId, bot.id)
-  assert.equal(g.threat?.at, g.time + 16)
+  assert.equal(g.threat?.at, g.time + delay)
+  assert.equal(g.threat?.power, bot.attack)
   assert.equal(deposit(g, 1000), null)
   const defended = structuredClone(g)
   const fortified = structuredClone(g)
-  advance(g, 16)
+  advance(g, delay)
   assert.equal(g.threat, null)
   assert.equal(g.logs[0].tone, 'danger')
   assert.equal(g.bank, 1000)
-  advance(defended, 12)
+  assert.equal(g.safeUntil, g.time + 25)
+  advance(defended, delay - 4)
   assert.equal(start(defended, 'shield'), null)
   advance(defended, 4)
   assert.equal(defended.threat, null)
   assert.equal(defended.logs[0].tone, 'success')
   assert.ok(shield(defended).disabled)
-  fortified.upgrades.firewall = 6
-  advance(fortified, 16)
+  fortified.upgrades.firewall = 8
+  advance(fortified, delay)
   assert.equal(fortified.money, defended.money)
   assert.ok(g.money < fortified.money)
+})
+
+test('hunter and shadow archetypes impose different penalties, and shielding protects mining', () => {
+  const g = quietGame()
+  const shadow = g.bots.find((b) => b.style === 'Stín' && b.power === 8)!
+  const hunter = g.bots.find((b) => b.style === 'Lovec' && b.power === 8)!
+  const rich = g.targets[0]
+  const poor = g.targets[1]
+  rich.linkUntil = poor.linkUntil = 100
+  g.upgrades.decoder = 8
+  rich.level = 8
+  const h = structuredClone(g)
+  g.threat = { botId: shadow.id, at: 8, power: 8 }
+  h.threat = { botId: hunter.id, at: 8, power: 8 }
+  const protectedGame = structuredClone(g)
+  start(protectedGame, 'shield')
+  for (const state of [g, h, protectedGame]) advance(state, 8)
+  assert.equal(rich.linkUntil, 0)
+  assert.equal(poor.linkUntil, 100)
+  assert.equal(protectedGame.targets[0].linkUntil, 100)
+  assert.ok(h.money < g.money)
+  assert.ok(g.money < protectedGame.money)
 })
 
 test('updates are reproducible across reloads, arbitrary tick sizes and simultaneous completions', () => {
@@ -243,49 +320,15 @@ test('updates are reproducible across reloads, arbitrary tick sizes and simultan
   assert.ok(g.bots.every((b, i) => b.rep > newGame(1217).bots[i].rep))
 })
 
-test('victory requires both the REP threshold and first place, and only fires once', () => {
-  const g = newGame()
-  g.rep = GOAL - 1
-  advance(g, 1)
-  assert.equal(g.wonAt, null)
-  g.bots[0].rep = GOAL + 1
-  g.rep = GOAL
-  advance(g, 1)
-  assert.equal(g.wonAt, null)
-  g.rep++
-  advance(g, 1)
-  assert.equal(g.wonAt, null)
-  g.rep++
-  advance(g, 1)
-  assert.equal(g.wonAt, 4)
-  advance(g, 200)
-  assert.equal(g.wonAt, 4)
-})
-
-test('several full campaigns can be won through normal actions without stuck contracts', () => {
-  for (const seed of [0, 7, 42, 1337]) {
-    const g = newGame(seed)
-    while (g.time < 6000 && g.wonAt === null) {
-      for (const id of ['decoder', 'cpu', 'network', 'cloak', 'firewall'] as const) {
-        if (!buy(g, id)) break
-      }
-      if (g.threat && g.threat.power > g.upgrades.firewall) start(g, 'shield')
-      for (const mission of g.missions) {
-        const a = missionAction(g, mission)
-        if (!a.disabled) assert.equal(start(g, a.op, a.targetId), null)
-      }
-      if (g.trace > 55) {
-        const dirty = g.targets.find((t) => t.traced && !g.missions.some((m) => m.targetId === t.id))
-        if (dirty) start(g, 'erase', dirty.id)
-      }
-      advance(g, 3)
-      assert.equal(new Set(g.missions.map((m) => m.targetId)).size, 3)
-      assert.ok(g.money >= 0 && g.bots.every((b) => b.money >= 0))
-      assert.ok(g.logs.length <= 120)
-    }
-    assert.ok(g.wonAt, 'seed ' + seed)
-    assert.equal(ranking(g)[0].id, 'player')
-  }
+test('sandbox keeps running beyond first place and six-figure reputation', () => {
+  const g = newGame(948)
+  g.rep = 100000
+  assert.equal(ranking(g)[0].id, 'player')
+  advance(g, 3600)
+  complete(g, 'breach')
+  assert.equal(g.rep, 100032)
+  assert.ok(g.logs.length <= 120)
+  assert.ok(g.bots.every((b) => b.money >= 0))
 })
 
 test('all rival duels are solvable with manual actions at base speed, including exact deadlines', () => {
@@ -299,7 +342,15 @@ test('all rival duels are solvable with manual actions at base speed, including 
     assert.equal(challenge(g, b.id), null)
     assert.equal(g.tasks.length, 0)
     assert.equal(offer.steps.at(-1), 'erase')
-    assert.ok(offer.steps.includes(b.style === 'Těžař' ? 'link' : b.style === 'Lovec' ? 'drain' : 'download'))
+    assert.ok(
+      offer.steps.includes(
+        ['Těžař', 'Stín'].includes(b.style)
+          ? 'link'
+          : ['Lovec', 'Strážce', 'Makléř'].includes(b.style)
+            ? 'drain'
+            : 'download',
+      ),
+    )
     for (const op of offer.steps) {
       advance(g, 5)
       const before = g.rep
@@ -331,11 +382,11 @@ test('expired duels award rival REP, keep parallel work alive, and can be retrie
   assert.equal(b.rep, before + b.power * 20)
   assert.ok(challenge(g, b.id))
   advance(g, 30)
-  assert.equal(g.completed, 1)
+  assert.equal(g.breaches, 1)
   assert.equal(challenge(g, b.id), null)
 })
 
-test('duel and mission share steps, unrelated work cannot skip a step, cooldowns block impossible starts', () => {
+test('unrelated work cannot skip a duel step, cooldowns block impossible starts', () => {
   const g = quietGame()
   const b = g.bots[0]
   complete(g, 'breach', b.id)
@@ -344,13 +395,67 @@ test('duel and mission share steps, unrelated work cannot skip a step, cooldowns
   complete(g, 'erase', b.id)
   assert.ok(challenge(g, b.id))
   advance(g, 120)
-  g.missions[0].targetId = b.id
   assert.equal(challenge(g, b.id), null)
   complete(g, 'breach', b.id)
-  assert.equal(g.completed, 1)
+  assert.equal(g.breaches, 2)
   complete(g, 'download', b.id)
   assert.equal(g.duel?.progress, 1)
   complete(g, 'link', b.id)
   complete(g, 'erase', b.id)
   assert.ok(b.defeated)
+})
+
+test('a rival cannot pay more than their wallet and a later turn replenishes the vault', () => {
+  const g = quietGame()
+  const b = g.bots[0]
+  const t = g.targets.find((t) => t.id === b.id)!
+  const payout = t.loot
+  b.money = 30
+  complete(g, 'breach', b.id)
+  const before = g.money
+  complete(g, 'drain', b.id)
+  assert.equal(g.money, before + 30)
+  assert.equal(b.money, 0)
+  assert.equal(t.loot, 0)
+  advance(g, 120)
+  complete(g, 'breach', b.id)
+  assert.ok(start(g, 'drain', b.id))
+  b.nextAt = g.time + 1
+  advance(g, 1)
+  assert.ok(t.loot > 0 && t.loot <= payout && t.loot <= b.money)
+  assert.equal(start(g, 'drain', b.id), null)
+})
+
+test('a cautious solo player can afford meaningful growth over an hour with no outside funds', () => {
+  const g = newGame(42)
+  let warnings = 0
+  let last = 0
+  while (g.time < 3600) {
+    for (const id of ['decoder', 'gpu', 'cpu', 'network', 'cloak', 'firewall', 'ram'] as const) buy(g, id)
+    if (g.threat) start(g, 'shield')
+    const reachable = g.targets.filter(
+      (t) =>
+        g.upgrades.decoder >= t.level &&
+        t.accessUntil <= g.time &&
+        t.refillAt <= g.time &&
+        t.linkUntil <= g.time &&
+        t.loot > 0,
+    )
+    const t = reachable.sort((a, b) => a.visits - b.visits || b.level - a.level)[0]
+    const visit: Op[] = ['breach']
+    if (t.specialty === 'Těžba' || t.specialty === 'Úkryt') visit.push('link')
+    visit.push(t.specialty === 'Archiv' ? 'download' : 'drain', 'erase')
+    for (const op of visit) {
+      complete(g, op, t.id)
+      advance(g, 1.5)
+      warnings += g.logs.filter((l) => l.id > last && l.tone === 'warning').length
+      last = g.logs[0].id
+    }
+    assert.ok(g.bots.every((b) => b.money >= 0))
+  }
+  assert.ok(g.upgrades.decoder >= 4)
+  assert.ok(g.rep > 10000)
+  assert.ok(g.breaches > 75)
+  assert.ok(warnings > 0 && warnings < 60)
+  assert.ok(g.logs.length <= 120)
 })

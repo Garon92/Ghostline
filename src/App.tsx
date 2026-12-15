@@ -12,7 +12,6 @@ import {
   Wallet,
   X,
   Clock3,
-  Trophy,
   Wifi,
   Volume2,
   VolumeX,
@@ -20,19 +19,21 @@ import {
 import { advance, ranking, shield, start, type Tone } from './game'
 import { fresh, restore, write } from './storage'
 import { Avatar, Context, Modal, left, money, num, pages, time, useGame, type Page, type UI } from './ui'
-import { Dashboard, Log, Ranking, Missions, Processes, DuelReminder } from './Dashboard'
+import { Dashboard, Log, Ranking, Processes, DuelReminder } from './Dashboard'
 import { Network, TargetDetails } from './Network'
 import { Bank, Guide, SettingsPage, Store } from './System'
+import { Market } from './Market'
+import { stock } from './exchange'
 import { chime } from './sound'
 
 const nav: [string, Page[]][] = [
-  ['Hra', ['home', 'network', 'missions', 'processes', 'ranking']],
+  ['Hra', ['home', 'network', 'processes', 'market', 'ranking']],
   ['Systém', ['hardware', 'software', 'bank', 'log']],
   ['', ['guide', 'settings']],
 ]
 function Sidebar({ page, mobile, close }: { page: Page; mobile: boolean; close: () => void }) {
   const { g, go, toast } = useGame()
-  const counts: Partial<Record<Page, number>> = { missions: g.missions.length, processes: g.tasks.length }
+  const counts: Partial<Record<Page, number>> = { market: stock(g), processes: g.tasks.length }
   async function copyIp() {
     try {
       await navigator.clipboard.writeText(g.ip)
@@ -181,8 +182,8 @@ function Content({ page }: { page: Page }) {
       return <Dashboard />
     case 'network':
       return <Network />
-    case 'missions':
-      return <Missions />
+    case 'market':
+      return <Market />
     case 'processes':
       return <Processes />
     case 'ranking':
@@ -210,7 +211,6 @@ export function App() {
   const [menu, setMenu] = useState(false)
   const [target, setTarget] = useState('')
   const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null)
-  const [won, setWon] = useState(false)
   const [saveError, setSaveError] = useState(!initial)
   const snapshot = useRef(initial ?? fresh())
   const [, redraw] = useReducer((v) => v + 1, 0)
@@ -244,6 +244,14 @@ export function App() {
   }
   const api: UI = {
     g,
+    favorites: snapshot.current.favorites,
+    favorite: (id) => {
+      const save = snapshot.current
+      save.favorites = save.favorites.includes(id)
+        ? save.favorites.filter((item) => item !== id)
+        : [...save.favorites, id]
+      commit(null)
+    },
     avatar,
     sound,
     paused,
@@ -266,7 +274,6 @@ export function App() {
     },
     reset: () => {
       snapshot.current = { ...fresh(), sound }
-      setWon(false)
       setSaveError(!write(snapshot.current))
       go('home')
       redraw()
@@ -299,19 +306,12 @@ export function App() {
       const delta = Math.min(1, (now - prev) / 1000)
       prev = now
       const { game: state, sound, paused } = snapshot.current
-      if (document.hidden || paused || won) return
-      const finished = state.completed,
-        tasks = state.tasks.length,
+      if (document.hidden || paused) return
+      const tasks = state.tasks.length,
         threat = state.threat,
-        wonAt = state.wonAt
-      const missions = state.missions.slice(),
         duel = state.duel,
-        lastLog = state.logs[0]?.id
+        lastLog = state.logs[0]?.id ?? -1
       advance(state, delta)
-      if (wonAt === null && state.wonAt) {
-        setWon(true)
-        setTarget('')
-      }
       const danger = state.logs.find((l) => l.id > lastLog && l.tone === 'danger')
       if (danger) {
         toast(danger.text, 'danger')
@@ -320,15 +320,6 @@ export function App() {
         const result = state.logs.find((l) => l.id > lastLog && l.text.includes('Souboj'))
         if (result) toast(result.text, result.tone)
         if (sound) chime(result?.tone === 'success' ? 'done' : 'alert')
-      } else if (finished !== state.completed) {
-        const done = missions.filter((m) => !state.missions.some((remaining) => remaining.id === m.id))
-        toast(
-          done
-            .map((m) => 'Mise „' + m.title + '“ splněna! +' + money(m.money) + ' · +' + num(m.rep) + ' REP')
-            .join(' / '),
-          'success',
-        )
-        if (sound) chime('done')
       } else if ((threat && !state.threat) || tasks !== state.tasks.length) {
         const log = state.logs[0]
         if (log) toast(log.text, log.tone)
@@ -368,7 +359,7 @@ export function App() {
       document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('pagehide', unload)
     }
-  }, [saveError, won])
+  }, [saveError])
 
   const message = notice && (
     <div role="status" className={'toast ' + notice.tone}>
@@ -414,18 +405,6 @@ export function App() {
           <button className="btn" onClick={() => api.setPaused(false)}>
             <Play size={16} />
             Pokračovat
-          </button>
-        </Modal>
-      )}
-      {won && (
-        <Modal title="Vítězství" onClose={() => setWon(false)} className="center-modal">
-          <Trophy size={48} className="gold" />
-          <h2>Síť patří tobě!</h2>
-          <p>
-            První místo s {num(g.rep)} REP za {time(g.wonAt!)}. Splněné mise celkem — {g.completed}.
-          </p>
-          <button className="btn" onClick={() => setWon(false)}>
-            Pokračovat ve hře
           </button>
         </Modal>
       )}

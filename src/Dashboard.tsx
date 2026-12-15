@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   Activity,
   ArrowRight,
-  Check,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -14,38 +13,17 @@ import {
   Monitor,
   Pickaxe,
   ShieldCheck,
-  Target,
+  Gpu,
+  UsersRound,
   Terminal,
   Trophy,
   Unlock,
   X,
   type LucideIcon,
 } from 'lucide-react'
-import {
-  GOAL,
-  cancel,
-  missionAction,
-  ranking,
-  shield,
-  slots,
-  type Mission,
-  type Task,
-  type Tone,
-} from './game'
-import {
-  Avatar,
-  PanelTitle,
-  Rewards,
-  StatusTag,
-  TraceTag,
-  left,
-  money,
-  num,
-  opText,
-  pct,
-  time,
-  useGame,
-} from './ui'
+import { income, upgrades, cancel, ranking, shield, slots, type Task, type Tone } from './game'
+import { Avatar, PanelTitle, left, money, num, opText, pct, time, useGame } from './ui'
+import { Terminal as Console } from './Terminal'
 import { NetworkMap } from './NetworkMap'
 
 export function TaskBar({ task }: { task: Task }) {
@@ -72,86 +50,54 @@ export function TaskBar({ task }: { task: Task }) {
     </div>
   )
 }
-function MissionButton({ m, hero = false }: { m: Mission; hero?: boolean }) {
-  const { g, act } = useGame()
-  const action = missionAction(g, m)
-  const task = g.tasks.find((t) => t.targetId === m.targetId)
-  if (task) return <TaskBar task={task} />
-  const text = hero && m.progress === 0 ? 'Spustit misi' : action.title
-  return (
-    <div className="mission-cta">
-      <button
-        className="btn"
-        disabled={!!action.disabled}
-        onClick={() => act(action)}
-        title={action.description + ' · ' + action.duration + ' s'}
-      >
-        {text}
-        {!hero && ' · ' + action.duration + ' s'} <ArrowRight size={17} />
-      </button>
-      {action.disabled ? <small>{action.disabled}</small> : !hero ? <TraceTag value={action.trace} /> : null}
-    </div>
-  )
-}
 function Featured() {
-  const { g, go } = useGame()
-  const [picked, setPicked] = useState(0)
-  const list = g.missions
-  const i = Math.max(
-    0,
-    list.findIndex((v) => v.id === picked),
-  )
-  const m = list[i]
-  const background = g.tasks.filter((t) => t.targetId !== m.targetId)
-  function step(by: number) {
-    setPicked(list[(i + by + list.length) % list.length].id)
-  }
+  const { g, open } = useGame()
+  const [position, setPosition] = useState(0)
+  const rivals = g.bots.filter((b) => b.power <= g.upgrades.decoder && !b.defeated)
+  const bots = rivals.length ? rivals : g.bots
+  const next = (n: number) => setPosition((position + n + bots.length) % bots.length)
   return (
     <>
-      <section className="hero">
-        <div className="hero-copy">
-          <button className="kicker" onClick={() => go('missions')}>
-            <Target size={16} />
-            {m.progress ? 'Rozpracovaná mise · ' + m.progress + '/' + m.steps.length : 'Dostupná mise'}
-          </button>
-          <h2>{m.title}</h2>
-          <p>{m.description}</p>
-          <Rewards m={m} />
-          <MissionButton m={m} hero />
-        </div>
-        <div className="carousel">
-          <button className="round" aria-label="Předchozí mise" onClick={() => step(-1)}>
-            <ChevronLeft size={17} />
-          </button>
-          {list.map((v, k) => (
-            <button
-              key={v.id}
-              aria-label={v.title}
-              className={'page-dot ' + (i === k ? 'active' : '')}
-              onClick={() => setPicked(v.id)}
-            >
-              <i />
-            </button>
-          ))}
-          <button className="round" aria-label="Další mise" onClick={() => step(1)}>
-            <ChevronRight size={17} />
-          </button>
-        </div>
-      </section>
-      {background.length > 0 && (
+      <Console />
+      {g.tasks.length > 0 && (
         <div className="panel running">
           <PanelTitle icon={Activity} to="processes" label="Procesy">
             Probíhá · {g.tasks.length} / {slots(g)}
           </PanelTitle>
-          {background.map((t) => (
+          {g.tasks.map((t) => (
             <TaskBar key={t.id} task={t} />
           ))}
         </div>
       )}
+      <section className="panel contacts">
+        <div className="contacts-title">
+          <UsersRound size={17} />
+          <span>V dosahu</span>
+        </div>
+        <button className="icon-btn" aria-label="Předchozí soupeř" onClick={() => next(-1)}>
+          <ChevronLeft size={17} />
+        </button>
+        <div className="people">
+          {Array.from({ length: Math.min(bots.length, 6) }, (_, n) => bots[(position + n) % bots.length]).map(
+            (b) => (
+              <button key={b.id} onClick={() => open(b.id)} title={b.name + ' · ' + b.strategy}>
+                <Avatar id={b.id} />
+                <span>
+                  <b>{b.name}</b>
+                  <small>{b.style}</small>
+                </span>
+              </button>
+            ),
+          )}
+        </div>
+        <button className="icon-btn" aria-label="Další soupeř" onClick={() => next(1)}>
+          <ChevronRight size={17} />
+        </button>
+      </section>
     </>
   )
 }
-export function MapPanel({ expanded = false }: { expanded?: boolean }) {
+export function MapPanel({ expanded = false, visibleIds }: { expanded?: boolean; visibleIds?: string[] }) {
   const { g, open } = useGame()
   return (
     <section className={'panel map-panel ' + (expanded ? 'large-map' : '')}>
@@ -159,7 +105,7 @@ export function MapPanel({ expanded = false }: { expanded?: boolean }) {
         Mapa sítě
       </PanelTitle>
       <div className="map-box">
-        <NetworkMap game={g} onSelect={open} expanded={expanded} />
+        <NetworkMap game={g} onSelect={open} expanded={expanded} visibleIds={visibleIds} />
       </div>
       <div className="legend">
         <span>
@@ -208,9 +154,9 @@ function Meter({
 }
 function SystemStatus() {
   const { g, go } = useGame()
-  const cpu = g.upgrades.cpu,
-    firewall = g.upgrades.firewall,
-    count = slots(g)
+  const stats = upgrades(g)
+  const gear = (id: string) => stats.find((u) => u.id === id)!
+  const firewall = g.upgrades.firewall
   return (
     <section className="panel system">
       <PanelTitle icon={Monitor} to="hardware" label="Vylepšit">
@@ -219,26 +165,35 @@ function SystemStatus() {
       <div className="meters">
         <Meter
           icon={Cpu}
-          label="Procesor"
-          amount={cpu / 6}
-          hint="Rychlost procesoru"
-          value={(1 + (cpu - 1) * 0.2).toFixed(1).replace('.', ',') + ' GHz'}
+          label="CPU"
+          amount={g.upgrades.cpu / 8}
+          hint="Procesor"
+          value={gear('cpu').current}
           color="purple"
           action={() => go('hardware')}
         />
         <Meter
           icon={MemoryStick}
-          label="Paměť RAM"
-          amount={g.tasks.length / count}
-          hint="Využitá paměť · 1 GB na proces"
-          value={g.tasks.length + ' / ' + count + ' GB'}
+          label="RAM"
+          amount={g.upgrades.ram / 8}
+          hint={'Souběžné procesy · ' + g.tasks.length + '/' + slots(g)}
+          value={gear('ram').current + ' · ' + g.tasks.length + '/' + slots(g) + ' procesů'}
           color="blue"
           action={() => go('processes')}
         />
         <Meter
+          icon={Gpu}
+          label="GPU"
+          amount={g.upgrades.gpu / 8}
+          hint="Grafická karta a těžba"
+          value={gear('gpu').current}
+          color="pink"
+          action={() => go('hardware')}
+        />
+        <Meter
           icon={ShieldCheck}
           label="Firewall"
-          amount={firewall / 6}
+          amount={firewall / 8}
           hint="Ochrana před boty"
           value={'Úroveň ' + firewall}
           color="cash"
@@ -306,26 +261,21 @@ export function Ranking({ small = false }: { small?: boolean }) {
   return (
     <div className={'ranking ' + (small ? 'mini' : 'stack')}>
       {!small && (
-        <section className="panel inset">
-          <PanelTitle icon={Trophy}>{g.wonAt ? 'Síť ovládnuta' : 'Cíl hry'}</PanelTitle>
-          <p>
-            {g.wonAt
-              ? 'Vítězství v čase ' + time(g.wonAt) + '. Můžeš dál sbírat reputaci.'
-              : 'Získej alespoň ' +
-                num(GOAL) +
-                ' REP a předstižni všechny boty. Vyber soupeře a vyzvi ho na souboj o reputaci.'}
-          </p>
+        <section className="panel inset stand">
           <div className="split">
-            <strong className="purple">
+            <h2>
               #{me.rank} · {g.name}
-            </strong>
-            <b>
-              {num(g.rep)} / {num(GOAL)} REP
-            </b>
+            </h2>
+            <strong className="purple mono">{num(g.rep)} REP</strong>
           </div>
-          <div className="track purple">
-            <i style={{ width: pct(g.rep / GOAL) }} />
-          </div>
+          <p>
+            {me.rank === 1
+              ? 'Vedeš žebříček.'
+              : 'Na posun o příčku výš potřebuješ ještě ' +
+                num(list[me.rank - 2].rep - g.rep + 1) +
+                ' REP.'}{' '}
+            Kliknutím na soupeře zobrazíš jeho schopnosti a můžeš ho vyzvat na souboj.
+          </p>
         </section>
       )}
       <section className="panel rank-panel">
@@ -414,50 +364,6 @@ export function Dashboard() {
     </div>
   )
 }
-export function Missions() {
-  const { g, open } = useGame()
-  return (
-    <div className="stack">
-      <div className="split">
-        <span className="muted">Splň jednotlivé kroky. Odměna se připíše automaticky.</span>
-        <span className="tag mint">
-          <CircleCheck size={15} />
-          Splněno {g.completed}
-        </span>
-      </div>
-      {g.missions.map((m) => {
-        const t = g.targets.find((t) => t.id === m.targetId)!
-        return (
-          <section className="panel mission" key={m.id}>
-            <div>
-              <div className="target-line">
-                <button className="text-button" onClick={() => open(t.id)}>
-                  <Target size={15} />
-                  {t.name}
-                </button>
-                <StatusTag level={t.level} />
-              </div>
-              <h2>{m.title}</h2>
-              <p>{m.description}</p>
-              <div className="steps">
-                {m.steps.map((op, i) => (
-                  <span key={op} className={i < m.progress ? 'cash' : m.progress === i ? 'purple' : ''}>
-                    {i < m.progress ? <Check size={15} /> : <b>{i + 1}</b>}
-                    {opText[op]}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div className="mission-end">
-              <Rewards m={m} />
-              <MissionButton m={m} />
-            </div>
-          </section>
-        )
-      })}
-    </div>
-  )
-}
 export function Processes() {
   const { g, go, act, open } = useGame()
   const mining = g.targets.filter((t) => t.linkUntil > g.time)
@@ -481,9 +387,9 @@ export function Processes() {
         {g.tasks.length === 0 && (
           <div className="empty">
             <Gauge size={36} />
-            <p>Všechny procesy jsou volné.</p>
-            <button className="btn small" onClick={() => go('missions')}>
-              Vybrat misi <ArrowRight size={16} />
+            <p>Počítač je připravený. Můžeš spustit další procesy.</p>
+            <button className="btn small" onClick={() => go('network')}>
+              Prozkoumat síť <ArrowRight size={16} />
             </button>
           </div>
         )}
@@ -503,7 +409,7 @@ export function Processes() {
       <section className="panel inset">
         <PanelTitle
           icon={Pickaxe}
-          extra={<b className="cash">+{money(mining.reduce((v, t) => v + t.level * 2, 0))}/s</b>}
+          extra={<b className="cash">+{money(mining.reduce((v, t) => v + income(g, t), 0))}/s</b>}
         >
           Těžba
         </PanelTitle>
@@ -514,7 +420,7 @@ export function Processes() {
           <button key={t.id} className="mining split" onClick={() => open(t.id)}>
             {t.name}
             <span>{left(t.linkUntil, g.time)}</span>
-            <b className="cash">+{money(t.level * 2)}/s</b>
+            <b className="cash">+{money(income(g, t))}/s</b>
           </button>
         ))}
         <button className="text-button" onClick={() => go('network')}>

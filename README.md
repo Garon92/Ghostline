@@ -1,24 +1,39 @@
 # Ghostline
 
-[**Hrát na GitHub Pages**](https://garon92.github.io/HackerExperience/) · [Nápověda](https://garon92.github.io/HackerExperience/#guide)
+[**Hrát na GitHub Pages**](https://garon92.github.io/Ghostline/) · [Nápověda](https://garon92.github.io/Ghostline/#guide)
 
-Česká hackerská strategie pro jednoho hráče. V síti s dvanácti servery a dvanácti boty získáváš reputaci plněním zakázek a souboji se soupeři. K vítězství potřebuješ první místo a alespoň 10 000 REP. Po výhře můžeš hrát dál.
+Česká hackerská strategie pro jednoho hráče. Ve volné hře se pohybuješ mezi **48 servery a 100 boty v 18 oblastech**. Sám rozhoduješ, kam se připojíš, jestli budeš obchodovat s daty, stavět těžební síť nebo vyzývat soupeře. Hra pokračuje i po dosažení prvního místa.
 
-[![Herní přehled Ghostline](docs/preview.webp)](https://garon92.github.io/HackerExperience/)
+[![Herní přehled Ghostline](docs/preview.webp)](https://garon92.github.io/Ghostline/)
 
-## První minuta
+## Jak se připojit
 
-1. V přehledu spusť misi **První průnik**. Za šest sekund se otevře přístup k uzlu Nexus-01.
-2. Vyber uzel v přehledu a spusť těžbu. Mezitím může běžet další mise. Po dokončení těžebního procesu smaž na uzlu stopy. Příjem ti zůstane do konce dvouminutové těžby.
-3. Část peněz ulož do banky. Za zbytek vylepši dekodér pro náročnější cíle nebo procesor pro rychlejší průniky.
-4. V žebříčku vyber soupeře. V časovém limitu souboje dokonči zvýrazněné kroky ve správném pořadí a převezmi část jeho reputace.
+Stiskni v přehledu `/` a do terminálu napiš třeba `Nexus-01` nebo `Koi`. Uzel lze také vybrat přímo na mapě. Adresář umožňuje hledat podle herní IP, filtrovat podle specializace, vybírat dostupné cíle a ukládat oblíbené uzly.
 
-## Co se děje na pozadí
+| Příkaz | Co udělá |
+| --- | --- |
+| `help` | Vypíše příkazy terminálu |
+| `open Koi` | Otevře profil soupeře |
+| `random` | Vybere dostupný cíl a dá přednost dosud nenavštíveným uzlům |
+| `status` | Vypíše obsazenost počítače, počet průniků, digitální stopu a příjem z těžby |
+| `map`, `ps`, `top`, `log` | Otevře síť, procesy, žebříček nebo záznamy |
+| `market`, `bank`, `hw`, `sw` | Otevře burzu dat, banku, hardware nebo software |
 
-- Boti mají vlastní časový plán. Lovci napadají ostatní, kurýři rychle sbírají reputaci a těžaři hromadí peníze. Po návštěvě soupeřova uzlu hrozí odveta.
-- Firewall automaticky zastaví slabší nebo stejně silné útoky. Proti silnějšímu botovi můžeš včas aktivovat štít. Při dosažení 100 % digitální stopy přijdeš o pětinu obsahu peněženky a o běžící těžbu.
-- Veškeré adresy, finanční převody a operace jsou herní simulace. Aplikace běží na statickém hostingu bez účtu a bez herního backendu. Herní akce nevytvářejí síťové požadavky.
-- Rozehraná partie je v úložišti `localStorage` tohoto prohlížeče. Přepnutí na jinou kartu hru pozastaví. Hraj vždy v jedné kartě. Mezi zařízeními se postup nepřenáší a smazáním dat webu o něj přijdeš.
+## Hra
+
+- První návštěva každého cíle přinese vyšší odměnu. Po průniku máš na 90 sekund přístup. Můžeš vybrat trezor, získat data nebo spustit dvě minuty těžby. Smazáním stop ukončíš přístup a těžba poběží dál.
+- Každé stažení dat přinese dolary a jeden vzorek. Na burze se obchoduje šest druhů vzorků. Ceny se mění každou herní minutu.
+- Osm typů soupeřů se liší taktikou. Například lovci při útoku odnesou víc peněz a stíny umí zastavit nejvýnosnější těžbu. V profilu bota najdeš jeho útočnou sílu, obranu a rychlost. Dobrovolný souboj o reputaci můžeš s každým vyhrát jednou.
+- Počítač začíná s šestijádrovým procesorem, 16 GB RAM, 8 GB grafické paměti a připojením 1 Gbit/s. Každá součást má osm úrovní. Výkonnější GPU zvedne výnos i u rozběhnuté těžby.
+- Firewall automaticky zastaví slabší nebo stejně silné útoky. Proti silnějšímu botovi můžeš včas aktivovat štít. Při dosažení 100 % digitální stopy přijdeš o pětinu obsahu peněženky a o běžící těžbu. Peníze v bance zůstanou v bezpečí.
+
+## Ukládání
+
+Všechny adresy, finanční převody a operace jsou herní simulace. Aplikace běží na statickém hostingu bez účtu a bez herního backendu. Herní akce nevytvářejí požadavky na cílové adresy.
+
+Postup je v úložišti `localStorage` prohlížeče. Přepnutí na jinou kartu hru pozastaví. Hraj vždy v jedné kartě. Mezi zařízeními se postup nepřenáší a smazáním dat webu o něj přijdeš.
+
+První spuštění nové verze na stejné doméně načte předchozí uloženou partii, pokud existuje. Převod zachová profil, peníze, reputaci, úrovně vylepšení a probíhající procesy. Záznam nové verze se ukládá samostatně. U starších průniků nelze vždy zpětně určit navštívený uzel, proto seznam návštěv vychází z dochovaných stop a přístupů.
 
 ## Vývoj
 
@@ -37,7 +52,7 @@ Herní pravidla jsou v [src/game.ts](src/game.ts). Simulace pracuje s herním č
 
 ## Inspirace a podklady
 
-Ghostline je samostatná hra s vlastním kódem, rozhraním, ilustracemi a pravidly soubojů. Název repozitáře odkazuje na inspiraci hrou Hacker Experience od Renata Massara. Projekt není oficiálním pokračováním původní hry.
+Ghostline je samostatná hra s vlastním kódem, rozhraním, ilustracemi a pravidly soubojů. Inspirací byla hra Hacker Experience od Renata Massara. Projekt není oficiálním pokračováním původní hry.
 
 - [Autorův archiv Hacker Experience Legacy](https://github.com/HackerExperience/legacy) popisuje historii původní hry a její ukončení.
 - [Renato Massaro o principech hry a časovaných procesech](https://medium.com/@renatomassaro/im-tired-so-im-selling-my-game-that-just-went-viral-99e525f99f65) a [dobový článek v Exame](https://exame.com/tecnologia/simulador-hacker-experience-e-um-gta-do-cibercrime/) popisují mise, správu počítače a práci se záznamy.

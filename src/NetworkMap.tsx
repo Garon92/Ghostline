@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Monitor } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ArrowLeft, Monitor } from 'lucide-react'
 import type { Game, Target } from './game'
 import './map.css'
 
@@ -7,44 +7,71 @@ type MapProps = {
   game: Game
   onSelect: (targetId: string) => void
   expanded?: boolean
+  visibleIds?: string[]
 }
 
 type Point = [longitude: number, latitude: number]
-type Pin = { target: Target; point: Point; index: number; busy: boolean; priority: boolean }
+type Pin = { index: number; point: Point; name: string; members: Target[] }
 const home: Point = [14, 50]
+const regions: [name: string, point: Point][] = [
+  ['Kalifornie', [-121, 39]],
+  ['Québec', [-73, 48]],
+  ['Brazílie', [-46, -18]],
+  ['Japonsko', [136, 37]],
+  ['Sibiř', [86, 55]],
+  ['Aljaška', [-151, 62]],
+  ['Austrálie', [145, -29]],
+  ['Sahara', [-5, 20]],
+  ['Kongo', [17, -4]],
+  ['Alberta', [-109, 67]],
+  ['Egypt', [34, 24]],
+  ['Grónsko', [-41, 69]],
+  ['Indie', [77, 18]],
+  ['Jižní Afrika', [25, -31]],
+  ['Amazonie', [-66, 4]],
+  ['Mexiko', [-95, 14]],
+  ['Ural', [51, 60]],
+  ['Borneo', [111, -3]],
+]
 
-// Locations are stable when switching from the overview to the full map.
-const servers: Point[] = [
-  [-120, 38],
-  [-46, -18],
-  [86, 55],
-  [145, -29],
-  [17, -4],
-  [-148, 63],
-  [-70, -43],
-  [36, 23],
-  [116, -22],
-  [-42, 70],
-  [-5, 19],
-  [113, 60],
-]
-const rivals: Point[] = [
-  [-73, 46],
-  [136, 37],
-  [76, 18],
-  [-97, 19],
-  [25, -30],
-  [-111, 66],
-  [-67, 2],
-  [46, 58],
-  [47, -15],
-  [106, 2],
-  [148, 61],
-  [106, 32],
-]
+// Distribute each tier across the map independently of sorting and search results.
+function regionOf(target: Target) {
+  const n = Number(target.id.split('-')[1]) - 1
+  const band = (Math.floor(n / 6) + Number(target.bot)) % 3
+  return band === 2 ? 12 + (n % 6) : (n % 6) * 2 + band
+}
 
 function position([lon, lat]: Point) {
   return { left: ((180 + lon) / 360) * 100 + '%', top: ((88 - lat) / 144) * 100 + '%' }
+}
+
+function collectPins(game: Game, targets: Target[], active: Set<string>, expanded: boolean) {
+  const pins: Pin[] = regions.map(([name, point], index) => ({ name, point, index, members: [] }))
+  for (const target of targets) pins[regionOf(target)].members.push(target)
+  if (expanded) return pins.filter((pin) => pin.members.length)
+
+  // On the dashboard each point opens one target. Keep every live operation in view,
+  // even when two of them would otherwise be represented by the same marker.
+  const priority = (t: Target) => {
+    if (active.has(t.id)) return 5
+    if (t.accessUntil > game.time) return 4
+    if (t.linkUntil > game.time) return 3
+    if (t.level > game.upgrades.decoder) return 0
+    return t.visits ? 1 : 2
+  }
+  const extra: Target[] = []
+  for (const pin of pins) {
+    pin.members.sort((a, b) => priority(b) - priority(a) || a.visits - b.visits || b.level - a.level)
+    extra.push(...pin.members.splice(1).filter((t) => active.has(t.id)))
+  }
+  for (const target of extra) {
+    const free = pins.find((pin) => !pin.members.length || !active.has(pin.members[0].id))
+    if (free) free.members = [target]
+  }
+  return pins
+    .filter((pin) => pin.members.length)
+    .sort((a, b) => priority(b.members[0]) - priority(a.members[0]) || a.index - b.index)
+    .slice(0, 12)
 }
 
 // Only link to a hub closer to the top of the list, so no cycles are created.
@@ -69,70 +96,156 @@ function route([fromX, fromY]: Point, [toX, toY]: Point) {
   return `M${180 + fromX} ${88 - fromY} Q${x} ${y} ${180 + toX} ${88 - toY}`
 }
 
-export function NetworkMap({ game, onSelect, expanded = false }: MapProps) {
-  const [highlight, setHighlight] = useState('')
-  const active = new Set(game.tasks.map((task) => task.targetId))
-  const mission = game.missions[0]?.targetId
-  const threat = game.threat?.botId
-  let bots = 0,
-    nodes = 0
-  const locations = game.targets.map((target) => {
-    const index = target.bot ? bots++ : nodes++
-    const point = (target.bot ? rivals : servers)[index]
-    const busy = active.has(target.id) || target.id === threat
-    const priority = busy || target.id === mission
-    return { target, point, busy, priority, index }
-  })
+function description(t: Target) {
+  return `${t.bot ? 'Bot' : 'Server'} ${t.name}, úroveň ${t.level}, ${t.ip}`
+}
 
-  const pins = expanded
-    ? locations
-    : locations.sort((a, b) => Number(b.priority) - Number(a.priority) || a.index - b.index).slice(0, 10)
+// Return to the world when the filter changes, retaining the current region on re-sort.
+export function NetworkMap(props: MapProps) {
+  return <MapView key={props.visibleIds?.slice().sort().join(',')} {...props} />
+}
+
+function MapView({ game, onSelect, expanded = false, visibleIds }: MapProps) {
+  const [highlight, setHighlight] = useState(-1)
+  const [region, setRegion] = useState(-1)
+  const world = useRef<HTMLDivElement>(null)
+  const active = new Set(game.tasks.map((task) => task.targetId))
+  if (game.duel) active.add(game.duel.botId)
+  if (game.threat) active.add(game.threat.botId)
+  const visible = visibleIds && new Set(visibleIds)
+  const targets = visible ? game.targets.filter((t) => visible.has(t.id)) : game.targets
+  const pins = collectPins(game, targets, active, expanded)
+  const cluster = pins.find((pin) => pin.index === region && pin.members.length > 1)
+  const isActive = (t: Target) => active.has(t.id)
+
+  if (cluster) {
+    const { left, top } = position(cluster.point)
+    const columns = [2, 4].includes(cluster.members.length) ? 2 : 3
+    const rows = Math.ceil(cluster.members.length / columns)
+    const close = () => {
+      setRegion(-1)
+      requestAnimationFrame(() =>
+        world.current
+          ?.querySelector<HTMLButtonElement>(`[data-region="${region}"]`)
+          ?.focus({ preventScroll: true }),
+      )
+    }
+    return (
+      <div
+        className="net-map net-zoom"
+        role="group"
+        aria-label={cluster.name}
+        style={{ backgroundPosition: `${left} ${top}, center, center, center` }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') close()
+        }}
+      >
+        <div className="net-title">
+          <button className="net-back" type="button" onClick={close} autoFocus>
+            <ArrowLeft size={15} /> Zpět na mapu
+          </button>
+          <strong>{cluster.name}</strong>
+        </div>
+        <div
+          className="net-endpoints"
+          style={{
+            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+            gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+          }}
+        >
+          <svg viewBox={`0 0 ${columns * 100} ${rows * 100}`} preserveAspectRatio="none" aria-hidden="true">
+            {cluster.members.slice(1).map((t, i) => {
+              const x = 50 + ((i + 1) % columns) * 100
+              const y = 50 + Math.floor((i + 1) / columns) * 100
+              return <path key={t.id} d={`M${x} ${y} ${x === 50 ? 'v-100' : 'h-100'}`} />
+            })}
+          </svg>
+          {cluster.members.map((t) => (
+            <button
+              type="button"
+              key={t.id}
+              title={description(t)}
+              aria-label={description(t)}
+              className={`net-endpoint ${t.bot ? 'is-bot' : ''} ${isActive(t) ? 'is-busy' : ''}`}
+              onClick={() => onSelect(t.id)}
+            >
+              <b>{t.name}</b>
+              <small>
+                {t.bot ? 'Bot' : 'Server'} · Úr. {t.level}
+              </small>
+              <span>{t.ip}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div className={expanded ? 'net-map net-map--expanded' : 'net-map'} role="group" aria-label="Uzly v síti">
+    <div
+      ref={world}
+      className={expanded ? 'net-map net-map--expanded' : 'net-map'}
+      role="group"
+      aria-label="Uzly v síti"
+    >
       <svg viewBox="0 0 360 144" preserveAspectRatio="none" aria-hidden="true">
-        {pins.map(({ target, point, busy, priority, index }) => {
-          const selected = highlight === target.id || busy
-          const direct = selected || priority || index < 3
+        {pins.map(({ members, point, index }, order) => {
+          const selected = highlight === index || members.some(isActive)
+          const direct = selected || order < 6
           const path = route(direct ? home : nearbyHub(pins, point, index), point)
           return (
-            <g key={target.id} className={selected ? 'is-selected' : direct ? 'is-direct' : ''}>
+            <g key={index} className={selected ? 'is-selected' : direct ? 'is-direct' : ''}>
               <path d={path} />
               {direct && (
                 <path
                   className="net-packet"
                   pathLength="100"
                   d={path}
-                  style={{ animationDelay: `-${index * 0.9 + (target.bot ? 0.4 : 0)}s` }}
+                  style={{ animationDelay: `-${index * 0.45}s` }}
                 />
               )}
             </g>
           )
         })}
       </svg>
-      {pins.map(({ target, point, busy }) => (
-        <button
-          key={target.id}
-          type="button"
-          className={`net-pin ${target.bot ? 'is-bot' : ''} ${busy ? 'is-busy' : ''}`}
-          style={position(point)}
-          aria-label={`${target.bot ? 'Bot' : 'Server'} ${target.name}, ${target.ip}`}
-          onMouseEnter={() => setHighlight(target.id)}
-          onMouseLeave={() => setHighlight('')}
-          onFocus={() => setHighlight(target.id)}
-          onBlur={() => setHighlight('')}
-          onClick={() => onSelect(target.id)}
-        >
-          <span className="net-beacon" />
-          <span
-            className={`net-hint ${point[1] > 24 ? 'below' : ''} ${point[0] > 90 ? 'west' : point[0] < -90 ? 'east' : ''}`}
-            aria-hidden="true"
+      {pins.map(({ index, point, name, members }) => {
+        const target = members[0]
+        const grouped = members.length > 1
+        const bots = members.filter((t) => t.bot).length
+        const counts = `Servery ${members.length - bots} · Boti ${bots}`
+        const type = bots === members.length ? 'is-bot' : ''
+        const ring =
+          bots && bots < members.length
+            ? `conic-gradient(#fb779c ${(100 * bots) / members.length}%, var(--node) 0)`
+            : undefined
+        return (
+          <button
+            key={index}
+            data-region={index}
+            type="button"
+            className={`net-pin ${type} ${grouped ? 'is-cluster' : ''} ${members.some(isActive) ? 'is-busy' : ''}`}
+            style={position(point)}
+            aria-label={grouped ? `Otevřít oblast ${name}. ${counts}` : description(target)}
+            onMouseEnter={() => setHighlight(index)}
+            onMouseLeave={() => setHighlight(-1)}
+            onFocus={() => setHighlight(index)}
+            onBlur={() => setHighlight(-1)}
+            onClick={() => (grouped ? setRegion(index) : onSelect(target.id))}
           >
-            {target.name}
-            <small>{target.ip}</small>
-          </span>
-        </button>
-      ))}
+            <span className="net-beacon" style={{ backgroundImage: ring }}>
+              {grouped && <b>{members.length}</b>}
+            </span>
+            {grouped && <span className="net-city">{name}</span>}
+            <span
+              className={`net-hint ${point[1] > 24 ? 'below' : ''} ${point[0] > 65 ? 'west' : point[0] < -65 ? 'east' : ''}`}
+              aria-hidden="true"
+            >
+              {grouped ? name : target.name}
+              <small>{grouped ? counts : `${target.ip} · Úr. ${target.level}`}</small>
+            </span>
+          </button>
+        )
+      })}
       <span
         className="net-pin is-home"
         style={position(home)}

@@ -37,7 +37,6 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
         .map((u) => {
           const Icon = partIcon[u.id]
           const max = u.level === u.max
-          const value = (n: string) => (u.id === 'ram' ? n + ' GB' : n.replace('Lv.', 'Úr.'))
           return (
             <section className="panel store" key={u.id}>
               <span className="tile">
@@ -52,11 +51,11 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
                 </div>
                 <p>{u.description}</p>
                 <div className="upgrade">
-                  <span>{value(u.current)}</span>
+                  <span>{u.current}</span>
                   {!max && (
                     <>
                       <ArrowRight size={16} />
-                      <span className="cash">{value(u.next)}</span>
+                      <span className="cash">{u.next}</span>
                     </>
                   )}
                 </div>
@@ -176,24 +175,32 @@ export function Bank() {
 
 const guide = [
   [
-    'Jak vyhrát?',
-    'Získej alespoň 10 000 bodů reputace (REP) a první místo v žebříčku. Proti tobě hraje 12 botů. Kurýři rychle sbírají reputaci, lovci útočí na soupeře a těžaři hromadí peníze. Jejich pozici uvidíš v žebříčku.',
-  ],
-  [
     'Kde začít?',
-    'Spusť misi První průnik. Po šesti sekundách máš na 90 sekund přístup k serveru Nexus-01. Najdi ho na mapě nebo v adresáři sítě. Můžeš vybrat trezor, prodat data nebo spustit těžbu. Nakonec po sobě smaž stopy.',
+    'V síti je 48 serverů a 100 samostatných botů. Vyber si kterýkoli uzel na úrovni svého dekodéru. Můžeš také zkusit Náhodný cíl v přehledu. Po průniku máš na 90 sekund přístup. Vydělávej na datech, vybírej trezory nebo spusť těžbu.',
   ],
   [
-    'Jak plnit mise?',
-    'Každou akci spouštíš zvlášť. Na stránce Mise jsou vždy tři úkoly. Pořadí kroků je důležité. Akce se počítá i při spuštění přímo v síti. Když přístup vyprší, další průnik ho obnoví. Odměna přijde hned po splnění posledního kroku.',
+    'Jak používat terminál?',
+    'V přehledu stiskni / nebo klikni do příkazového řádku. Zadej jméno soupeře, název uzlu či herní IP. Příkaz random vybere cíl, status vypíše stav a help ukáže další příkazy. Šipkami nahoru a dolů procházíš historii.',
+  ],
+  [
+    'Co se vyplatí hledat?',
+    'Archivy platí víc za data, trezory mají vyšší zůstatek a těžební uzly vydělávají víc za sekundu. Úkryty zanechají menší stopu. Prestižní uzly vynesou víc reputace a rozcestníky platí víc za průnik. Na první návštěvě každého uzlu získáš bonus.',
+  ],
+  [
+    'Co s daty?',
+    'Po stažení dostaneš okamžitou odměnu a jeden vzorek podle typu uzlu. Vzorky můžeš prodat na burze, kde se ceny mění každou herní minutu. Přepnutí na jinou kartu čas pozastaví.',
+  ],
+  [
+    'Kdo jsou soupeři?',
+    'Boti vydělávají, stoupají v žebříčku a útočí na ostatní. V detailu soupeře vidíš jeho taktiku, sílu útoku, obranu a rychlost. Čím výraznější stopu na jeho uzlu necháš, tím větší je riziko odvety.',
   ],
   [
     'Jak fungují souboje?',
-    'V žebříčku vyber soupeře na úrovni svého dekodéru nebo nižší. Tlačítkem Vyzvat spustíš odpočet. Na jeho uzlu proveď zvýrazněné kroky ve správném pořadí a včas je dokonči. Po výhře ti soupeř přenechá část reputace. Když čas vyprší, získá body soupeř a za 30 sekund můžeš zkusit odvetu. Každého bota můžeš porazit jednou.',
+    'V detailu soupeře můžeš tlačítkem Vyzvat spustit souboj. Do vypršení času dokonči zvýrazněné kroky ve správném pořadí. Po výhře ti soupeř přenechá část reputace. Po prohře můžeš za 30 sekund zkusit odvetu. Každého bota můžeš porazit jednou. Hra pokračuje i z prvního místa.',
   ],
   [
     'Co znamená digitální stopa?',
-    'Při práci v síti za sebou necháváš stopy, které lákají soupeře. Na 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V síti vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Přístup tím uzavřeš. Těžba poběží dál. Stopa klesá také sama o bod každých šest sekund.',
+    'Při práci v síti za sebou necháváš stopy, které lákají soupeře. Na 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V síti vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Přístup tím uzavřeš. Těžba poběží dál. Stopa klesá také sama o bod každé čtyři sekundy.',
   ],
   [
     'Jak se bránit?',
@@ -201,11 +208,11 @@ const guide = [
   ],
   [
     'Co vylepšovat?',
-    'Dekodér zpřístupní silnější uzly a výnosnější mise. Maskování sníží stopu. Procesor a síťová karta zkrátí trvání akcí. Každý gigabajt RAM přidá jeden souběžný proces. Těžba po spuštění žádný proces nezabírá.',
+    'Dekodér zpřístupní silnější uzly a maskování sníží stopu. Procesor a síťová karta zkrátí trvání akcí. Paměť RAM ti umožní spustit víc procesů najednou. Grafická karta zvýší příjem z těžby, která po spuštění žádný proces nezabírá.',
   ],
   [
     'Jak se hra ukládá?',
-    'Postup se ukládá automaticky v tomto prohlížeči. Přepnutí na jinou kartu hru pozastaví. Při smazání dat webu o postup přijdeš. Hraj vždy jen v jedné kartě. Všechny adresy, servery, peníze a akce existují jen v této hře.',
+    'Postup se ukládá automaticky v tomto prohlížeči. Při smazání dat webu o něj přijdeš. Hraj vždy jen v jedné kartě. Všechny adresy, servery, dolary a akce existují jen v této hře.',
   ],
 ]
 export function Guide() {
@@ -220,8 +227,8 @@ export function Guide() {
             <p>{text}</p>
           </article>
         ))}
-        <button className="btn" onClick={() => go('missions')}>
-          Přejít na mise <ArrowRight size={17} />
+        <button className="btn" onClick={() => go('network')}>
+          Prozkoumat síť <ArrowRight size={17} />
         </button>
       </section>
     </div>
@@ -235,12 +242,12 @@ export function SettingsPage() {
     <div className="stack">
       <section className="panel inset">
         <PanelTitle icon={UserRound}>Profil hackera</PanelTitle>
-        <p>Vyber si portrét a přezdívku pro tuto hru.</p>
+        <p>Těchto 14 portrétů je jen pro tebe. Zvol si tvář a přezdívku.</p>
         <div className="avatars">
-          {[0, 13, 14, 15].map((i) => (
+          {[0, 13, 14, 15, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113].map((i, n) => (
             <button
               key={i}
-              aria-label={'Portrét ' + (i === 0 ? 1 : i - 11)}
+              aria-label={'Portrét ' + (n + 1)}
               aria-pressed={i === avatar}
               onClick={() => setAvatar(i)}
             >
