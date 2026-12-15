@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { Glyph } from './Glyph'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -125,13 +126,16 @@ export function Network({ initialFilter }: { initialFilter?: string }) {
       >
         <ChevronLeft size={17} />
       </button>
-      <select aria-label="Strana adresáře" value={current} onChange={(e) => navigate(Number(e.target.value))}>
-        {Array.from({ length: pages }, (_, i) => (
-          <option key={i} value={i}>
-            {i + 1} / {pages}
-          </option>
-        ))}
-      </select>
+      <Select
+        label="Strana adresáře"
+        value={String(current)}
+        onChange={(v) => navigate(Number(v))}
+        items={Array.from({ length: pages }, (_, i) => ({
+          value: String(i),
+          label: i + 1 + ' / ' + pages,
+          searchText: String(i + 1),
+        }))}
+      />
       <button
         className="icon-btn"
         aria-label="Další strana"
@@ -249,63 +253,58 @@ export function Network({ initialFilter }: { initialFilter?: string }) {
           </label>
         </div>
         <div className="node-tools">
-          <select
-            aria-label="Čtvrť"
+          <Select
+            label="Čtvrť"
             value={district}
-
-            onChange={(e) => {
-              setDistrict(e.target.value)
+            onChange={(v) => {
+              setDistrict(v)
               setPage(0)
             }}
-          >
-            <option value="">Všechny čtvrti</option>
-            {districts.map((d) => (
-              <option key={d}>{d}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Specializace"
+            items={[
+              { value: '', label: 'Všechny čtvrti' },
+              ...districts.map((d) => ({ value: d, label: d })),
+            ]}
+          />
+          <Select
+            label="Specializace"
             value={category}
-            onChange={(e) => {
-              setCategory(e.target.value)
+            onChange={(v) => {
+              setCategory(v)
               setPage(0)
             }}
-          >
-            <option value="">Všechny typy</option>
-            {categories.map((c) => (
-              <option key={c.id}>{c.id}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Úroveň"
+            items={[
+              { value: '', label: 'Všechny typy' },
+              ...categories.map((c) => ({ value: c.id, label: c.id })),
+            ]}
+          />
+          <Select
+            label="Úroveň"
             value={tier}
-            onChange={(e) => {
-              setTier(e.target.value)
+            onChange={(v) => {
+              setTier(v)
               setPage(0)
             }}
-          >
-            <option value="">Všechny úrovně</option>
-            {Array.from({ length: 8 }, (_, i) => (
-              <option key={i} value={i + 1}>
-                Úroveň {i + 1}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Řadit podle"
+            items={[
+              { value: '', label: 'Všechny úrovně' },
+              ...Array.from({ length: 8 }, (_, i) => ({ value: String(i + 1), label: 'Úroveň ' + (i + 1) })),
+            ]}
+          />
+          <Select
+            label="Řadit podle"
             value={sort}
-            onChange={(e) => {
-              setSort(e.target.value)
+            onChange={(v) => {
+              setSort(v)
               setPage(0)
             }}
-          >
-            <option value="level">Podle úrovně</option>
-            <option value="fresh">Neprozkoumané</option>
-            <option value="name">Podle názvu</option>
-            <option value="vault">Stav trezoru</option>
-            <option value="mining">Výnos těžby</option>
-            <option value="data">Cena dat</option>
-          </select>
+            items={[
+              { value: 'level', label: 'Podle úrovně' },
+              { value: 'fresh', label: 'Neprozkoumané' },
+              { value: 'name', label: 'Podle názvu' },
+              { value: 'vault', label: 'Stav trezoru' },
+              { value: 'mining', label: 'Výnos těžby' },
+              { value: 'data', label: 'Cena dat' },
+            ]}
+          />
           <button className="text-button" onClick={clear}>
             Zrušit filtry
           </button>

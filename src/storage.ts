@@ -1,3 +1,5 @@
+import { cooling, profiles } from './rig.ts'
+import type { Mix } from './sound.ts'
 import { newGame, SERVER_COUNT, type Game } from './game.ts'
 
 // Each ruleset has its own save slot.
@@ -7,6 +9,7 @@ export interface Save {
   game: Game
   avatar: number
   sound: boolean
+  mix?: Mix
   paused: boolean
   favorites: string[]
 }
@@ -39,11 +42,31 @@ export function restore(): Save | null {
       game.tasks.some((t) => !Number.isFinite(t.end) || t.end <= game.time)
     )
       return null
+    const rig = game.rig
+    if (
+      rig &&
+      (!Object.hasOwn(profiles, rig.profile) ||
+        !Number.isFinite(rig.heat) ||
+        rig.heat < 0 ||
+        rig.heat > 100 ||
+        !Number.isInteger(rig.cooler) ||
+        rig.cooler < 0 ||
+        rig.cooler > cooling.length ||
+        !Number.isInteger(rig.trips))
+    )
+      delete game.rig
+    const archive = game.radioArchive
+    if (
+      archive &&
+      (!Array.isArray(archive.recordings) || !archive.samples || !Number.isInteger(archive.lastSlot))
+    )
+      delete game.radioArchive
     return remember(
       {
         game,
         avatar: playerPortraits.includes(saved.avatar) ? saved.avatar : 0,
         sound: saved.sound,
+        ...(saved.mix ? { mix: saved.mix } : {}),
         paused: saved.paused,
         favorites: saved.favorites ?? [],
       },

@@ -1,3 +1,4 @@
+import { Recordings } from './Receiver'
 import { Glyph } from './Glyph'
 import { useEffect, useRef, useState, useReducer } from 'react'
 import {
@@ -30,7 +31,9 @@ import { Market } from './Market'
 import { activate, blocked, moveFunds, services } from './banking'
 import { LiveStatus } from './LiveStatus'
 import { stock } from './exchange'
-import { chime } from './sound'
+import { audioPreference, connectControls, levels, play, syncAudio } from './sound'
+import { moodOf } from './soundEvents'
+import { stations } from './score'
 
 const nav: [string, Page[]][] = [
   ['Síť', ['home', 'network', 'hackers', 'market', 'bank']],
@@ -132,12 +135,14 @@ function Header({ page, menu }: { page: Page; menu: () => void }) {
           {paused ? <Play size={14} fill="currentColor" /> : <Pause size={14} fill="currentColor" />}
         </button>
         <button
-          className="icon-btn sound"
-          onClick={toggleSound}
-          title={sound ? 'Vypnout zvuk' : 'Zapnout zvuk'}
+          className="audio-toggle"
+          aria-pressed={sound}
+          onClick={() => toggleSound()}
+          title={sound ? stations[moodOf(g)] + ' · Vypnout zvuk (M)' : 'Zapnout hudbu a zvuky (M)'}
           aria-label={sound ? 'Vypnout zvuk' : 'Zapnout zvuk'}
         >
-          {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
+          {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
+          <span>{sound ? 'LIVE' : 'Zvuk'}</span>
         </button>
       </div>
       <button
@@ -237,7 +242,12 @@ function Content({ page, section, item }: Route) {
     case 'bank':
       return <Bank initialBank={section} initialTarget={item} />
     case 'log':
-      return <Log />
+      return (
+        <div className="stack">
+          <Recordings />
+          <Log />
+        </div>
+      )
     case 'settings':
       return <SettingsPage />
     case 'guide':
@@ -288,11 +298,11 @@ export function App() {
   }
   function commit(err: string | null, success?: string) {
     if (err) {
+      play('error')
       toast(err, 'danger')
       return false
     }
     if (success) toast(success, 'success')
-    if (snapshot.current.sound) chime()
     save()
     redraw()
     return true
@@ -308,6 +318,28 @@ export function App() {
     setRoute({ page: p, section, item })
     window.scrollTo(0, 0)
   }
+  const mix = levels(snapshot.current.mix)
+  function unavailable() {
+    snapshot.current.sound = false
+    toast('Zvuk v tomto prohlížeči nejde spustit.', 'warning')
+    redraw()
+  }
+  function toggleSound(boot = true) {
+    const data = snapshot.current
+    const on = !data.sound
+    if (!audioPreference(on, levels(data.mix), boot)) {
+      unavailable()
+      return
+    }
+    data.sound = on
+    commit(null)
+    if (on && boot && !location.hash.startsWith('#settings'))
+      toast('Zvuk zapnutý · M pro ztišení · příkaz mix pro nastavení')
+  }
+  useEffect(() => syncAudio(g, page, target, sound, paused || conflict, mix))
+  const toggleRef = useRef(toggleSound)
+  toggleRef.current = toggleSound
+  useEffect(() => connectControls(() => toggleRef.current(), unavailable), [])
   const api: UI = {
     g,
     favorites: snapshot.current.favorites,
@@ -326,9 +358,11 @@ export function App() {
     toast,
     commit,
     act: (a) => commit(start(g, a.op, a.targetId)),
-    toggleSound: () => {
-      snapshot.current.sound = !sound
-      commit(null)
+    toggleSound,
+    mix,
+    setMix: (values) => {
+      snapshot.current.mix = levels(values)
+      redraw()
     },
     setAvatar: (n) => {
       snapshot.current.avatar = n
@@ -339,7 +373,7 @@ export function App() {
       commit(null)
     },
     reset: () => {
-      save({ ...fresh(), sound })
+      save({ ...fresh(), sound, mix })
       go('home')
       redraw()
       toast('Nová hra začala.', 'success')
@@ -372,7 +406,7 @@ export function App() {
       const now = performance.now()
       const delta = Math.min(1, (now - prev) / 1000)
       prev = now
-      const { game: state, sound, paused } = snapshot.current
+      const { game: state, paused } = snapshot.current
       if (document.hidden || paused) return
       const completing = state.tasks.some((task) => task.end <= state.time + delta + 1e-6),
         tasks = state.tasks.length,
@@ -383,17 +417,14 @@ export function App() {
       const danger = state.logs.find((l) => l.id > lastLog && l.tone === 'danger')
       if (danger) {
         toast(danger.text, 'danger')
-        if (sound) chime('alert')
       } else if (duel && !state.duel) {
         const result = state.logs.find((l) => l.id > lastLog && l.text.includes('Souboj'))
         if (result) toast(result.text, result.tone)
-        if (sound) chime(result?.tone === 'success' ? 'done' : 'alert')
       } else if ((threat && !state.threat) || completing || tasks !== state.tasks.length) {
         const log = state.logs[0]
         if (log) toast(log.text, log.tone)
-        if (sound) chime(log?.tone === 'danger' ? 'alert' : 'done')
       }
-      if (!threat && state.threat && sound) chime('alert')
+
       if (
         completing ||
         tasks !== state.tasks.length ||
@@ -460,16 +491,7 @@ export function App() {
   return (
     <Context.Provider value={api}>
       <Sidebar page={page} mobile={menu} close={() => setMenu(false)} />
-      <main
-        data-page={page}
-        data-mood={
-          g.threat || g.trace >= 75 || g.duel
-            ? 'alarm'
-            : g.ally || g.shieldUntil > g.time
-              ? 'shelter'
-              : 'neon'
-        }
-      >
+      <main data-page={page} data-mood={moodOf(g)}>
         <Header page={page} menu={() => setMenu(true)} />
         <div className="content">
           {saveError && (

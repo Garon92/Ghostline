@@ -1,4 +1,5 @@
-import { Activity, Fingerprint, Pickaxe, ShieldCheck, Unlock, Zap } from 'lucide-react'
+import { rigModifiers } from './rig'
+import { Thermometer, Activity, Fingerprint, Pickaxe, ShieldCheck, Unlock, Zap } from 'lucide-react'
 import { defense, income, slots } from './game'
 import { left, money, pct, useGame } from './ui'
 
@@ -41,6 +42,17 @@ export function LiveStatus() {
       {earnings > 0 && (
         <button className="live-income cash" onClick={() => go('network', 'mining')} title="Moje těžba">
           <Pickaxe size={14} />+{money(earnings)}/s
+        </button>
+      )}
+      {g.rig && (g.rig.profile !== 'normal' || g.rig.throttled || g.rig.heat >= 80) && (
+        <button
+          className={'live-thermal ' + (g.rig.heat >= 80 || g.rig.throttled ? 'rust' : 'steel')}
+          onClick={() => go('hardware')}
+          title="Upravit výkon sestavy"
+        >
+          <Thermometer size={14} />
+          <span>{rigModifiers(g).name} · </span>
+          {Math.floor(g.rig.heat)} °C
         </button>
       )}
       <button className="status-firewall" onClick={() => go('software')}>

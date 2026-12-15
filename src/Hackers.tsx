@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useState, useEffect, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -355,23 +356,35 @@ export function Hackers() {
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
-        <select aria-label="Vztah" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          {['Všichni', 'Hlídají server', 'Oblíbení', 'Rivalové', 'Souboje', 'Spojenec'].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        <select aria-label="Styl hackera" value={style} onChange={(e) => setStyle(e.target.value)}>
-          <option value="">Všechny styly</option>
-          {[...new Set(g.bots.map((b) => b.style))].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        <select aria-label="Pořadí hackerů" value={order} onChange={(e) => setOrder(e.target.value)}>
-          <option value="power">Podle síly</option>
-          <option value="rep">Podle reputace</option>
-          <option value="name">Podle jména</option>
-          <option value="anger">Nejvyšší zášť</option>
-        </select>
+        <Select
+          label="Vztah"
+          value={filter}
+          onChange={setFilter}
+          items={['Všichni', 'Hlídají server', 'Oblíbení', 'Rivalové', 'Souboje', 'Spojenec'].map((x) => ({
+            value: x,
+            label: x,
+          }))}
+        />
+        <Select
+          label="Styl hackera"
+          value={style}
+          onChange={setStyle}
+          items={[
+            { value: '', label: 'Všechny styly' },
+            ...[...new Set(g.bots.map((b) => b.style))].map((x) => ({ value: x, label: x })),
+          ]}
+        />
+        <Select
+          label="Pořadí hackerů"
+          value={order}
+          onChange={setOrder}
+          items={[
+            { value: 'power', label: 'Podle síly' },
+            { value: 'rep', label: 'Podle reputace' },
+            { value: 'name', label: 'Podle jména' },
+            { value: 'anger', label: 'Nejvyšší zášť' },
+          ]}
+        />
       </div>
       {g.ally && (
         <button className="alliance-strip" onClick={() => open(g.ally!.botId)}>

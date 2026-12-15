@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useState } from 'react'
 import {
   Activity,
@@ -204,13 +205,18 @@ export function Log({ small = false }: { small?: boolean }) {
         label="Všechny záznamy"
         extra={
           !small && (
-            <select aria-label="Filtrovat záznamy" value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="all">Všechny typy</option>
-              <option value="info">Informace</option>
-              <option value="success">Úspěchy</option>
-              <option value="warning">Varování</option>
-              <option value="danger">Hrozby</option>
-            </select>
+            <Select
+              label="Filtrovat záznamy"
+              value={filter}
+              onChange={setFilter}
+              items={[
+                { value: 'all', label: 'Všechny typy' },
+                { value: 'info', label: 'Informace' },
+                { value: 'success', label: 'Úspěchy' },
+                { value: 'warning', label: 'Varování' },
+                { value: 'danger', label: 'Hrozby' },
+              ]}
+            />
           )
         }
       >

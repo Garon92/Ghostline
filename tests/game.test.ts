@@ -414,3 +414,43 @@ test('district modifiers change quoted and settled rewards, trace and duration i
   }
   assert.equal(seen.size, 7)
 })
+
+test('mining equipment adds capacity independently of server tier, before specialization and software', () => {
+  const g = quietGame()
+  const t = (lv: number, specialty: string) =>
+    g.targets.find((t) => !t.district && t.level === lv && t.specialty === specialty)!
+  for (let lv = 1; lv <= 8; lv++) {
+    for (let gpu = 1; gpu <= 8; gpu++) {
+      g.upgrades.gpu = gpu
+      assert.equal(income(g, t(lv, 'Archiv')), gpu + lv + 1)
+      assert.equal(income(g, t(lv, 'Těžba')), 2 * (gpu + lv + 1))
+    }
+  }
+  g.lab = { installed: 'pulse', unlocked: ['pulse'] }
+  g.ally = { botId: g.bots.find((b) => b.style === 'Těžař')!.id, until: 200 }
+  const mine = t(8, 'Těžba')
+  assert.equal(income(g, mine), 77)
+  mine.linkUntil = 120
+  const wallet = g.money
+  advance(g, 120)
+  assert.equal(g.money - wallet, 77 * 120)
+})
+
+test('concurrent operations can attract a hunter even before new trace settles', () => {
+  const g = newGame(135)
+  for (const bot of g.bots) bot.nextAt = 9999
+  complete(g, 'breach', HOME)
+  complete(g, 'erase', HOME)
+  advance(g, 60 - g.time)
+  const hunter = g.bots.find((b) => b.style === 'Lovec')!
+  hunter.nextAt = 61
+  assert.equal(start(g, 'breach', HOME), null)
+  const concurrent = structuredClone(g)
+  assert.equal(start(concurrent, 'breach', 'node-2'), null)
+  for (const state of [g, concurrent]) {
+    advance(state, 1)
+    assert.equal(state.trace, 0)
+  }
+  assert.equal(g.threat, null)
+  assert.equal(concurrent.threat?.botId, hunter.id)
+})

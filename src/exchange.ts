@@ -214,7 +214,14 @@ export function price(g: Game, c: Category, offset = 0) {
 function held(g: Game, c: Category) {
   const b = g.exchange?.books[c.id]
   const downloads = g.targets.reduce((n, t) => n + (!t.bot && t.specialty === c.id ? t.downloads : 0), 0)
-  return Math.max(0, downloads + (b?.purchases ?? 0) - (g.soldSamples[c.id] ?? 0) - (b?.consumed ?? 0))
+  return Math.max(
+    0,
+    downloads +
+      (g.radioArchive?.samples[c.id] ?? 0) +
+      (b?.purchases ?? 0) -
+      (g.soldSamples[c.id] ?? 0) -
+      (b?.consumed ?? 0),
+  )
 }
 export function stock(g: Game, category?: string) {
   const units = categories.reduce((n, c) => n + (!category || category === c.id ? held(g, c) : 0), 0)

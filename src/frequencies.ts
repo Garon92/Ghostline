@@ -1,3 +1,4 @@
+import { categories } from './exchange.ts'
 import type { Game, Target, Op } from './game.ts'
 import { city } from './catalog.ts'
 import { log } from './rivals.ts'
@@ -5,7 +6,7 @@ import { log } from './rivals.ts'
 // A transmission stays on one district for a fixed interval of simulation time.
 // Start times determine all prices, including steps added to a queue.
 export const period = 120
-const zones = [...new Set(city.map((t) => t.district))]
+export const zones = [...new Set(city.map((t) => t.district))]
 const programs = [
   {
     id: 'archive',
@@ -80,4 +81,44 @@ export function modifiers(g: Game | undefined, t: Target, op: Op) {
     case 'witness':
       return { ...neutral, rep: 2, heat: 1.4 }
   }
+}
+
+// A sideband carries one free sample per broadcast. It never advances the shared game RNG.
+// In the saved archive, returning to a district refreshes its fragment instead of duplicating it.
+export function sideband(g: Game) {
+  const { slot, district, until } = broadcast(g)
+  const zone = zones.indexOf(district)
+  const offset = ((slot + 1) * 0x9e3779b1) >>> 0
+  const dial = 9 + (((offset ^ (offset >>> 16)) >>> 0) % 83)
+  const phase = 8 + ((Math.imul(offset, 0x45d9f3b) >>> 6) % 85)
+  return {
+    slot,
+    district,
+    until,
+    zone,
+    dial,
+    phase,
+    category: categories[slot % categories.length],
+    captured: g.radioArchive?.lastSlot === slot,
+  }
+}
+export function lockSignal(g: Game, dial: number, phase: number) {
+  const signal = sideband(g)
+  const offset = dial - signal.dial,
+    drift = phase - signal.phase
+  const valid = [dial, phase].every((n) => Number.isInteger(n) && n >= 0 && n <= 100)
+  return { offset, drift, locked: valid && Math.abs(offset) <= 2 && Math.abs(drift) <= 3 }
+}
+export function recordEcho(g: Game, slot: number, dial: number, phase: number) {
+  const s = sideband(g)
+  if (slot !== s.slot) return 'Vysílání už skončilo.'
+  if (s.captured) return 'Tohle vysílání už máš v archivu.'
+  if (!lockSignal(g, dial, phase).locked) return 'Frekvence a fáze se ještě neshodují.'
+  const data = (g.radioArchive ??= { lastSlot: -1, recordings: [], samples: {} })
+  data.lastSlot = slot
+  data.recordings = data.recordings.filter((r) => r.district !== s.district)
+  data.recordings.unshift({ district: s.district, time: g.time })
+  data.samples[s.category.id] = (data.samples[s.category.id] ?? 0) + 1
+  log(g, 'success', s.district + ' · Ozvěna uložena do logu. +1 vzorek · ' + s.category.title + '.')
+  return null
 }

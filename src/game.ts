@@ -1,3 +1,4 @@
+import { rigModifiers, tickRig, type RigState } from './rig.ts'
 import { modifiers } from './frequencies.ts'
 import { continueChain } from './chain.ts'
 import { tickLab, activeModule, type LabState } from './lab.ts'
@@ -106,8 +107,14 @@ export interface Task {
   trace: number
 }
 export interface Game {
+  rig?: RigState
   lastPlan?: Op[]
   frequency?: number
+  radioArchive?: {
+    lastSlot: number
+    recordings: { district: string; time: number }[]
+    samples: Partial<Record<Specialty, number>>
+  }
   soldSamples: Record<string, number>
   version: 3
   seed: number
@@ -166,7 +173,7 @@ export interface Rank {
 }
 export const ACCESS = 90
 const REFILL = 120
-const LINK = 120
+export const LINK = 120
 const SHIELD = 30
 const PLAYER = 'player'
 // The first twelve IDs and addresses are stable across save versions.
@@ -687,11 +694,12 @@ export function vaultValue(g: Game, t: Target) {
 }
 export function income(g: Game, t: Target) {
   if (t.bot) return 0
+  // The host and the GPU contribute independently. The pair still starts at $3/s.
   const base = Math.round(
-    scale(t.id, 'mining', (g.upgrades.gpu + 2) * t.level * (t.specialty === 'Těžba' ? 2 : 1)),
+    scale(t.id, 'mining', (g.upgrades.gpu + t.level + 1) * (t.specialty === 'Těžba' ? 2 : 1)),
   )
   const boost = ally(g)?.style === 'Těžař' ? 1.5 : 1
-  return Math.round(base * boost * (activeModule(g) === 'pulse' ? 1.5 : 1))
+  return Math.round(base * boost * (activeModule(g) === 'pulse' ? 1.5 : 1) * rigModifiers(g).income)
 }
 const remaining = (g: Game, until: number) => Math.ceil(until - g.time) + ' s'
 const full = (g: Game) => (g.tasks.length >= slots(g) ? 'Není místo pro další proces.' : null)
@@ -735,6 +743,7 @@ export function actions(g: Game, targetId: string): Action[] {
   const accessMoney = Math.round(
     scale(t.id, 'breach', (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)),
   )
+  const rig = rigModifiers(g)
   const heatFactor =
     ((activeModule(g) === 'veil' ? 0.7 : 1) *
       (perk === 'Stín' ? 0.6 : 1) *
@@ -755,10 +764,16 @@ export function actions(g: Game, targetId: string): Action[] {
     const device = op === 'download' || op === 'link' ? 'network' : 'cpu'
     const transfer = device === 'network' && perk === 'Kurýr' ? 0.65 : 1
     const duration = Math.ceil(
-      (scale(targetId, 'time', seconds * 100) * transfer * radio.duration) / speed(g.upgrades[device]),
+      (scale(targetId, 'time', seconds * 100) *
+        transfer *
+        radio.duration *
+        (op === 'erase' ? 1 : rig.duration)) /
+        speed(g.upgrades[device]),
     )
     const trace =
-      heat < 0 ? heat : Math.ceil(scale(targetId, 'trace', heat * heatFactor * radio.heat)) + radio.extra
+      heat < 0
+        ? heat
+        : Math.ceil(scale(targetId, 'trace', heat * heatFactor * radio.heat * rig.heat)) + radio.extra
     return {
       op,
       targetId,
@@ -914,11 +929,17 @@ function attackChance(g: Game, bot: Bot): number {
     return 0
   if (bot.style === 'Makléř' && g.money === 0) return 0
   const personal = bot.grudge * 25
-  const exposure = g.trace / 150
+  // One careful job may stay invisible. Concurrent sessions draw attention
+  // even when a cleanup from another server has just reset the trace.
+  const parallel = g.tasks.filter((task) => task.op !== 'shield').length
+  const exposure = g.trace / 100 + Math.max(0, parallel - 1) * 0.1
   let chance: number = profiles[bot.style].attention
   if (bot.style === 'Makléř' && g.money >= bot.money) chance *= 2
   if (bot.style === 'Duelant' && g.rep <= bot.rep) chance = 0
-  if (bot.style === 'Stín' && !g.targets.some((t) => t.linkUntil > g.time)) chance = 0
+  if (bot.style === 'Stín') {
+    const mines = g.targets.filter((t) => t.linkUntil > g.time).length
+    chance *= Math.min(3, mines)
+  }
   return personal + exposure * chance
 }
 
@@ -1002,9 +1023,13 @@ export function advance(g: Game, deltaSeconds: number): void {
     const tick = Number.isInteger(next)
     if (tick) {
       if (next % 4 === 0 && g.trace > 0) g.trace--
+      let links = 0
       for (const target of g.targets) {
-        if (target.linkUntil >= next) g.money += income(g, target)
+        if (target.linkUntil < next) continue
+        links++
+        g.money += income(g, target)
       }
+      tickRig(g, links)
     }
     for (const task of g.tasks.filter((task) => task.end <= g.time)) {
       g.tasks.splice(g.tasks.indexOf(task), 1)

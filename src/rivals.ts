@@ -75,7 +75,9 @@ export function owner(g: Game, target: Target): Bot | undefined {
 export function partnerOffer(g: Game, id: string, duration: PactTerm = 120): PartnerOffer {
   const b = g.bots.find((x) => x.id === id)
   if (!b) return { cost: 0, duration, benefit: '', disabled: 'Neznámý soupeř.' }
-  const cost = (90 + 75 * b.power + 50 * b.grudge) * (duration === 300 ? 2 : 1)
+  // A pact covers every unlocked tier, even when the partner is a novice.
+  const coverage = 40 * (g.upgrades.decoder - 1) ** 2
+  const cost = (90 + 75 * b.power + 50 * b.grudge + coverage) * (duration === 300 ? 2 : 1)
   const disabled =
     duration !== 120 && duration !== 300
       ? 'Neplatná délka dohody.'
@@ -131,15 +133,19 @@ export function claim(g: Game, bot: Bot) {
 }
 
 export function operateHolding(g: Game, bot: Bot) {
+  const committed = g.duel?.botId === bot.id || g.ally?.botId === bot.id
   if (!bot.holding) {
-    if (bot.retryAt <= g.time) claim(g, bot)
+    if (!committed && bot.retryAt <= g.time) claim(g, bot)
     return
   }
   const t = g.targets.find((t) => t.id === bot.holding)!
   bot.money += Math.floor(t.loot / 8)
-  bot.rep += t.level * (t.specialty === 'Prestiž' ? 3 : 1)
+  // Mirror a successful operation on a held site each turn. Specialists
+  // receive the same base REP as the player's extraction, plus repeat access.
+  const work = bot.style === 'Archivář' ? 12 : bot.style === 'Těžař' ? 8 : 10
+  bot.rep += t.level * (work + 6) * (t.specialty === 'Prestiž' ? 2 : 1)
   // Freeze the staked site during negotiations and duels.
-  if (g.duel?.botId === bot.id || g.ally?.botId === bot.id || g.time < 180) return
+  if (committed || g.time < 180) return
   if (roll(g, 6) === 0) {
     bot.holding = ''
     claim(g, bot)

@@ -8,7 +8,16 @@ Ghostline je česká hackerská strategie pro jednoho hráče. V síti je **512 
 
 [![Terminál Ghostline](docs/preview.webp)](https://garon92.github.io/Ghostline/)
 
-## Co přináší verze 3.1
+## Co přináší verze 3.2
+
+- **Hudbu a zvuk** zapneš klávesou `M` mimo textové pole nebo reproduktorem nahoře. Příkaz `mix` otevře [zvukový pult](https://garon92.github.io/Ghostline/#settings/audio) s pěti hlasitostmi, třemi předvolbami a ukázkami signálů. Prohlížeč po návratu k uložené hře čeká na první stisk klávesy nebo klepnutí.
+- **Poslední spoj** doprovází noční město. Když tě chrání štít nebo spojenec, ozve se **Nad mlhou**. Souboj, hrozba útoku nebo alespoň 75 % stopy přepnou hudbu do **Červené zóny**. Do rytmu vstupují další vrstvy podle zatížení. Pokud šest sekund před útokem nestačí obrana, ozvou se tři krátké pulzy. Hudba, ruchy města a 52 herních a ovládacích zvuků vznikají přímo v prohlížeči.
+- **Ozvěny města** najdeš v sekci Servery pod aktuálním vysíláním. Klepni na **Zachytit ozvěnu** a srovnej frekvenci i fázi. Při shodě obou křivek můžeš uložit útržek vysílání. Každá z 29 čtvrtí má svůj příběh i znělku. Najdeš je v Logu. Jednou za dvě minuty můžeš získat vzorek pro výzkum nebo burzu. Hraje se i bez zvuku.
+- **Profily sestavy** najdeš v Hardwaru. Tichý profil omezuje stopu, Turbo zkrátí nové operace a zvedne výnos těžby. Při 94 °C ochrana sníží výkon do ochlazení na 60 °C. Režimy můžeš přepínat mezi procesy. Plánovač odhaduje teplotní omezení podle běžících operací a těžby. Budoucí kroky ostatních front se do odhadu nepočítají.
+- **Soupeři** si víc všímají souběžných operací. Za hlídaný server dostávají peníze a reputaci. Cena nové dohody roste s úrovní dekodéru. [Měření osmi herních strategií](docs/balance.md) ukazuje dopad změn výnosnosti a obrany.
+- V **rozbalovacích nabídkách** můžeš použít šipky a Enter, v delších i hledání bez diakritiky. V terminálu použij Tab pro doplnění a šipky pro historii posledních 20 úspěšných příkazů.
+
+## Plány a vysílání
 
 - **Fronta akcí** umožní přidat k průniku až tři další kroky. Na serveru `Nexus-01` vyber třeba stažení dat, těžbu a smazání stop. Uvidíš celkový čas, odměnu a horní odhad stopy. Po spuštění můžeš panel zavřít. Odpočet v dolní liště tě vrátí na server. Přes **Minulý plán** si stejný postup připravíš na jiném serveru.
 - **Vysílání** se po dvou minutách přesouvá do jiné z 29 čtvrtí. Naladíš ho zdarma. Pirátské vysílání zdvojnásobí příjem za stažení dat za cenu delšího přenosu. Noční zúčtování zvýší obsah trezorů i stopu. Vypnuté kamery pomohou se stopou za cenu pomalejších akcí. Nouzový okruh zrychlí práci a Živý přenos přinese víc reputace. Obojí zvyšuje stopu. Podmínky platí při zahájení každého kroku v dané čtvrti.
@@ -40,6 +49,8 @@ Terminál otevřeš i pomocí `Ctrl+K`. Můžeš zadat přímo jméno hackera, n
 
 | Příkaz | Co udělá |
 | --- | --- |
+| `mix`, `výkon` | Otevře zvukový pult nebo správu výkonu sestavy |
+| `clear` | Vymaže historii příkazů |
 | `help`, `helpdesk` | Vypíše příkazy nebo otevře nápovědu |
 | `open Koi` | Otevře profil hackera |
 | `random` | Vybere dostupný server a dá přednost dosud nenavštíveným uzlům |
@@ -66,7 +77,7 @@ Všechny adresy, finanční převody a operace jsou herní simulace. Aplikace b�
 
 Hra se ukládá do `localStorage` prohlížeče. Přepnutí na jinou kartu hru pozastaví. Hraj v jedné kartě. Mezi zařízeními se postup nepřenáší a smazáním dat webu o něj přijdeš.
 
-Ghostline 3.1 pokračuje v partii z verze 3.0. Pozice z verzí 1 a 2 zůstávají oddělené.
+Ghostline 3.2 pokračuje v partii z verzí 3.0 a 3.1. Pozice z verzí 1 a 2 zůstávají oddělené.
 
 ## Vývoj
 
@@ -77,6 +88,8 @@ Použij Node.js 24 a npm. Příkaz `npm ci` nainstaluje závislosti a `npm run d
 | `npm test` | Testy simulace, front, vysílání, soubojů, burzy, bankovnictví, výzkumu a ukládání |
 | `npm run build` | Typová kontrola a statická verze v adresáři `dist/` |
 | `npm run preview` | Lokální náhled sestavené hry na portu 4173 |
+| `npm run balance` | Osm strategií po půlhodině v pěti počátečních stavech |
+| `npm run test:audio` | Render hudby, prostředí a zátěžového mixu, kontrola špiček, sterea a výpadků. S `WAV=ukazka.wav` uloží i 32sekundové demo |
 | `npm run test:ui` | Testy ovládání proti spuštěnému náhledu v odděleném prohlížeči |
 
 Před prvním testem rozhraní nainstaluj Chromium pomocí `npx playwright install chromium`. Případně použij místní Chrome příkazem `BROWSER_CHANNEL=chrome npm run test:ui`. Proměnná `BASE_URL` umožňuje otestovat nasazenou verzi.

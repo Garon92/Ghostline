@@ -1,7 +1,10 @@
+import './terminal.css'
 import { Glyph } from './Glyph'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   CornerDownLeft,
+  History,
+  Trash2,
   Server,
   ScanFace,
   Radio,
@@ -12,8 +15,19 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { Modal, normalize, useGame, money, pages, time, type Page } from './ui'
-import { income, slots, owner } from './game'
+import { income, slots, owner, type Game } from './game'
 import { broadcast, source } from './frequencies'
+
+// Both prompts share one in-memory history per game. Never serialize user input.
+const histories = new WeakMap<Game, string[]>()
+function promptHistory(g: Game) {
+  let items = histories.get(g)
+  if (!items) {
+    items = []
+    histories.set(g, items)
+  }
+  return items
+}
 
 const commands: Record<string, Page> = {
   map: 'network',
@@ -30,12 +44,12 @@ const commands: Record<string, Page> = {
   sw: 'software',
 }
 const help =
-  'open <uzel> · random · signal · status · servers · hackers · map · ps · hw · sw · top · market · bank · log · trace · mining · access · live · fav · clear'
+  'open <uzel> · random · signal · status · servers · hackers · map · ps · hw · sw · top · market · bank · log · trace · mining · access · live · fav · výkon · mix · clear (smaže historii)'
 function Field({ dismiss }: { dismiss?: () => void }) {
   const { g, open: show, go: navigate } = useGame()
-  function go(p: Page) {
+  function go(p: Page, section?: string) {
     dismiss?.()
-    navigate(p)
+    navigate(p, section)
   }
   function open(id: string) {
     dismiss?.()
@@ -45,19 +59,56 @@ function Field({ dismiss }: { dismiss?: () => void }) {
   const [chosen, setChosen] = useState(-1)
   const [query, setQuery] = useState('')
   const [result, setResult] = useState('')
-  const history = useRef<string[]>([]),
-    cursor = useRef(0)
+  const history = promptHistory(g)
+  const [cursor, setCursor] = useState(0)
+  const [focused, setFocused] = useState(false)
+  const listId = dismiss ? 'quick-results' : 'command-results'
   const field = useRef<HTMLInputElement>(null)
+  const suggestions = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (dismiss) field.current?.focus()
   }, [])
   const search = normalize(query.trim().replace(/^open\s+/i, ''))
-  const matches = search
-    ? g.targets.filter((t) => normalize(t.name).startsWith(search) || t.ip.startsWith(search)).slice(0, 4)
-    : []
+  const matches =
+    search && focused && !cursor
+      ? g.targets.filter((t) => normalize(t.name).startsWith(search) || t.ip.startsWith(search)).slice(0, 4)
+      : []
+  useLayoutEffect(() => {
+    const list = suggestions.current
+    if (!list || dismiss) return
+    const view = window.visualViewport
+    function position() {
+      const fieldBounds = field.current!.getBoundingClientRect()
+      const top = view?.offsetTop ?? 0
+      const above = fieldBounds.top - top - 64
+      const below = top + (view?.height ?? window.innerHeight) - fieldBounds.bottom - 44
+      const up = below < list!.scrollHeight && above > below
+      list!.dataset.side = up ? 'above' : 'below'
+      list!.style.maxHeight = Math.max(88, Math.min(260, up ? above : below)) + 'px'
+    }
+    position()
+    window.addEventListener('scroll', position)
+    window.addEventListener('resize', position)
+    view?.addEventListener('resize', position)
+    view?.addEventListener('scroll', position)
+    return () => {
+      window.removeEventListener('scroll', position)
+      window.removeEventListener('resize', position)
+      view?.removeEventListener('resize', position)
+      view?.removeEventListener('scroll', position)
+    }
+  }, [matches.length, !!dismiss])
+  useLayoutEffect(() => {
+    const list = suggestions.current
+    const active = list?.children[chosen] as HTMLElement | undefined
+    if (!list || !active) return
+    if (active.offsetTop < list.scrollTop) list.scrollTop = active.offsetTop
+    else if (active.offsetTop + active.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = active.offsetTop + active.offsetHeight - list.clientHeight
+  }, [chosen])
   const mining = g.targets.filter((t) => t.linkUntil > g.time)
   const cashflow = mining.reduce((n, t) => n + income(g, t), 0)
-  function random() {
+  function random(fromCommand = false) {
     const pool = g.targets.filter(
       (t) =>
         !t.bot &&
@@ -67,30 +118,68 @@ function Field({ dismiss }: { dismiss?: () => void }) {
     )
     const unseen = pool.filter((t) => !t.visits)
     const choices = unseen.length ? unseen : pool
-    if (choices.length) open(choices[Math.floor(Math.random() * choices.length)].id)
+    if (!choices.length) return setResult('Žádný volný server. Počkej na dokončení procesů.')
+    if (fromCommand) remember('random')
+    open(choices[Math.floor(Math.random() * choices.length)].id)
+  }
+  function remember(canonical: string) {
+    if (history[0] !== canonical) history.unshift(canonical)
+    if (history.length > 20) history.pop()
+  }
+  function recall(step: number) {
+    const next = Math.max(0, Math.min(history.length, cursor + step))
+    setCursor(next)
+    setQuery(history[next - 1] ?? '')
+    setChosen(-1)
+    setResult('')
+    field.current?.focus()
+  }
+  function clearHistory() {
+    history.length = 0
+    setCursor(0)
+    setChosen(-1)
+    setQuery('')
+    setResult('Historie příkazů vymazána.')
+    field.current?.focus()
+  }
+  function openMatch(target: Game['targets'][number]) {
+    remember('open ' + target.name)
+    setQuery('')
+    setChosen(-1)
+    open(target.id)
   }
   function execute() {
     const raw = query.trim()
     const command = raw.toLowerCase()
-    if (raw) {
-      history.current = [raw, ...history.current].slice(0, 20)
-    }
-    cursor.current = 0
+    setCursor(0)
+    setChosen(-1)
     setResult('')
     setQuery('')
-    if (chosen >= 0 && matches[chosen]) {
-      setChosen(-1)
-      return open(matches[chosen].id)
+    if (chosen >= 0 && matches[chosen]) return openMatch(matches[chosen])
+    if (command === 'clear') return clearHistory()
+    if (command === 'random') return random(true)
+    if (command === 'mix') {
+      remember('mix')
+      return go('settings', 'audio')
     }
-    if (command === 'clear') return
-    if (command === 'random') return random()
+    if (normalize(command) === 'vykon') {
+      remember('výkon')
+      return go('hardware')
+    }
     if (['trace', 'mining', 'access', 'live', 'fav'].includes(command)) {
-      dismiss?.()
-      return navigate('network', command === 'live' ? 'signal' : command)
+      remember(command)
+      return go('network', command === 'live' ? 'signal' : command)
     }
-    if (command === 'signal') return open(signal.id)
-    if (!command || command === 'help' || command === '?') return setResult(help)
-    if (command === 'status')
+    if (command === 'signal') {
+      remember('signal')
+      return open(signal.id)
+    }
+    if (!command || command === 'help' || command === '?') {
+      if (command) remember('help')
+      return setResult(help)
+    }
+    if (command === 'status') {
+      remember('status')
       return setResult(
         'IP ' +
           g.ip +
@@ -106,14 +195,21 @@ function Field({ dismiss }: { dismiss?: () => void }) {
           money(cashflow) +
           '/s',
       )
-    if (Object.hasOwn(commands, command)) return go(commands[command])
+    }
+    if (Object.hasOwn(commands, command)) {
+      remember(command)
+      return go(commands[command])
+    }
     const name = normalize(command.replace(/^open\s+/, ''))
     const t = g.targets.find((t) => normalize(t.name) === name || t.ip === name)
-    if (t) return open(t.id)
+    if (t) return openMatch(t)
     const page = (Object.keys(pages) as Page[]).find((p) => pages[p].toLowerCase() === command)
-    if (page) return go(page)
+    if (page) {
+      remember(pages[page].toLowerCase())
+      return go(page)
+    }
     const possible = g.targets.filter((t) => normalize(t.name).includes(name) || t.ip.startsWith(name))
-    if (possible.length === 1) return open(possible[0].id)
+    if (possible.length === 1) return openMatch(possible[0])
     setResult(
       possible.length
         ? 'Upřesni uzel · ' +
@@ -125,7 +221,15 @@ function Field({ dismiss }: { dismiss?: () => void }) {
     )
   }
   return (
-    <div className="cli">
+    <div
+      className="cli"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setFocused(false)
+          setChosen(-1)
+        }
+      }}
+    >
       <form
         className="cmd"
         onSubmit={(e) => {
@@ -141,10 +245,16 @@ function Field({ dismiss }: { dismiss?: () => void }) {
           ref={field}
           id={dismiss ? 'quick-command' : 'command'}
           aria-label="Herní terminál"
+          aria-autocomplete="list"
+          role="combobox"
+          aria-expanded={matches.length > 0}
+          aria-controls={matches.length ? listId : undefined}
+          aria-activedescendant={matches[chosen] ? listId + '-' + chosen : undefined}
+          onFocus={() => setFocused(true)}
           value={query}
           placeholder="server, hacker, help"
           onChange={(e) => {
-            cursor.current = 0
+            setCursor(0)
             setQuery(e.target.value)
             setChosen(-1)
             setResult('')
@@ -155,13 +265,13 @@ function Field({ dismiss }: { dismiss?: () => void }) {
           autoCapitalize="none"
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
-              cursor.current = 0
+              setCursor(0)
               setChosen(-1)
               setQuery('')
               setResult('')
               field.current?.blur()
             }
-            if (!cursor.current && matches.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            if (!cursor && matches.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
               e.preventDefault()
               setChosen(
                 (n) =>
@@ -172,13 +282,17 @@ function Field({ dismiss }: { dismiss?: () => void }) {
               )
               return
             }
-            if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
+            if (e.key === 'Tab' && !e.shiftKey && matches.length) {
+              const next = matches[chosen] ?? matches[0]
+              if (query === 'open ' + next.name) return
               e.preventDefault()
-              cursor.current = Math.max(
-                0,
-                Math.min(history.current.length, cursor.current + (e.key === 'ArrowUp' ? 1 : -1)),
-              )
-              setQuery(history.current[cursor.current - 1] ?? '')
+              setQuery('open ' + next.name)
+              setChosen(-1)
+              return
+            }
+            if ((!query || cursor) && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+              e.preventDefault()
+              recall(e.key === 'ArrowUp' ? 1 : -1)
             }
           }}
         />
@@ -187,16 +301,17 @@ function Field({ dismiss }: { dismiss?: () => void }) {
         </button>
       </form>
       {!!matches.length && (
-        <div className="suggest">
+        <div className="suggest" ref={suggestions} id={listId} role="listbox" aria-label="Návrhy uzlů">
           {matches.map((t, i) => (
             <button
               key={t.id}
               className={i === chosen ? 'picked' : ''}
-              onClick={() => {
-                setQuery('')
-                setChosen(-1)
-                open(t.id)
-              }}
+              role="option"
+              id={listId + '-' + i}
+              aria-selected={i === chosen}
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => openMatch(t)}
             >
               {t.bot ? <ScanFace size={15} /> : <Server size={15} />}
               <b>{t.name}</b>{' '}
@@ -205,6 +320,17 @@ function Field({ dismiss }: { dismiss?: () => void }) {
               </small>
             </button>
           ))}
+          <div className="prompt-keys">
+            <span>
+              <kbd>↑↓</kbd> Výběr
+            </span>
+            <span>
+              <kbd>Tab</kbd> Doplnit
+            </span>
+            <span>
+              <kbd>↵</kbd> Otevřít
+            </span>
+          </div>
         </div>
       )}
       {result && (
@@ -215,25 +341,59 @@ function Field({ dismiss }: { dismiss?: () => void }) {
           </button>
         </div>
       )}
-      {!dismiss && (
-        <div className="terminal-tools">
-          <button onClick={random}>
-            <Shuffle size={13} /> Náhodný server
-          </button>
-          {!g.breaches && (
-            <button className="instant" onClick={() => open('node-1')}>
-              Nexus-01 ↗
+      {focused && !matches.length ? (
+        <div className="prompt-keys" onMouseDown={(e) => e.preventDefault()}>
+          {history.length ? (
+            <button
+              onClick={() => recall(cursor === history.length ? -cursor : 1)}
+              title="Procházet historii příkazů"
+            >
+              <History size={13} />
+              <kbd>↑↓</kbd> Historie {cursor > 0 ? cursor + '/' : ''}
+              {history.length}
+            </button>
+          ) : (
+            <span>
+              <kbd>?</kbd> Nápověda
+            </span>
+          )}
+          <span>
+            <kbd>↵</kbd> Spustit
+          </span>
+          <span className="prompt-esc">
+            <kbd>Esc</kbd> Zpět
+          </span>
+          {history.length > 0 && (
+            <button
+              aria-label="Vymazat historii příkazů"
+              title="Vymazat historii příkazů"
+              onClick={clearHistory}
+            >
+              <Trash2 size={14} />
             </button>
           )}
-          <button
-            onClick={() => {
-              setQuery('')
-              setResult(result ? '' : help)
-            }}
-          >
-            {result ? 'Skrýt výstup' : 'help'}
-          </button>
         </div>
+      ) : (
+        !dismiss && (
+          <div className="terminal-tools">
+            <button onClick={() => random()}>
+              <Shuffle size={13} /> Náhodný server
+            </button>
+            {!g.breaches && (
+              <button className="instant" onClick={() => open('node-1')}>
+                Nexus-01 ↗
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setQuery('')
+                setResult(result ? '' : help)
+              }}
+            >
+              {result ? 'Skrýt výstup' : 'help'}
+            </button>
+          </div>
+        )
       )}
     </div>
   )
@@ -354,7 +514,13 @@ export function QuickBar({ page }: { page: Page }) {
   useEffect(() => setShow(false), [page])
   return (
     <>
-      <button className="shortcut" aria-label="Otevřít příkazovou řádku" onClick={summon}>
+      <button
+        className="shortcut"
+        title="Příkazy · / nebo Ctrl+K"
+        aria-keyshortcuts="/ Control+k Meta+k"
+        aria-label="Otevřít příkazovou řádku"
+        onClick={summon}
+      >
         <Command size={15} />
         <span>Příkazy</span>
         <kbd>/</kbd>

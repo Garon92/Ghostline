@@ -309,3 +309,42 @@ test('cross-rival challenge interrupts neither an active server transfer nor fre
   assert.ok(actions(g, g.lastDuel!.holding)[0].disabled?.includes('dekodér'))
   assert.equal(owner(g, g.targets[0]), undefined)
 })
+
+test('pacts keep the introductory price, then charge for additional coverage when renewed', () => {
+  const g = newGame(42)
+  assert.equal(partnerOffer(g, KOI).cost, 165)
+  assert.equal(partner(g, KOI), null)
+  const wallet = g.money
+  g.upgrades.decoder = 8
+  advance(g, 120)
+  assert.equal(g.money, wallet)
+  assert.equal(g.ally, null)
+  assert.equal(partnerOffer(g, KOI).cost, 2125)
+  assert.ok(partner(g, KOI))
+  assert.equal(g.money, wallet)
+})
+
+test('holding a site earns extraction REP and a rival cannot change stakes during a rematch', () => {
+  const g = newGame(42)
+  const b = rival(g, KOI)
+  for (const other of g.bots) other.nextAt = 999
+  b.nextAt = 1
+  const rep = b.rep
+  const unheld = structuredClone(g)
+  rival(unheld, KOI).holding = ''
+  rival(unheld, KOI).retryAt = 2
+  advance(g, 1)
+  advance(unheld, 1)
+  assert.ok(rival(unheld, KOI).rep > rep)
+  assert.equal(b.rep - rival(unheld, KOI).rep, 14)
+  const foe = rival(unheld, KOI)
+  advance(unheld, 1)
+  assert.equal(challenge(unheld, KOI), null)
+  assert.equal(unheld.duel?.holding, '')
+  foe.nextAt = 3
+  advance(unheld, 1)
+  assert.equal(foe.holding, '')
+  for (let i = 0; i < 3; i++) play(unheld, counter(unheld.duel!.pending))
+  assert.equal(unheld.lastDuel?.holding, '')
+  assert.equal(target(unheld, FIRST_CLAIM).freeUntil, undefined)
+})

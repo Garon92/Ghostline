@@ -1,5 +1,7 @@
 import {
   ACCESS,
+  LINK,
+  income,
   actions,
   shield,
   start,
@@ -9,6 +11,7 @@ import {
   type Target,
   type Task,
 } from './game.ts'
+import { tickRig } from './rig.ts'
 import { expirePact, log, timestamp } from './rivals.ts'
 
 const limit = 3
@@ -35,6 +38,56 @@ function blocked(g: Game, t: Target, action: Action, preview = true) {
   return null
 }
 
+interface PlanForecast {
+  steps: Action[]
+  options: Action[]
+  tripAt?: number
+  resumeAt?: number
+  linkRate?: number
+}
+
+// The default and quiet profiles cannot change modifiers on their own.
+// For Turbo and cooldown, replay the small thermal model on isolated state.
+// Keep reservations on view.tasks untouched, even as parallel jobs finish.
+function projectRig(g: Game, view: Game, forecast: PlanForecast) {
+  if (!g.rig || (g.rig.profile !== 'boost' && !g.rig.throttled)) return
+  const rig = { ...g.rig }
+  view.rig = rig
+  const sim: Game = { ...view, tasks: [], logs: [] }
+  // An installation and the mine it starts each contribute one unit of
+  // load, with no gap between them. Other queues' future steps are unknown.
+  const ends = view.tasks.map((p) => p.end + (p.op === 'link' ? LINK : 0))
+  for (const t of g.targets) if (t.linkUntil > g.time) ends.push(t.linkUntil)
+  ends.sort((a, b) => b - a)
+  function run(end: number, active: boolean) {
+    for (let second = Math.floor(sim.time) + 1; second <= end; second++) {
+      if (rig.profile !== 'boost' && !rig.throttled) break
+      while (ends.length && ends[ends.length - 1] < second) ends.pop()
+      const cooling = !!rig.throttled
+      sim.time = second
+      // Updates occur before job completion. The last second of mining counts.
+      tickRig(sim, ends.length + Number(active))
+      if (!cooling && rig.throttled) forecast.tripAt = second
+      if (cooling && !rig.throttled) forecast.resumeAt = second
+    }
+  }
+  return {
+    finish(op: Op, end: number) {
+      run(end, true)
+      if (op === 'link') {
+        ends.push(timestamp(end + LINK))
+        ends.sort((a, b) => b - a)
+      }
+    },
+    tail() {
+      // The final operation may leave a running mine. Continue to expiry,
+      // including any cooldown that extends beyond the end of the load.
+      run(ends[0] ?? sim.time, false)
+      if (rig.throttled) run(sim.time + 60, false)
+    },
+  }
+}
+
 // Only the selected server and the quoted time/trace change between previews.
 // Cooldowns on a completed drain or link cannot affect a different operation.
 function project(g: Game, t: Target, op: Op, end: number, trace: number) {
@@ -50,15 +103,21 @@ function project(g: Game, t: Target, op: Op, end: number, trace: number) {
   if (op === 'erase') t.accessUntil = 0
 }
 
-function preview(g: Game, task: Task): { steps: Action[]; options: Action[] } {
-  const steps: Action[] = []
+export function planForecast(g: Game, task: Task, includeTail = true): PlanForecast {
+  const result: PlanForecast = { steps: [], options: [] }
   const running = g.tasks.find((p) => p.id === task.id)
-  if (!running || running.op === 'shield') return { steps, options: [] }
+  if (!running || running.op === 'shield') return result
   const target = g.targets.find((t) => t.id === running.targetId)
-  if (!target || target.bot) return { steps, options: [] }
+  if (!target || target.bot) return result
   const t = { ...target }
   const view: Game = { ...g, targets: [t], tasks: g.tasks.filter((p) => p !== running) }
-  project(view, t, running.op, running.end, running.trace)
+  const model = projectRig(g, view, result)
+  function finish(op: Op, end: number, trace: number) {
+    model?.finish(op, end)
+    project(view, t, op, end, trace)
+    if (op === 'link') result.linkRate = income(view, t)
+  }
+  finish(running.op, running.end, running.trace)
   const done: Op[] = [running.op]
   let reason: string | null = null
   let options = actions(view, t.id)
@@ -66,30 +125,32 @@ function preview(g: Game, task: Task): { steps: Action[]; options: Action[] } {
     const step = op === 'shield' ? shield(view) : options.find((a) => a.op === op)
     reason = orderError(done, op) || (step ? blocked(view, t, step) : invalid)
     if (!step) break
-    steps.push({ ...step, disabled: reason })
+    result.steps.push({ ...step, disabled: reason })
     if (reason) break
-    project(view, t, op, timestamp(view.time + step.duration), step.trace)
+    finish(op, timestamp(view.time + step.duration), step.trace)
     done.push(op)
     options = actions(view, t.id)
   }
-  return {
-    steps,
-    options: options
-      .filter((a) => followups.includes(a.op))
-      .map((a) => ({
-        ...a,
-        disabled: reason || orderError(done, a.op) || blocked(view, t, a),
-      })),
+  result.options = options
+    .filter((a) => followups.includes(a.op))
+    .map((a) => ({
+      ...a,
+      disabled: reason || orderError(done, a.op) || blocked(view, t, a),
+    }))
+  if (includeTail) {
+    result.linkRate ??= income(view, t)
+    model?.tail()
   }
+  return result
 }
 
 /** Current quotes through the first blocked step, excluding the running job. */
 export function plannedSteps(g: Game, task: Task): Action[] {
-  return preview(g, task).steps
+  return planForecast(g, task, false).steps
 }
 
 export function planOptions(g: Game, task: Task): Action[] {
-  return preview(g, task).options
+  return planForecast(g, task, false).options
 }
 
 export function enqueue(g: Game, taskId: number, op: Op): string | null {
@@ -145,8 +206,9 @@ export function draftPlan(g: Game, id: string, next: Op[]) {
   if (next.length) task.next = [...next]
   const total = view.tasks.reduce((n, job) => n + Math.max(0, job.trace), g.trace)
   if (total >= 100) return { issue: 'Hrozí 100 % stopy. Před plánováním počkej na pokles.', view, task }
-  const blockedStep = plannedSteps(view, task).find((s) => s.disabled)
-  return { issue: blockedStep?.disabled ?? null, view, task }
+  const forecast = planForecast(view, task)
+  const blockedStep = forecast.steps.find((s) => s.disabled)
+  return { issue: blockedStep?.disabled ?? null, view, task, forecast }
 }
 
 export function startPlan(g: Game, id: string, next: Op[]): string | null {

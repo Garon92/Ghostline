@@ -697,3 +697,11 @@ dialog:has(.threat) .toast {
   color: white;
   background: #103942;
 }
+@media (max-width: 780px) {
+  .sysbar .live-thermal.rust {
+    order: -1;
+  }
+  .sysbar:has(.live-thermal) button span {
+    display: none;
+  }
+}

@@ -1,8 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actions, advance, cancel, newGame, start, type Game, type Op } from '../src/game.ts'
+import { actions, advance, cancel, income, newGame, start, type Game, type Op } from '../src/game.ts'
 import { tune, source, period } from '../src/frequencies.ts'
-import { enqueue, plannedSteps, planOptions, truncate } from '../src/chain.ts'
+import {
+  draftPlan,
+  enqueue,
+  plannedSteps,
+  planForecast,
+  planOptions,
+  startPlan,
+  truncate,
+} from '../src/chain.ts'
 
 const home = 'node-1'
 
@@ -252,4 +260,112 @@ test('scheduled previews stop at the first blocker and explain why later steps c
   assert.match(stopped[0].disabled!, /100 %/)
   g.trace = 0
   assert.equal(plannedSteps(g, g.tasks[0]).length, 3)
+})
+
+function turbo(heat = 36) {
+  const g = newGame(42)
+  g.safeUntil = 500
+  advance(g, 0.75)
+  g.rig = { profile: 'boost', heat, cooler: 0, trips: 0 }
+  return g
+}
+
+test('a hot draft quotes the slower second step, then normal speed after recovery, without writing logs', () => {
+  const g = turbo(93.5)
+  const snapshot = structuredClone(g)
+  const ops: Op[] = ['download', 'drain', 'erase']
+  const { forecast, issue } = draftPlan(g, home, ops)
+  assert.equal(issue, null)
+  assert.ok(forecast)
+  assert.equal(forecast.tripAt, 1)
+  assert.equal(forecast.resumeAt, 16)
+  assert.deepEqual(
+    forecast.steps.map((a) => a.duration),
+    [13, 9, 5],
+  )
+  assert.deepEqual(g, snapshot)
+  assert.equal(startPlan(g, home, ops), null)
+  for (const step of forecast.steps) {
+    advance(g, g.tasks[0].end - g.time)
+    const actual = g.tasks[0]
+    assert.equal(actual.op, step.op)
+    assert.equal(actual.end - actual.start, step.duration)
+    assert.equal(actual.trace, step.trace)
+    assert.equal(actual.money, step.money)
+  }
+  assert.equal(g.rig!.trips, 1)
+  assert.equal(g.rig!.throttled, false)
+})
+
+test('thermal forecasts preserve conservative trace reservations even when a parallel job finishes', () => {
+  const g = turbo(93.5)
+  g.trace = 76
+  assert.equal(start(g, 'breach', home), null)
+  assert.equal(option(g, 'download').trace, 9)
+  assert.equal(option(g, 'download').disabled, null)
+  assert.equal(start(g, 'breach', 'node-2'), null)
+  assert.match(option(g, 'download').disabled!, /100 %/)
+  assert.equal(option(g, 'erase').disabled, null)
+})
+
+test('a plan made while cooling quotes the normal profile after the expected restart', () => {
+  const g = turbo()
+  g.rig = { profile: 'normal', throttled: true, trips: 1, heat: 61.5, cooler: 0 }
+  assert.equal(startPlan(g, home, ['download']), null)
+  const forecast = planForecast(g, g.tasks[0])
+  assert.equal(forecast.tripAt, undefined)
+  assert.equal(forecast.resumeAt, 2)
+  assert.equal(forecast.steps[0].duration, 9)
+  advance(g, g.tasks[0].end - g.time)
+  assert.equal(g.tasks[0].end - g.time, forecast.steps[0].duration)
+  assert.equal(g.rig.throttled, false)
+})
+
+test('new mines heat the rig beyond cleanup, parallel jobs and active links contribute only until expiry', () => {
+  for (const [scenario, trip, resume] of [
+    ['one', 39, 54],
+    ['parallel', 29, 45],
+    ['expiring', 7, 23],
+  ] as const) {
+    const g = turbo(scenario === 'expiring' ? 86 : 36)
+    if (scenario === 'parallel') {
+      g.targets[1].accessUntil = 90
+      assert.equal(start(g, 'link', 'node-2'), null)
+    }
+    if (scenario === 'expiring') {
+      g.targets[1].linkUntil = 3
+      assert.equal(start(g, 'shield'), null)
+    }
+    assert.equal(startPlan(g, home, ['link', 'erase']), null)
+    const task = g.tasks.at(-1)!
+    const snapshot = structuredClone(g)
+    const forecast = planForecast(g, task)
+    assert.deepEqual(g, snapshot)
+    assert.equal(forecast.tripAt, trip)
+    assert.equal(forecast.resumeAt, resume)
+    advance(g, task.end + forecast.steps[0].duration - g.time)
+    assert.equal(forecast.linkRate, income(g, g.targets[0]))
+    advance(g, 160)
+    assert.equal(g.logs.find((l) => l.text.includes('Přehřátí'))?.time, trip)
+    assert.equal(g.logs.find((l) => l.text.includes('Teplota'))?.time, resume)
+  }
+})
+
+test('quiet jobs have stable quotes and no thermal transitions or front-running of other queues', () => {
+  const g = turbo()
+  g.rig!.profile = 'quiet'
+  assert.equal(startPlan(g, home, ['download']), null)
+  const f = planForecast(g, g.tasks[0])
+  assert.equal(f.tripAt, undefined)
+  assert.equal(f.resumeAt, undefined)
+  advance(g, g.tasks[0].end - g.time)
+  assert.equal(f.steps[0].duration, g.tasks[0].end - g.time)
+  assert.equal(f.steps[0].trace, g.tasks[0].trace)
+
+  const other = turbo()
+  assert.equal(startPlan(other, home, ['link', 'erase']), null)
+  assert.equal(start(other, 'breach', 'node-2'), null)
+  const baseline = planForecast(other, other.tasks[0])
+  assert.equal(enqueue(other, other.tasks[1].id, 'link'), null)
+  assert.deepEqual(planForecast(other, other.tasks[0]), baseline)
 })

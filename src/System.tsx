@@ -1,3 +1,5 @@
+import { AudioPanel } from './AudioPanel'
+import { RigPanel } from './RigPanel'
 import { EquipmentArt } from './EquipmentArt'
 import { Lab } from './ResearchPanel'
 import { playerPortraits } from './storage'
@@ -10,7 +12,6 @@ import {
   Database,
   RotateCcw,
   UserRound,
-  Volume2,
   Wallet,
 } from 'lucide-react'
 import { buy, rename, upgrades } from './game'
@@ -48,6 +49,7 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
           {money(g.money)}
         </button>
       </div>
+      {hard && <RigPanel />}
       {upgrades(g)
         .filter((u) => u.kind === kind)
         .map((u) => {
@@ -126,12 +128,16 @@ const guide = [
     'Každé dvě minuty zachytíš signál z jiné čtvrti. V sekci Servery nebo na serveru v dané čtvrti si vysílání můžeš zdarma naladit. Změna platí jen tam. Třeba Pirátské vysílání zdvojnásobí odměnu za data, stahování ale zabere o polovinu víc času. Rozběhnutou akci změna vysílání neovlivní. U dalších kroků fronty rozhoduje čas zahájení každého z nich.',
   ],
   [
+    'Jak zachytit ozvěnu města?',
+    'V sekci Servery nebo na serveru vysílající čtvrti stiskni Zachytit ozvěnu. Frekvencí vycentruj zvuk a fází zpomal pulzování. Na displeji hledej shodu obou křivek. Zvuk můžeš nechat vypnutý. Když oba posuvníky ukážou shodu, ulož záznam. Jednou za vysílání získáš vzorek pro výzkum nebo burzu. V logu najdeš útržky vysílání i znělky navštívených čtvrtí. Běžné vysílání zůstává nezávislé.',
+  ],
+  [
     'Kdo hlídá server?',
-    'V síti je 512 serverů a 100 hackerů. Na serverech získáváš peníze a data. Hackeři hlídají část sítě, obchodují a soupeří o reputaci. Na začátku hlídá Endstop těžař Koi. Otevři jeho profil přímo ze serveru a rozhodni se mezi dohodou a soubojem. Volné servery najdeš přes filtr Volné.',
+    'V síti je 512 serverů a 100 hackerů. Na serverech získáváš peníze a data. Za hlídaný server získávají hackeři peníze a reputaci. Obchodují a soupeří o reputaci. Na začátku hlídá Endstop těžař Koi. Otevři jeho profil přímo ze serveru a rozhodni se mezi dohodou a soubojem. Volné servery najdeš přes filtr Volné.',
   ],
   [
     'Co získám dohodou?',
-    'Na dvě nebo pět minut si zaplatíš jednoho spojence. Přestane po tobě jít, pustí tě ke svému serveru a propůjčí ti svou výhodu. Třeba Koi přidá 50 % k výnosu všech těžeb. Pořád potřebuješ dekodér odpovídající úrovně.',
+    'Čím lepší dekodér máš, tím víc si za novou dohodu řeknou. Na dvě nebo pět minut si zaplatíš jednoho spojence. Přestane po tobě jít, pustí tě ke svému serveru a propůjčí ti svou výhodu. Třeba Koi přidá 50 % k výnosu všech těžeb. Pořád potřebuješ dekodér odpovídající úrovně.',
   ],
   [
     'Jak vyhrát souboj?',
@@ -163,7 +169,7 @@ const guide = [
   ],
   [
     'Jak se bránit?',
-    'Čím vyšší je tvoje stopa, tím víc pozornosti přitahuješ. Při 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V sekci Servery vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Firewall odrazí útok své nebo nižší úrovně. Pokud ti zbývají čtyři sekundy, stihneš spustit štít. Z varování můžeš také převést obsah peněženky do Centrálu. Okamžitý štít vyžaduje předem nabitý účet u Bastionu.',
+    'Souběžné operace poutají pozornost i při nízké stopě. Čím vyšší je tvoje stopa, tím víc pozornosti přitahuješ. Při 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V sekci Servery vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Firewall odrazí útok své nebo nižší úrovně. Pokud ti zbývají čtyři sekundy, stihneš spustit štít. Z varování můžeš také převést obsah peněženky do Centrálu. Okamžitý štít vyžaduje předem nabitý účet u Bastionu.',
   ],
   [
     'Co vylepšovat?',
@@ -171,7 +177,15 @@ const guide = [
   ],
   [
     'Jak používat terminál?',
-    'Stiskni / nebo Ctrl+K. Zadej jméno hackera, název serveru či herní IP. Příkaz random vybere volný cíl, signal otevře zdroj zachyceného signálu, status vypíše stav a help ukáže další příkazy. Zkratky trace, mining, access a fav otevřou tvoje stopy, těžby, přístupy a oblíbené servery. Příkaz live zobrazí čtvrť s vysíláním. Šipkami nahoru a dolů procházíš návrhy nebo historii.',
+    'Stiskni / nebo Ctrl+K. Zadej jméno hackera, název serveru či herní IP. Příkaz random vybere volný cíl, signal otevře zdroj zachyceného signálu, status vypíše stav a help ukáže další příkazy. Zkratky trace, mining, access a fav otevřou tvoje stopy, těžby, přístupy a oblíbené servery. Příkaz live zobrazí čtvrť s vysíláním. Tab doplní návrh. Šipkami nahoru a dolů procházíš návrhy nebo 20 posledních úspěšných příkazů. Příkaz clear smaže historii.',
+  ],
+  [
+    'Jak používat profily výkonu?',
+    'Příkaz výkon otevře Hardware. Tichý profil omezí stopu za cenu delší práce a slabší těžby. Turbo zkrátí nové operace a zvedne výnos těžby. Přidává ale stopu i teplo. Těžba zahřívá sestavu i bez dalších procesů. Při 94 °C ochrana sníží výkon do ochlazení na 60 °C a pak vrátí standardní profil. Pomůže lepší chlazení. Profil lze měnit mezi procesy. Mazání stop a spuštění štítu trvá vždy stejně dlouho bez ohledu na profil.',
+  ],
+  [
+    'Jak poznám útok podle zvuku?',
+    'Klávesa M mimo textové pole zapíná nebo vypíná zvuk. Příkaz mix otevře pult s ukázkami signálů. Hrozící útok ohlásí trojí stoupající tón. Když zbývá šest sekund a obrana nestačí, ozvou se tři krátké pulzy. Při pauze nebo přepnutí karty se zvuk zastaví.',
   ],
   [
     'Jak se hra ukládá?',
@@ -198,11 +212,12 @@ export function Guide() {
   )
 }
 export function SettingsPage() {
-  const { g, commit, avatar, setAvatar, sound, toggleSound, reset } = useGame()
+  const { g, commit, avatar, setAvatar, reset } = useGame()
   const [name, setName] = useState(g.name)
   const [confirm, setConfirm] = useState(false)
   return (
     <div className="stack">
+      <AudioPanel />
       <section className="panel inset">
         <PanelTitle icon={UserRound}>Profil hackera</PanelTitle>
         <p>Těchto 14 portrétů je jen pro tebe. Zvol si tvář a přezdívku.</p>
@@ -238,25 +253,7 @@ export function SettingsPage() {
           </button>
         </form>
       </section>
-      <section className="panel inset">
-        <PanelTitle
-          icon={Volume2}
-          extra={
-            <button
-              aria-label="Zvukové efekty"
-              role="switch"
-              aria-checked={sound}
-              className="switch"
-              onClick={toggleSound}
-            >
-              <i />
-            </button>
-          }
-        >
-          Zvukové efekty
-        </PanelTitle>
-        <p>Krátké tóny při spuštění a dokončení procesů i při útoku.</p>
-      </section>
+
       <section className="panel inset">
         <PanelTitle icon={RotateCcw}>Nová hra</PanelTitle>
         <p>Postup se průběžně ukládá v tomto prohlížeči. Nová hra smaže současnou partii.</p>

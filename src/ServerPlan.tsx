@@ -1,18 +1,30 @@
 import { useState } from 'react'
-import { ArrowRight, Clock3, Plus, ListOrdered, X, AlertTriangle, RotateCcw } from 'lucide-react'
-import { enqueue, planOptions, truncate, plannedSteps, draftPlan, startPlan } from './chain'
-import { ACCESS, titles, actions, income, type Task, type Target, type Action, type Op } from './game'
+import { ArrowRight, Clock3, Plus, ListOrdered, X, AlertTriangle, RotateCcw, Thermometer } from 'lucide-react'
+import { enqueue, planForecast, truncate, draftPlan, startPlan } from './chain'
+import { readRig, rigModifiers } from './rig'
+import { ACCESS, LINK, titles, actions, income, type Task, type Target, type Action, type Op } from './game'
 import { TraceTag, left, money, useGame } from './ui'
 import { categories, stock, price } from './exchange'
 import { Glyph } from './Glyph'
 import { TaskBar } from './Dashboard'
 
-export function ServerPlan({ job, t, draft }: { job: Task; t: Target; draft?: (next: Op[]) => void }) {
+export function ServerPlan({
+  job,
+  t,
+  draft,
+  forecast,
+}: {
+  job: Task
+  t: Target
+  draft?: (next: Op[]) => void
+  forecast?: ReturnType<typeof planForecast>
+}) {
   const { g, commit, act } = useGame()
   const queue = job.next ?? []
   const view = draft ? { ...g, tasks: [...g.tasks, job] } : g
-  const choices = planOptions(view, job)
-  const planned = plannedSteps(view, job)
+  const { options: choices, steps: planned, tripAt, resumeAt, linkRate } = forecast ?? planForecast(view, job)
+  const rig = readRig(g)
+  const rate = linkRate ?? income(g, t)
   const steps = [job, ...planned.filter((a) => !a.disabled)]
   const mining = steps.some((a) => a.op === 'link')
   const dollars = steps.reduce((n, a) => n + a.money, 0)
@@ -52,7 +64,7 @@ export function ServerPlan({ job, t, draft }: { job: Task; t: Target; draft?: (n
         <b>{left(ends, g.time)}</b>
         <span className="cash">+{money(dollars)}</span>
         <span className="steel">+{rep} REP</span>
-        {mining && <span className="cash">+{money(income(g, t))}/s</span>}
+        {mining && <span className="cash">+{money(rate)}/s</span>}
         <span
           className={peak >= 75 ? 'rust' : ''}
           title="Horní odhad včetně rozběhnutých procesů, bez průběžného poklesu"
@@ -60,6 +72,17 @@ export function ServerPlan({ job, t, draft }: { job: Task; t: Target; draft?: (n
           Stopa až {peak} %
         </span>
       </div>
+      {(rig.throttled || rig.profile !== 'normal') && (
+        <div
+          className="draft-hint"
+          title="Odhad pro tento plán, souběžné procesy a těžbu. Další kroky ostatních front se nezapočítávají."
+        >
+          <Thermometer size={14} style={{ verticalAlign: 'text-bottom' }} /> {rigModifiers(g).name} ·{' '}
+          {Math.round(rig.heat)} °C
+          {tripAt !== undefined && <span className="rust"> · Přehřátí asi za {left(tripAt, g.time)}</span>}
+          {resumeAt !== undefined && <> · Standard asi za {left(resumeAt, g.time)}</>}
+        </div>
+      )}
       <div className="plan-heading">
         <ListOrdered size={16} /> Fronta
         {draft && g.lastPlan?.length && !queue.length ? (
@@ -116,7 +139,7 @@ export function ServerPlan({ job, t, draft }: { job: Task; t: Target; draft?: (n
                   <small>
                     {a.disabled ||
                       (a.op === 'link'
-                        ? '+' + money(income(g, t)) + '/s · 120 s'
+                        ? '+' + money(rate) + '/s · ' + LINK + ' s'
                         : a.op === 'erase'
                           ? 'Ukončí přístup'
                           : '+' + money(a.money) + (a.op === 'download' ? ' · +1 vzorek' : ''))}
@@ -160,8 +183,8 @@ export function Immediate({ t, options, locked }: { t: Target; options: Action[]
   const feature = categories.find((c) => c.id === t.specialty)!
   const inFlight = g.tasks.reduce((n, task) => n + Math.max(0, task.trace), 0)
   if (!options[0].disabled && g.trace + inFlight + options[0].trace < 100) {
-    const { task } = draftPlan(g, t.id, queue)
-    if (task) return <ServerPlan job={task} t={t} draft={setQueue} />
+    const { task, forecast } = draftPlan(g, t.id, queue)
+    if (task) return <ServerPlan job={task} t={t} draft={setQueue} forecast={forecast} />
   }
   return (
     <div className="options">

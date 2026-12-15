@@ -63,7 +63,14 @@ try {
   assert.equal(await find('.bank-row').count(), 1)
   await find('.bank-row[data-bank=rift]').click()
   assert.equal(await find('.bank-offer').count(), 1)
-  assert.equal(await find('[data-action=target]').inputValue(), first.id)
+  assert.equal(await find('[data-action=target]').getAttribute('data-value'), first.id)
+  await find('[data-action=target]').click()
+  const bounds = await find('.gl-menu').boundingBox()
+  assert.ok(
+    bounds.x >= 0 && bounds.width + bounds.x <= 320 && bounds.y >= 0 && bounds.y + bounds.height <= 760,
+  )
+  await find('.gl-option[data-value="' + target.id + '"]').click()
+  assert.equal(await find('[data-action=target]').getAttribute('data-value'), target.id)
   await fit()
   console.log('OK: eight services, comparison, accent-insensitive search and card selection at 320 px')
 
@@ -72,12 +79,13 @@ try {
     await card.waitFor()
     assert.equal(new URL(page.url()).hash, '#bank/' + id + '/' + item)
     assert.equal(await find('.bank-offer').count(), 1)
-    if (id !== 'kvant') assert.equal(await card.locator('[data-action=target]').inputValue(), item)
+    if (id !== 'kvant')
+      assert.equal(await card.locator('[data-action=target]').getAttribute('data-value'), item)
     await fit()
     await card.locator('[data-action=open]').click()
     // Opening commits the latest tick, including any pending mining income.
     const before = await state()
-    assert.equal(await page.getByLabel('Cílový účet').inputValue(), id)
+    assert.equal(await page.getByLabel('Cílový účet').getAttribute('data-value'), id)
     assert.equal(Number(await find('.bank-form input').inputValue()), expected)
     await button('Vložit').click()
     assert.equal((await state()).banking.accounts[id], expected)

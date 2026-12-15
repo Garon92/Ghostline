@@ -1,0 +1,78 @@
+.cli .prompt-keys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 34px;
+  margin: 2px 0 5px;
+  color: #a7c3c4;
+  font: 500 11px/1.35 var(--mono);
+}
+.prompt-keys span,
+.prompt-keys button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prompt-keys kbd {
+  color: var(--steel);
+  border: 1px solid #33585a;
+  border-bottom-width: 2px;
+  background: #061418;
+  font: inherit;
+  padding: 1px 5px;
+}
+.prompt-keys button {
+  min-height: 32px;
+  color: var(--green);
+}
+.prompt-keys button:last-child {
+  width: 32px;
+  color: #b6c8c9;
+}
+.prompt-keys button:hover {
+  background: #12333a;
+  color: white;
+}
+.prompt-keys button:last-child:hover {
+  color: var(--rust);
+}
+.cli .suggest .prompt-keys {
+  border-top: 1px solid #244147;
+  padding: 0 12px;
+  margin: 0;
+  background: #020b0f;
+}
+.cli .suggest button.picked {
+  box-shadow: inset 3px 0 var(--green);
+}
+.cli .suggest {
+  max-height: min(250px, 42vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 610px) {
+  .cli .prompt-keys {
+    font-size: 10px;
+  }
+  .cli .prompt-esc {
+    display: none;
+  }
+  .prompt-keys button svg:first-child:not(:only-child) {
+    display: none;
+  }
+  .cli .suggest .prompt-keys {
+    padding: 0 6px;
+  }
+  .prompt-keys kbd {
+    padding: 1px 3px;
+  }
+}
+.scene:has(.suggest) {
+  z-index: 3;
+}
+.shell .cli .suggest[data-side='above'] {
+  top: auto;
+  bottom: calc(100% + 1px);
+}

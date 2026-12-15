@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -368,19 +369,13 @@ function AccountCard({
         </span>
       </div>
       {serverAction && servers.length > 0 && (
-        <select
-          aria-label={'Server · ' + names[id]}
+        <Select
+          label={'Server · ' + names[id]}
           data-action="target"
           value={selected?.id ?? ''}
-          onChange={(e) => setPicked(e.target.value)}
-        >
-          {!selected && <option value="">Vyber server</option>}
-          {servers.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name} · {left(t[field], g.time)}
-            </option>
-          ))}
-        </select>
+          onChange={setPicked}
+          items={servers.map((t) => ({ value: t.id, label: t.name, detail: left(t[field], g.time) }))}
+        />
       )}
       {selected && id === 'rift' && (
         <small>
@@ -395,18 +390,17 @@ function AccountCard({
       )}
       {quote && (
         <>
-          <select
-            aria-label="Vzorky pro modul"
+          <Select
+            label="Vzorky pro modul"
             data-action="target"
             value={target}
-            onChange={(e) => setPicked(e.target.value)}
-          >
-            {blueprints.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.title} · {money(sampleQuote(g, b.id)!.cost)}
-              </option>
-            ))}
-          </select>
+            onChange={setPicked}
+            items={blueprints.map((b) => ({
+              value: b.id,
+              label: b.title,
+              detail: money(sampleQuote(g, b.id)!.cost),
+            }))}
+          />
           <small>
             {quote.legs.map((l) => l.category.title).join(' + ')} · banka přidá {money(quote.discount)}.
           </small>
@@ -621,44 +615,32 @@ export function Bank({ initialBank, initialTarget }: { initialBank?: string; ini
             {mode === 0 ? (
               <span>Peněženka</span>
             ) : (
-              <select
-                aria-label="Zdrojový účet"
+              <Select
+                label="Zdrojový účet"
                 value={account}
-                onChange={(e) => {
-                  const id = e.target.value as Account
+                onChange={(v) => {
+                  const id = v as Account
                   if (other === id) setOther(account)
                   setAccount(id)
                   setAmount('')
                 }}
-              >
-                {accounts.map((id) => (
-                  <option key={id} value={id}>
-                    {names[id]} · {money(balance(g, id))}
-                  </option>
-                ))}
-              </select>
+                items={accounts.map((id) => ({ value: id, label: names[id], detail: money(balance(g, id)) }))}
+              />
             )}
             <ArrowRight size={15} />
             {mode === 1 ? (
               <span>Peněženka</span>
             ) : (
-              <select
-                aria-label="Cílový účet"
+              <Select
+                label="Cílový účet"
                 value={to}
-                onChange={(e) => {
-                  const id = e.target.value as Account
+                onChange={(v) => {
+                  const id = v as Account
                   if (mode === 2) setOther(id)
                   else setAccount(id)
                 }}
-              >
-                {accounts
-                  .filter((id) => id !== from)
-                  .map((id) => (
-                    <option key={id} value={id}>
-                      {names[id]}
-                    </option>
-                  ))}
-              </select>
+                items={accounts.filter((id) => id !== from).map((id) => ({ value: id, label: names[id] }))}
+              />
             )}
           </div>
           <form

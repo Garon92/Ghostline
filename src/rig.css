@@ -1,0 +1,264 @@
+.rig-panel {
+  container: rig / inline-size;
+  font: 13px/1.45 var(--mono);
+  --dim: #9fb8c0;
+}
+.rig-load {
+  color: var(--steel);
+  font-size: 12px;
+}
+.rig-load span {
+  color: var(--dim);
+}
+.rig-controls {
+  display: grid;
+  grid-template-columns: minmax(178px, 0.7fr) minmax(325px, 1.8fr) minmax(265px, 1fr);
+  align-items: center;
+  padding: 15px 0;
+}
+.rig-thermal,
+.rig-eta,
+.rig-cooling,
+.rig-installed div,
+.rig-test,
+.rig-profiles {
+  display: grid;
+}
+.rig-thermal {
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+}
+.rig-dial {
+  width: 157px;
+}
+.rig-eta {
+  gap: 2px;
+  justify-items: center;
+  font-size: 14px;
+}
+.rig-eta strong {
+  font-weight: 600;
+}
+.rig-profiles {
+  padding: 0 clamp(14px, 2.3cqw, 26px);
+  gap: 5px;
+  border-inline: 1px solid var(--line);
+}
+.rig-columns {
+  display: grid;
+  grid-template-columns: 1.55fr repeat(3, 1fr);
+  align-items: center;
+  text-align: right;
+  gap: 3px;
+  padding-inline: 11px;
+}
+.rig-labels {
+  padding-bottom: 1px;
+  color: var(--dim);
+  font-size: 12px;
+  border-inline: 1px solid transparent;
+}
+.rig-mode {
+  min-height: 36px;
+  background: #061016b8;
+  border: 1px solid #26424d;
+  color: var(--light);
+  font: 550 13px var(--mono);
+}
+.rig-mode:enabled:hover {
+  background: #12313a;
+  border-color: #498391;
+}
+.rig-columns span:first-child,
+.rig-installed,
+.rig-max,
+.rig-test span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.rig-mode svg {
+  color: var(--steel);
+}
+.rig-mode[data-profile='boost'] svg {
+  color: var(--amber);
+}
+.rig-mode:disabled:not([aria-pressed='true']) {
+  opacity: 0.72;
+}
+.rig-mode[aria-pressed='true'] {
+  background: linear-gradient(90deg, #1250539c, #0c2129);
+  border-color: #43c9c4;
+  color: #b9fffb;
+  cursor: default;
+  box-shadow: inset 2px 0 var(--steel);
+}
+.rig-mode[data-profile='boost'][aria-pressed='true'] {
+  background: linear-gradient(90deg, #59392381, #0c2129);
+  border-color: var(--amber);
+  color: #ffdda0;
+  box-shadow: inset 2px 0 var(--amber);
+}
+.rig-profiles small {
+  padding-top: 2px;
+  font-size: 11.5px;
+}
+.rig-lock {
+  color: var(--amber);
+}
+.rig-cooling {
+  padding-inline: clamp(14px, 2cqw, 23px);
+  gap: 13px;
+}
+.rig-installed {
+  gap: 12px;
+}
+.rig-installed svg {
+  color: var(--steel);
+}
+.rig-installed strong {
+  color: #e4edec;
+  font-size: 14px;
+}
+.rig-test {
+  padding-left: 10px;
+  border-left: 2px solid #41626c;
+  gap: 3px;
+}
+.rig-test span {
+  font-size: 14px;
+}
+.rig-fit,
+.rig-max {
+  min-height: 37px;
+  justify-content: center;
+}
+@container rig (width < 790px) {
+  .rig-controls {
+    grid-template-columns: 32% 1fr;
+    row-gap: 14px;
+  }
+  .rig-profiles {
+    border-right: none;
+  }
+  .rig-cooling {
+    grid-column: span 2;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    padding-top: 13px;
+  }
+  .rig-fit,
+  .rig-max {
+    flex: 1;
+    min-width: 190px;
+  }
+}
+@container rig (width < 625px) {
+  .rig-load span {
+    display: none;
+  }
+  .rig-eta {
+    font-size: 13px;
+  }
+  .rig-dial {
+    width: 140px;
+  }
+  .rig-controls {
+    grid-template-columns: 150px 1fr;
+  }
+  .rig-columns {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .rig-profiles {
+    padding-inline: 11px;
+  }
+  .rig-fit,
+  .rig-max {
+    min-width: 100%;
+  }
+}
+@container rig (width < 495px) {
+  .rig-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 8px 0 14px;
+  }
+  .rig-thermal {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  .rig-dial {
+    width: 120px;
+  }
+  .rig-eta {
+    justify-items: start;
+    gap: 5px;
+  }
+  .rig-profiles {
+    border: none;
+  }
+  .rig-mode {
+    min-height: 39px;
+  }
+  .rig-profiles small {
+    font-size: 11px;
+  }
+  .rig-cooling {
+    gap: 10px;
+  }
+  .rig-test {
+    font-size: 12px;
+  }
+}
+@container rig (width < 400px) {
+  .rig-installed strong {
+    font-size: 13px;
+  }
+  .rig-test {
+    border: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    width: 100%;
+    gap: 4px;
+  }
+  .rig-test span,
+  .rig-test small {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .rig-labels {
+    font-size: 11px;
+  }
+}
+@container rig (width < 350px) {
+  .rig-mode {
+    font-size: 11.5px;
+  }
+  .rig-mode span:first-child {
+    gap: 5px;
+  }
+  .rig-columns {
+    grid-template-columns: 1.5fr repeat(3, 1fr);
+  }
+  .rig-thermal {
+    gap: 10px;
+  }
+  .rig-dial {
+    width: 110px;
+  }
+  .rig-load {
+    font-size: 11px;
+  }
+}

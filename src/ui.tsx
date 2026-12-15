@@ -1,3 +1,4 @@
+import type { Mix } from './sound'
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { ArrowRight, Shield, Radar, X, type LucideIcon } from 'lucide-react'
 import type { Action, Game, Tone } from './game'
@@ -25,7 +26,9 @@ export type UI = {
   act: (action: Action) => void
   commit: (err: string | null, success?: string) => boolean
   sound: boolean
-  toggleSound: () => void
+  mix: Mix
+  setMix: (settings: Mix) => void
+  toggleSound: (boot?: boolean) => void
   favorites: string[]
   favorite: (id: string) => void
   avatar: number
