@@ -1,9 +1,20 @@
+import { exposure } from './dispatch'
 import { accessSeconds } from './street'
 import { useState } from 'react'
 import { ArrowRight, Clock3, Plus, ListOrdered, X, AlertTriangle, RotateCcw, Thermometer } from 'lucide-react'
 import { enqueue, planForecast, truncate, draftPlan, startPlan } from './chain'
 import { readRig, rigModifiers } from './rig'
-import { LINK, titles, actions, income, type Task, type Target, type Action, type Op } from './game'
+import {
+  LINK,
+  titles,
+  imprintDrop,
+  actions,
+  income,
+  type Task,
+  type Target,
+  type Action,
+  type Op,
+} from './game'
 import { TraceTag, left, money, useGame } from './ui'
 import { categories, stock, price } from './exchange'
 import { Glyph } from './Glyph'
@@ -32,10 +43,7 @@ export function ServerPlan({
   const dollars = steps.reduce((n, a) => n + a.money, 0)
   const rep = steps.reduce((n, a) => n + a.rep, 0)
   const ends = planned.filter((a) => !a.disabled).reduce((n, a) => n + a.duration, job.end)
-  const peak = [...view.tasks, ...planned.filter((a) => !a.disabled)].reduce(
-    (n, a) => n + Math.max(a.trace, 0),
-    g.trace,
-  )
+  const peak = exposure(view)
   const blocked = planned.find((s) => s.disabled)
   const available = choices.filter((a) => a.op !== job.op && !queue.includes(a.op))
   const complete = queue.length === 3 || queue.includes('erase') || job.op === 'erase'
@@ -45,7 +53,7 @@ export function ServerPlan({
         <button
           className="btn launch"
           data-op="breach"
-          disabled={!!blocked}
+          disabled={!!blocked || peak >= 100}
           onClick={() => commit(startPlan(g, t.id, queue))}
         >
           <Glyph name="breach" size={19} />
@@ -74,7 +82,7 @@ export function ServerPlan({
           className={peak >= 75 ? 'rust' : ''}
           title="Horní odhad včetně rozběhnutých procesů, bez průběžného poklesu"
         >
-          Stopa až {peak} %
+          Celková stopa až {peak} %
         </span>
       </div>
       {(rig.throttled || rig.profile !== 'normal') && (
@@ -122,6 +130,11 @@ export function ServerPlan({
         </div>
       )}
       {blocked && <p className="rust">{blocked.disabled}</p>}
+      {draft && !blocked && peak >= 100 && (
+        <p className="rust">
+          Celková stopa může při souběhu dosáhnout 100 %. Zkrať plán nebo počkej na pokles.
+        </p>
+      )}
       {!complete && !blocked && available.length > 0 && (
         <>
           <p>
@@ -146,7 +159,7 @@ export function ServerPlan({
                       (a.op === 'link'
                         ? '+' + money(rate) + '/s · ' + LINK + ' s'
                         : a.op === 'erase'
-                          ? 'Ukončí přístup'
+                          ? 'Zavře zdejší přístup'
                           : '+' + money(a.money) + (a.op === 'download' ? ' · +1 vzorek' : ''))}
                   </small>
                 </span>
@@ -172,7 +185,7 @@ export function ServerPlan({
           data-op="erase"
           onClick={() => act(actions(g, t.id).find((a) => a.op === 'erase')!)}
         >
-          Jen smazat stopy bez průniku <ArrowRight size={13} />
+          Smazat otisk bez průniku · až −{imprintDrop(t)} b. <ArrowRight size={13} />
         </button>
       )}
       {job.op === 'erase' && <p>Po dokončení se spojení uzavře. Spuštěná těžba zůstane aktivní.</p>}
@@ -186,8 +199,8 @@ export function Immediate({ t, options, locked }: { t: Target; options: Action[]
   const [queue, setQueue] = useState<Op[]>([])
   const access = t.accessUntil > g.time
   const feature = categories.find((c) => c.id === t.specialty)!
-  const inFlight = g.tasks.reduce((n, task) => n + Math.max(0, task.trace), 0)
-  if (!options[0].disabled && g.trace + inFlight + options[0].trace < 100) {
+  const reserved = exposure(g)
+  if (!options[0].disabled && reserved + options[0].trace < 100) {
     const { task, forecast } = draftPlan(g, t.id, queue)
     if (task) return <ServerPlan job={task} t={t} draft={setQueue} forecast={forecast} />
   }
@@ -199,7 +212,7 @@ export function Immediate({ t, options, locked }: { t: Target; options: Action[]
           (a.op === 'drain' && t.refillAt > g.time) ||
           (a.op === 'download' && t.downloaded && access) ||
           (a.op === 'link' && t.linkUntil > g.time)
-        const heat = g.trace + inFlight + a.trace
+        const heat = reserved + a.trace
         const risky = !a.disabled && a.trace > 0 && heat >= 100
         const armed = risky && confirm === a.op
         return (
@@ -221,7 +234,7 @@ export function Immediate({ t, options, locked }: { t: Target; options: Action[]
                 {armed ? 'Potvrdit riziko' : a.title}
                 {a.rep > 0 && !done && <em>+{a.rep} REP</em>}
               </strong>
-              <small>{done && !locked ? a.disabled : a.description}</small>
+              <small>{a.disabled && (!done || !locked) ? a.disabled : a.description}</small>
               {risky && <small className="rust">Hrozí 100 % stopy, pokuta a ztráta těžby.</small>}
               {a.op === 'download' && !done && <small className="blue">+1 vzorek · {feature.title}</small>}
             </span>

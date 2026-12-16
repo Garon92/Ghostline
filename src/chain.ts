@@ -24,7 +24,7 @@ const followups: Op[] = ['download', 'drain', 'link', 'erase']
 function orderError(done: Op[], op: Op) {
   if (done.length > limit) return 'Plán může obsahovat nejvýš tři další kroky.'
   if (done.includes('shield') || !followups.includes(op)) return invalid
-  if (done.includes('erase')) return 'Smazáním stop přístup končí.'
+  if (done.includes('erase')) return 'Smazáním otisku přístup končí.'
   if (done.includes(op)) return 'Stejnou operaci nelze v plánu opakovat.'
   return null
 }
@@ -36,7 +36,8 @@ function blocked(g: Game, t: Target, action: Action, preview = true) {
     return preview ? 'Přístup k serveru vyprší před zahájením kroku.' : 'Přístup k serveru vypršel.'
   if (action.disabled) return action.disabled
   const projected = g.tasks.reduce((trace, job) => trace + Math.max(0, job.trace), g.trace + action.trace)
-  if (action.trace > 0 && projected >= 100) return 'Stopa by mohla dosáhnout 100 %. Nejdřív smaž stopy.'
+  if (action.trace > 0 && projected >= 100)
+    return 'Stopa by mohla dosáhnout 100 %. Nejdřív smaž některý otisk.'
   return null
 }
 
@@ -195,6 +196,7 @@ export function continueChain(g: Game, task: Task): void {
     log(g, 'warning', `Plán zastaven · ${t?.name ?? task.title}. ${reason}`)
     return
   }
+  if (task.auto) g.tasks[g.tasks.length - 1].auto = true
   if (remaining.length) g.tasks[g.tasks.length - 1].next = remaining
 }
 

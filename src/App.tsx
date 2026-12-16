@@ -1,5 +1,5 @@
 import { Wayfinding } from './Routes'
-import { coverFor } from './pulse'
+import { Warning } from './Warning'
 import { Whispers } from './Memory'
 import { mailReady } from './street'
 import { City } from './City'
@@ -14,7 +14,6 @@ import {
   Menu,
   Pause,
   Play,
-  ShieldAlert,
   Star,
   Wallet,
   X,
@@ -23,9 +22,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
-import { advance, defense, ranking, shield, start, type Tone } from './game'
+import { advance, ranking, start, type Tone } from './game'
 import { fresh, restore, write } from './storage'
-import { Avatar, Context, Modal, left, money, num, pages, time, useGame, type Page, type UI } from './ui'
+import { Avatar, Context, Modal, money, num, pages, time, useGame, type Page, type UI } from './ui'
 import { Dashboard, Log, Ranking, Processes, DuelReminder } from './Dashboard'
 import { Network, TargetDetails } from './Network'
 import { Bank } from './Bank'
@@ -33,8 +32,7 @@ import { Hackers } from './Hackers'
 import { QuickBar } from './Terminal'
 import { Guide, SettingsPage, Store } from './System'
 import { Market } from './Market'
-import { activate, blocked, moveFunds, services } from './banking'
-import { LiveStatus } from './LiveStatus'
+import { OperationsBar, type OperationsView } from './OperationsBar'
 import { stock } from './exchange'
 import { audioPreference, connectControls, levels, play, syncAudio } from './sound'
 import { moodOf } from './soundEvents'
@@ -135,6 +133,8 @@ function MetroTitle() {
     </button>
   )
 }
+const abbreviated = new Intl.NumberFormat('cs-CZ', { notation: 'compact', maximumFractionDigits: 1 })
+
 function Header({ page, menu }: { page: Page; menu: () => void }) {
   const { g, go, paused, setPaused, sound, toggleSound } = useGame()
   return (
@@ -148,13 +148,17 @@ function Header({ page, menu }: { page: Page; menu: () => void }) {
       <h1>{page === 'city' ? <MetroTitle /> : pages[page]}</h1>
       <QuickBar page={page} />
       <div className="stats">
-        <button onClick={() => go('bank')} className="cash" title="Peníze v peněžence">
+        <button onClick={() => go('bank')} className="cash" title={'Peníze v peněžence · ' + money(g.money)}>
           <Wallet size={19} />
-          {money(g.money)}
+          <span data-compact={g.money >= 100000 ? '$' + abbreviated.format(g.money) : undefined}>
+            {money(g.money)}
+          </span>
         </button>
-        <button onClick={() => go('ranking')} className="steel" title="Reputace">
+        <button onClick={() => go('ranking')} className="steel" title={'Reputace · ' + num(g.rep)}>
           <Star size={19} />
-          {num(g.rep)} REP
+          <span data-compact={g.rep >= 100000 ? abbreviated.format(g.rep) + ' REP' : undefined}>
+            {num(g.rep)} REP
+          </span>
         </button>
       </div>
       <div className="controls">
@@ -195,70 +199,6 @@ function Header({ page, menu }: { page: Page; menu: () => void }) {
     </header>
   )
 }
-function Warning() {
-  const { g, act, go, commit } = useGame()
-  const t = g.threat
-  if (!t) return null
-  const a = shield(g)
-  const pending = g.tasks.find((task) => task.op === 'shield' && task.end <= t.at)
-  const safe =
-    pending ||
-    (g.ally && g.ally.until <= t.at ? g.upgrades.firewall : defense(g)) >= t.power ||
-    g.shieldUntil > t.at
-  const backup = coverFor(g, t.botId)
-  const late = g.time + a.duration > t.at
-  const ready = !blocked(g, 'bastion')
-  return (
-    <div role="alert" className={'threat ' + (safe ? 'safe' : '')}>
-      <ShieldAlert size={22} />
-      <div>
-        <b>
-          {g.bots.find((b) => b.id === t.botId)?.name} útočí za {left(t.at, g.time)}
-        </b>
-        <div>
-          Síla {t.power} ·{' '}
-          {pending
-            ? 'Štít se aktivuje včas.'
-            : safe
-              ? 'Obrana útok zastaví.'
-              : backup
-                ? backup.name + ' za tebe může zasáhnout. Pokud mu zbude krytí, utratí jedno.'
-                : late
-                  ? 'Běžný štít už to nestihne.'
-                  : a.disabled || 'Peníze v peněžence jsou v ohrožení.'}
-        </div>
-      </div>
-      {!safe && (
-        <>
-          {!late && !a.disabled && (
-            <button className="btn small" onClick={() => act(a)}>
-              Štít · {a.duration} s
-            </button>
-          )}
-          {(late || a.disabled) && (
-            <button
-              className="btn small"
-              onClick={() =>
-                ready ? commit(activate(g, 'bastion'), 'Okamžitý štít aktivní.') : go('bank', 'bastion')
-              }
-            >
-              {ready ? 'Okamžitý štít · ' + money(services.bastion.cost) : 'Bastion ↗'}
-            </button>
-          )}
-          {g.money > 0 && (
-            <button
-              className="btn subtle small"
-              title="Převést celou peněženku do Centrálu"
-              onClick={() => commit(moveFunds(g, 'money', 'bank', g.money), 'Peníze jsou v Centrálu.')}
-            >
-              Uložit {money(g.money)}
-            </button>
-          )}
-        </>
-      )}
-    </div>
-  )
-}
 function Content({ page, section, item }: Route) {
   switch (page) {
     case 'home':
@@ -293,7 +233,7 @@ function Content({ page, section, item }: Route) {
       return <Guide />
   }
 }
-type Route = { page: Page; section?: string; item?: string }
+type Route = { page: Page; section?: string; item?: string; visit?: number }
 function currentRoute(): Route {
   const [p, section, item] = location.hash.slice(1).split('/')
   if (!Object.hasOwn(pages, p)) return { page: 'home' }
@@ -313,6 +253,7 @@ export function App() {
   const { page } = route
   const [menu, setMenu] = useState(false)
   const [target, setTarget] = useState('')
+  const [overview, setOverview] = useState<OperationsView | null>(null)
   const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null)
   const [conflict, setConflict] = useState(false)
   const [saveError, setSaveError] = useState(!initial)
@@ -349,6 +290,7 @@ export function App() {
   function go(p: Page, section?: string, item?: string) {
     if (page === 'home' && p !== 'home' && g.memories) g.memories.dismissed = g.memories.seq
     setMenu(false)
+    setOverview(null)
     setTarget('')
     const hash = [p, section, item]
       .filter((v): v is string => !!v)
@@ -357,7 +299,13 @@ export function App() {
     // Internal navigation is committed here. Assigning location.hash would
     // also dispatch a delayed hashchange and close a newly opened target.
     if (location.hash !== '#' + hash) history.pushState(null, '', '#' + hash)
-    setRoute({ page: p, section, item })
+    // A repeated shortcut must reapply its filter after a manual edit.
+    setRoute({
+      page: p,
+      section,
+      item,
+      visit: p === 'network' && section ? (route.visit ?? 0) + 1 : undefined,
+    })
     window.scrollTo(0, 0)
   }
   const mix = levels(snapshot.current.mix)
@@ -396,7 +344,10 @@ export function App() {
     sound,
     paused,
     go,
-    open: setTarget,
+    open: (id) => {
+      setOverview(null)
+      setTarget(id)
+    },
     toast,
     commit,
     act: (a) => commit(start(g, a.op, a.targetId)),
@@ -415,6 +366,12 @@ export function App() {
       commit(null)
     },
     reset: () => {
+      try {
+        sessionStorage.removeItem('ghostline.selected')
+        sessionStorage.removeItem('ghostline.directory')
+      } catch {
+        // Session storage is optional in private windows.
+      }
       save({ ...fresh(), sound, mix })
       go('home')
       redraw()
@@ -425,10 +382,11 @@ export function App() {
   useEffect(() => {
     function navigate() {
       setMenu(false)
+      setOverview(null)
       setTarget('')
       const route = currentRoute()
       setRoute(route)
-      if (!route.section) window.scrollTo(0, 0)
+      if (!route.section || route.page === 'network') window.scrollTo(0, 0)
     }
     function escape(e: KeyboardEvent) {
       if (e.key === 'Escape') setMenu(false)
@@ -544,27 +502,25 @@ export function App() {
           {!target && <Warning />}
           {g.duel && <DuelReminder />}
           <Wayfinding page={page} />
-          <Content key={page === 'city' ? 'city' : [page, route.section, route.item].join('/')} {...route} />
+          <Content
+            key={page === 'city' ? 'city' : [page, route.section, route.item, route.visit].join('/')}
+            {...route}
+          />
         </div>
 
-        <footer className="sysbar">
-          <LiveStatus />
-          <button className="sys-log" onClick={() => go('log')}>
-            {g.logs[0]?.text}
-          </button>
-          <button className="sys-ip" onClick={() => go('settings')}>
-            {g.ip}
-          </button>
-        </footer>
+        <OperationsBar view={overview} select={setOverview}>
+          <Warning />
+          {message}
+        </OperationsBar>
       </main>
-      {page !== 'home' && !target && !paused && !menu && !notice && <Whispers />}
+      {page !== 'home' && !target && !paused && !menu && !overview && !notice && <Whispers />}
       {target ? (
         <TargetDetails key={target} id={target} close={() => setTarget('')}>
           <Warning />
           {message}
         </TargetDetails>
       ) : (
-        message
+        !overview && message
       )}
       {paused && (
         <Modal title="Pauza" onClose={() => api.setPaused(false)} className="center-modal">

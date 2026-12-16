@@ -207,7 +207,7 @@ function Field({ dismiss }: { dismiss?: () => void }) {
           slots(g) +
           ' · průniky ' +
           g.breaches +
-          ' · stopa ' +
+          ' · celková stopa ' +
           g.trace +
           ' % · těžba ' +
           money(cashflow) +

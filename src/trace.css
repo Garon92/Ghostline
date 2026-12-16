@@ -1,0 +1,117 @@
+.risk-meter {
+  min-width: 0;
+  color: var(--dim);
+  text-align: left;
+  font:
+    400 13px/1.53 'Inter Variable',
+    sans-serif;
+}
+.risk-stats,
+.risk-links,
+.risk-lines,
+.local-imprint summary,
+.risk-stats > span,
+.local-imprint summary > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.risk-meter .risk-stats {
+  font: 500 12px var(--mono);
+  gap: 8px 20px;
+  color: var(--light);
+}
+.risk-lines {
+  font: 500 12px var(--mono);
+  gap: 5px 16px;
+}
+.risk-lines b {
+  color: var(--amber);
+}
+.risk-lines em {
+  font-style: normal;
+  color: var(--green);
+}
+.risk-scale {
+  display: flex;
+  margin: 9px 0;
+  height: 6px;
+  background: #22383f;
+  overflow: hidden;
+}
+.risk-scale i {
+  background: var(--amber);
+  flex-shrink: 0;
+}
+.risk-scale i + i {
+  background: repeating-linear-gradient(120deg, #ffb878a6 0 3px, #ffb87833 3px 6px);
+}
+.risk-meter.risk-meter p,
+.local-imprint > p {
+  font: inherit;
+  margin: 7px 0;
+  color: var(--dim);
+}
+.risk-meter strong {
+  color: var(--light);
+}
+.risk-links {
+  gap: 5px 18px;
+}
+.risk-links button {
+  color: var(--edge, #63e6d9);
+  font: 500 12px var(--mono);
+  min-height: 32px;
+}
+.risk-links button:hover {
+  color: white;
+  text-decoration: underline;
+}
+.local-imprint {
+  padding: 9px 0;
+  font:
+    400 13px/1.5 'Inter Variable',
+    sans-serif;
+  color: var(--dim);
+  border-bottom: 1px solid #26424d;
+}
+.local-imprint summary {
+  cursor: pointer;
+  min-height: 32px;
+  gap: 6px 16px;
+  font: 550 12px var(--mono);
+  list-style: none;
+}
+.local-imprint summary::-webkit-details-marker {
+  display: none;
+}
+.local-imprint summary > span:last-child {
+  color: var(--green);
+  font-size: 11px;
+  margin-left: auto;
+}
+.local-imprint summary:hover > span:last-child {
+  text-decoration: underline;
+}
+.local-imprint:not([open]) > p {
+  display: block;
+}
+.local-imprint .risk-meter {
+  padding: 10px 0 3px;
+}
+.local-imprint[open] summary > span:last-child {
+  color: white;
+}
+@media (max-width: 480px) {
+  .local-imprint summary {
+    gap: 4px 10px;
+  }
+  .local-imprint summary > span:last-child {
+    margin-left: 0;
+  }
+  .risk-stats span,
+  .local-imprint summary > span {
+    font-size: 11px;
+  }
+}

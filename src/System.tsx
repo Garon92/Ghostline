@@ -192,7 +192,7 @@ const guide = [
   ],
   [
     'Jak si vyzkouším práci na serveru?',
-    'Stiskni /, napiš Nexus-01 a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu na dvě minuty. Pak smaž stopy. Přístup tím uzavřeš, těžba poběží dál.',
+    'Stiskni /, napiš Nexus-01 a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu na dvě minuty. Pak smaž místní otisk. Přístup tím uzavřeš, těžba poběží dál.',
   ],
   [
     'Jak naplánovat několik akcí?',
@@ -200,7 +200,7 @@ const guide = [
   ],
   [
     'Kdy se plán zastaví?',
-    'Každý krok se znovu ověří těsně před spuštěním. Když přístup vyprší nebo hrozí 100 % stopy, další riziková akce se nespustí. Důvod najdeš v logu. Stopy maž jako poslední, smazáním přístup uzavřeš. U ručně spuštěné akce můžeš riziko potvrdit.',
+    'Každý krok se znovu ověří těsně před spuštěním. Když přístup vyprší nebo hrozí 100 % stopy, další riziková akce se nespustí. Důvod najdeš v logu. Otisk smaž jako poslední, smazáním přístup uzavřeš. U ručně spuštěné akce můžeš riziko potvrdit.',
   ],
   [
     'Jak fungují frekvence na serverech?',
@@ -228,7 +228,7 @@ const guide = [
   ],
   [
     'Jak se vyznat v síti?',
-    'V sekci Servery vyber na mapě jednu z 18 oblastí a procházej uzly šipkami. Filtry adresáře platí i pro mapu. Archivy platí víc za data, trezory mají vyšší zůstatek a těžební uzly vydělávají víc za sekundu. Úkryty zanechají menší stopu. Prestižní uzly přinesou víc reputace a rozcestníky platí víc za průnik.',
+    'V adresáři zvol Mapa sítě, vyber jednu z 18 oblastí a procházej uzly šipkami. Filtry adresáře platí i pro mapu. Archivy platí víc za data, trezory mají vyšší zůstatek a těžební uzly vydělávají víc za sekundu. Úkryty zanechají menší stopu. Prestižní uzly přinesou víc reputace a rozcestníky platí víc za průnik.',
   ],
   [
     'Co s daty?',
@@ -247,8 +247,16 @@ const guide = [
     'V Bankách klikni na Porovnat. Rift přidá 35 sekund běžící těžbě za $165. Při výnosu $5 za sekundu dostaneš za prodloužení $175, pokud těžba vydrží. Most prodlouží otevřený přístup o 45 sekund za $80. Kvant za $180 zkrátí zahájený výzkum o 20 sekund. Index prodává dvojice vzorků pro výzkum se slevou podle aktuálních cen burzy.',
   ],
   [
+    'Jak pracovat na více serverech?',
+    'V adresáři kombinuj filtry. Čísla udávají počet shod po přidání filtru. Čtverečkem označíš server, se Shiftem rozsah nebo nahoře celou stránku. Spustit vybrané ukáže plán pro každé místo. Zaplníš jen volné procesy. Zbytek zůstane ve výběru. Automatizovat otevře návrh omezený na výběr. Spuštění potvrzuješ zvlášť. Přes spodní lištu zkontroluješ průběh i za běhu hry.',
+  ],
+  [
+    'Jak souvisí celková stopa a otisk?',
+    'Celková stopa je společná pro celou síť. Akce ji mění při dokončení. Každé čtyři sekundy klesne o bod. Otisk zůstává na serveru i při nulové stopě. Ve filtru Otisky ho můžeš odstranit i po vypršení přístupu. Smazání odečte od celkové stopy nejvýše 32 bodů na úrovni 1 až 46 bodů na úrovni 8, uzavře jen zdejší přístup a těžbu nechá běžet. Uvedený odhad počítá i s rozběhnutými plány a pro jistotu nespoléhá na pokles ani na smazání.',
+  ],
+  [
     'Jak se bránit?',
-    'Souběžné operace poutají pozornost i při nízké stopě. Čím vyšší je tvoje stopa, tím víc pozornosti přitahuješ. Při 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V sekci Servery vyber filtr Moje stopy a u příslušného cíle klikni na Smazat stopy. Firewall odrazí útok své nebo nižší úrovně. Pokud ti zbývají čtyři sekundy, stihneš spustit štít. Z varování můžeš také převést obsah peněženky do Centrálu. Okamžitý štít vyžaduje předem nabitý účet u Bastionu.',
+    'Souběžné operace poutají pozornost i při nízké stopě. Čím vyšší je tvoje stopa, tím víc pozornosti přitahuješ. Při 100 % přijdeš o pětinu peněz z peněženky a o veškerou těžbu. V sekci Servery vyber filtr Otisky a u konkrétního cíle klikni na Smazat otisk. Firewall odrazí útok své nebo nižší úrovně. Pokud ti zbývají čtyři sekundy, stihneš spustit štít. Z varování můžeš také převést obsah peněženky do Centrálu. Okamžitý štít vyžaduje předem nabitý účet u Bastionu.',
   ],
   [
     'Co vylepšovat?',

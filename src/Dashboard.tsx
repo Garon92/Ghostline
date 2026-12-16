@@ -184,9 +184,9 @@ function SystemStatus() {
         />
         <Meter
           icon={Fingerprint}
-          label="Digitální stopa"
+          label="Celková stopa"
           amount={g.trace / 100}
-          hint="Najít server se stopou"
+          hint="Najít servery s otiskem"
           value={g.trace + ' %'}
           color={g.trace < 75 ? 'amber' : 'rust'}
           action={() => go('network', 'trace')}

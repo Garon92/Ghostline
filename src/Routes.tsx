@@ -34,7 +34,7 @@ import './routes.css'
 
 export const places = {
   home: ['Mapa spojů', 'Dohodni se s hackery o příjmu a přístupu k serverům.', Map],
-  network: ['Servery', 'Otevři server, získej přístup a stáhni data nebo spusť těžbu.', Server],
+  network: ['Servery', 'Otevři detail nebo označ víc serverů pro společný plán.', Server],
   market: ['Burza dat', 'Prodej vzorky za dolary nebo je vyměň za jiné.', Layers],
   bank: ['Banky', 'Ulož peníze do bezpečí a vypořádej dohody.', Landmark],
   auction: ['Dražby', 'Sbírej předměty do sad, které vylepšují práci na serverech.', Gavel],
@@ -144,9 +144,14 @@ const terms: [string, string, Place][] = [
     'ranking',
   ],
   [
-    'Stopa',
-    'Při 100 % přijdeš o pětinu peněz v peněžence a zastaví se těžba na serverech. Stopy smažeš i po skončení přístupu.',
-    'processes',
+    'Celková stopa',
+    'Společné riziko v celé síti. Klesá o bod každé 4 s. Při 100 % ztratíš pětinu peněz z peněženky a těžba na serverech skončí.',
+    'network',
+  ],
+  [
+    'Otisk na serveru',
+    'Zůstane i po skončení přístupu a při nulové stopě. Smazání otisku uzavře místní přístup a sníží celkovou stopu. Těžba zůstane.',
+    'network',
   ],
   [
     'BTC',

@@ -100,6 +100,8 @@ try {
     'OK: opt-in, measured audio, pause, hidden tab, mute, presets, level recall, one device and rig',
   )
   await click('nav [aria-label="Servery"]')
+  await click('[data-jump=radio]')
+  await $('.srv-tags [data-filter=signal][aria-pressed=true]').waitFor()
   await click('.echo-open')
   assert.equal(await $('.capture').isDisabled(), true)
   for (const width of [320, 390, 740, 1350]) {
@@ -127,6 +129,7 @@ try {
   assert.match(await $('.city-mail h2').innerText(), /Vůz bez čísla/i)
   await p.reload({ waitUntil: 'networkidle' })
   await click('nav [aria-label="Servery"]')
+  assert.equal(await $('.srv-tags [data-filter=signal]').getAttribute('aria-pressed'), 'true')
   await click('.echo-open')
   assert.equal(await $('.capture').count(), 0)
   await click('.echo-saved .btn')

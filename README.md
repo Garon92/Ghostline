@@ -8,6 +8,24 @@ Ghostline je česká hackerská strategie pro jednoho hráče. V síti je **512 
 
 [![Terminál Ghostline](docs/preview.webp)](https://garon92.github.io/Ghostline/)
 
+## Servery v Ghostline 5.2
+
+[![Adresář se dvěma souběžnými plány](docs/servers.webp)](https://garon92.github.io/Ghostline/#network)
+
+V [adresáři](https://garon92.github.io/Ghostline/#network) kombinuj filtry. Například **Volné** a **Plný trezor** společně ukážou dostupné servery s penězi. Počty u dalších filtrů předem ukazují, kolik výsledků zůstane. Další filtry na mobilu odkrývají čtvrť, specializaci a úroveň. Přes tlačítko s názvem aktuálního vysílání otevřeš rádio. **Mapa sítě** zobrazí stejné výsledky podle oblastí.
+
+- **Rychlý start.** Tlačítko Průnik spustí jednu akci přímo v řádku. Kliknutím na název otevřeš celý detail. Hvězdička uloží server mezi oblíbené.
+- **Více serverů.** Označ čtverečky, se Shiftem vyber rozsah. Výběr se zachová přes další stránky, změny filtrů i obnovení záložky. Přes Vybrat pro 2 procesy můžeš rovnou označit dvojici z aktuální stránky. Počet závisí na volné paměti a vhodných serverech.
+- **Spustit vybrané.** Zvol třeba Data a trezor a přidej smazání otisku. Náhled ukáže odměnu, čas a celkovou stopu. Kde už přístup máš, plán průnik přeskočí. Hra spustí celé proveditelné plány v pořadí výběru. Když dojde místo nebo by hrozilo dosažení 100 % stopy, zbývající servery zůstanou vybrané. Samy se nespustí.
+- **Automatizovat.** Přenese výběr do [automatiky](https://garon92.github.io/Ghostline/#city/dispatch) jako návrh. Zkontroluj vlastní plán automatiky a potvrď spuštění. S volbou **Každý server jednou** můžeš obsloužit třeba pět serverů jediným procesem. Po posledním startu se automatika vypne a spuštěné plány doběhnou. Lze také nastavit počet plánů. Do limitu se počítá spuštěný plán včetně později zrušeného. Nedostupný server počká, automatika sama nerozšíří výběr.
+- **Spodní lišta.** Kliknutím na Procesy otevřeš běžící úkony. Přes jméno skočíš přímo na konkrétní server. Vedle najdeš rozpis stopy i rychlé vypnutí automatiky. Při procházení adresáře zůstane pod záhlavím ovládání výběru. V automatice tě tlačítko Stav vrátí ke spuštění a uložení pravidel.
+
+### Celková stopa a otisky
+
+**Celková stopa** je jedna pro celou síť. Mění se při dokončení akcí a každé čtyři sekundy klesne o bod. Rozpis v dolní liště ukazuje zvlášť aktuální hodnotu a odhad včetně front. Odhad pro jistotu počítá růst bez budoucího poklesu a mazání.
+
+**Otisk** je značka na konkrétním serveru. Zůstává i při nulové stopě a po vypršení přístupu. Otevři [Otisky](https://garon92.github.io/Ghostline/#network/trace) a vyber server. Smazání sníží celkovou stopu o 30 bodů plus dva za každou úroveň serveru, nejníž na nulu. Například při 45 % na konci akce smazání otisku na serveru první úrovně sníží stopu na 13 %. Zavře jen zdejší přístup. Těžba, cizí záznamy i tvoje otisky na ostatních serverech zůstanou.
+
 ## Živá síť
 
 Na mapě v [Terminálu](https://garon92.github.io/Ghostline/#home) má každá z 29 čtvrtí sedm spojů na skutečné servery ve hře. Vyber bod na mapě, zasáhni do probíhajícího sporu nebo nech místní jednat. Čára ukazuje plánovaný tah. Proběhne po 32 herních sekundách i během práce jinde. Každým vlastním tahem ho vyhodnotíš hned. Přeladění pozastaví odpočet, příjem i průchod přes hlídku v předchozí čtvrti. Dílna využije spoje ze všech čtvrtí. Kliknutím na název čtvrti otevřeš hledání.
@@ -71,7 +89,7 @@ Začni u [Vozu bez čísla](https://garon92.github.io/Ghostline/#city). Na tvoji
 
 ## Plány a vysílání
 
-- **Fronta akcí** umožní přidat k průniku až tři další kroky. Na serveru `Nexus-01` vyber třeba stažení dat, těžbu a smazání stop. Uvidíš celkový čas, odměnu a horní odhad stopy. Po spuštění můžeš panel zavřít. Odpočet v dolní liště tě vrátí na server. Přes **Minulý plán** si stejný postup připravíš na jiném serveru.
+- **Fronta akcí** umožní přidat k průniku až tři další kroky. Na serveru `Nexus-01` vyber třeba stažení dat, těžbu a smazání otisku. Uvidíš celkový čas, odměnu a horní odhad stopy. Po spuštění můžeš panel zavřít. Odpočet v dolní liště tě vrátí na server. Přes **Minulý plán** si stejný postup připravíš na jiném serveru.
 - **Frekvence na serverech** se po dvou minutách přesouvá do jiné z 29 čtvrtí. Naladíš ho zdarma. Pirátské vysílání zdvojnásobí příjem za stažení dat za cenu delšího přenosu. Noční zúčtování zvýší obsah trezorů i stopu. Vypnuté kamery pomohou se stopou za cenu pomalejších akcí. Nouzový okruh zrychlí práci a Živý přenos přinese víc reputace. Obojí zvyšuje stopu. Podmínky platí při zahájení každého kroku v dané čtvrti.
 - **Riziko** se kontroluje i za běhu. Pokud se před začátkem dalšího kroku změní situace, plán se zastaví při ztrátě přístupu nebo hrozbě 100 % stopy. Právě běžící akce může pořád vyvolat pokutu. Při útoku jde přímo z varování uložit hotovost nebo aktivovat štít.
 - **Burza** ukáže směr trhu, poslední zprávu, převahu kupujících či prodávajících a odhad další ceny. Odhad se mění s příchozími obchody. Před potvrzením vidíš i částku, za kterou musíš nakoupené vzorky prodat, aby ses vyhnul ztrátě.
@@ -93,7 +111,7 @@ Začni u [Vozu bez čísla](https://garon92.github.io/Ghostline/#city). Na tvoji
 
 ## První připojení
 
-- Stiskni `/`, napiš `Nexus-01` a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu. Smaž stopy a tím přístup uzavři. Těžba poběží dál.
+- Stiskni `/`, napiš `Nexus-01` a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu. Smaž místní otisk a tím přístup uzavři. Těžba poběží dál.
 - Zkus `Endstop`. Na začátku hry ho hlídá těžař Koi. Otevři jeho profil. Dohoda na dvě minuty stojí $165 a přidá 50 % k výnosu všech těžeb. Po dobu dohody tě Koi pustí ke svému serveru. Pořád potřebuješ dostatečně silný dekodér.
 - Můžeš také vsadit peníze na souboj. Útok poráží klam, klam překoná kryt a kryt zastaví útok. Vyhraj tři body nebo veď po sedmi kolech. Vítězství přinese peníze, reputaci a nejméně tři minuty volného přístupu k hlídanému uzlu. Soupeř si pamatuje tvoje tahy i v odvetě.
 
@@ -107,7 +125,7 @@ Terminál otevřeš i pomocí `Ctrl+K`. Můžeš zadat přímo jméno hackera, n
 | `open Koi` | Otevře profil hackera |
 | `random` | Vybere dostupný server a dá přednost dosud nenavštíveným uzlům |
 | `signal`, `live` | Otevře zdroj signálu nebo servery v právě vysílající čtvrti |
-| `trace`, `mining`, `access`, `fav` | Vyfiltruje vlastní stopy, běžící těžby, otevřené přístupy nebo oblíbené servery |
+| `trace`, `mining`, `access`, `fav` | Vyfiltruje vlastní otisky, běžící těžby, otevřené přístupy nebo oblíbené servery |
 | `status` | Vypíše obsazenost počítače, počet průniků, digitální stopu a příjem z těžby |
 | `servers`, `hackers`, `top` | Otevře servery s mapou, kontakty nebo žebříček |
 | `city`, `db`, `hall`, `dawn` | Vysílání, databáze, identity a obnova města |

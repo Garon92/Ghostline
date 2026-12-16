@@ -45,7 +45,8 @@ export const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/
 export const money = (n: number) => '$' + num(n)
 export const time = (n: number) =>
   [n / 3600, (n / 60) % 60, n % 60].map((s) => String(Math.max(0, Math.floor(s))).padStart(2, '0')).join(':')
-export const left = (end: number, now: number) => Math.max(0, Math.ceil(end - now)) + ' s'
+export const left = (end: number, now: number) =>
+  Math.max(0, Math.ceil(Math.round((end - now) * 1e6) / 1e6)) + ' s'
 export const pct = (n: number) => Math.min(100, Math.max(0, n * 100)) + '%'
 export function Avatar({ id, index }: { id?: string; index?: number }) {
   const { avatar } = useGame()
@@ -149,10 +150,10 @@ export function StatusTag({ level }: { level: number }) {
 export function TraceTag({ value }: { value: number }) {
   if (!value) return null
   return (
-    <span className={value > 0 ? 'rust' : 'cash'}>
+    <span className={value > 0 ? 'rust' : 'cash'} title="Změna celkové stopy v procentních bodech">
       <Radar size={14} />
-      {value > 0 ? '+' : ''}
-      {value} %
+      {value > 0 ? '+' : 'až −'}
+      {Math.abs(value)} b.
     </span>
   )
 }

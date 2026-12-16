@@ -124,6 +124,7 @@ export interface Threat {
   power: number
 }
 export interface Task {
+  auto?: boolean
   linkFactor?: number
   next?: Op[]
   id: number
@@ -726,7 +727,7 @@ export const titles: Record<Op, string> = {
   download: 'Stáhnout data',
   drain: 'Vybrat trezor',
   link: 'Spustit těžbu',
-  erase: 'Smazat stopy',
+  erase: 'Smazat otisk',
   shield: 'Aktivovat štít',
 }
 const baseMods = { money: 1, duration: 1, heat: 1, rep: 1 }
@@ -808,6 +809,7 @@ export function shield(g: Game): Action {
   }
 }
 
+export const imprintDrop = (t: Target) => 30 + 2 * t.level
 export function actions(g: Game, targetId: string): Action[] {
   const t = g.targets.find((t) => t.id === targetId)
   if (!t || t.bot) return []
@@ -917,10 +919,10 @@ export function actions(g: Game, targetId: string): Action[] {
     ),
     action(
       'erase',
-      'Sníží stopu a uzavře přístup. Těžba poběží dál.',
+      'Smaže zdejší otisk a zavře jen tento přístup. Těžba pokračuje.',
       4 + lv,
-      -30 - 2 * lv,
-      t.traced ? null : 'Na cíli nemáš žádné stopy.',
+      -imprintDrop(t),
+      t.traced ? null : 'Na tomto serveru nemáš otisk.',
       0,
       0,
     ),
@@ -1013,7 +1015,7 @@ function finish(g: Game, task: Task) {
       break
     case 'erase':
       t.accessUntil = 0
-      log(g, 'success', `${t.name} · stopy smazány.` + (before > 0 ? ` −${before - g.trace} %.` : ''))
+      log(g, 'success', `${t.name} · otisk smazán. Celková stopa ${before} → ${g.trace} %.`)
       break
   }
   if (g.trace >= 100) {
@@ -1023,7 +1025,7 @@ function finish(g: Game, task: Task) {
     for (const target of g.targets) target.linkUntil = 0
     log(g, 'danger', `Stopa dosáhla 100 %. Těžba zastavena, pokuta −$${fine}.`)
   } else if (before < 75 && g.trace >= 75) {
-    log(g, 'warning', 'Stopa je vysoká. Smaž stopy, jinak riskuješ ztrátu peněz a těžby.')
+    log(g, 'warning', 'Celková stopa je vysoká. Smaž některý otisk, jinak riskuješ ztrátu peněz a těžby.')
   }
 }
 
