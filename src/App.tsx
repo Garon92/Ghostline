@@ -322,7 +322,9 @@ export function App() {
       .filter((v): v is string => !!v)
       .map(encodeURIComponent)
       .join('/')
-    if (location.hash !== '#' + hash) location.hash = hash
+    // Internal navigation is committed here. Assigning location.hash would
+    // also dispatch a delayed hashchange and close a newly opened target.
+    if (location.hash !== '#' + hash) history.pushState(null, '', '#' + hash)
     setRoute({ page: p, section, item })
     window.scrollTo(0, 0)
   }
