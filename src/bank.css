@@ -564,3 +564,49 @@
     font-size: 16px;
   }
 }
+.bank-goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  gap: 5px;
+}
+.bank-goals button {
+  border: 1px solid #33505a;
+  background: #0a1a21;
+  color: #c5e1e4;
+  font: 600 12px/1.35 var(--mono);
+  padding: 9px 5px;
+}
+.bank-goals button[aria-pressed='true'],
+.bank-goals button:hover {
+  border-color: var(--steel);
+  color: var(--green);
+}
+.bank-steps,
+.bank-goals button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.bank-directory .bank-steps {
+  font: 500 12px/1.4 var(--mono);
+  color: #c1d9e3;
+  justify-content: flex-start;
+  margin: 0 0 12px;
+}
+.bank-goals svg,
+.bank-steps svg {
+  color: var(--green);
+}
+@container (width<480px) {
+  .bank-goals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bank-goals button:last-child {
+    grid-column: span 2;
+  }
+  .bank-goals svg {
+    display: none;
+  }
+}

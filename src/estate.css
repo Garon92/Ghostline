@@ -423,3 +423,15 @@
     font-size: 11.5px;
   }
 }
+.es-site .es-first {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.es-site .es-first b {
+  font-size: 15px;
+}
+.es-site .es-buy {
+  height: auto;
+  min-height: 38px;
+  white-space: normal;
+}

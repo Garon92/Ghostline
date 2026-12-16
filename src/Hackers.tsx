@@ -1,3 +1,8 @@
+import { insider, readMove } from './rivals'
+import { preferredCategory } from './exchange'
+import { crews } from './depth'
+import { Memory } from './Memory'
+import { relationText, sentiment } from './memories'
 import { Favors } from './Contacts'
 import { ClanTag } from './Clans.tsx'
 import { Select } from './Select'
@@ -36,7 +41,7 @@ function relation(g: Game, b: Bot) {
   if (g.threat?.botId === b.id) return 'Útočí'
   if (g.duel?.botId === b.id) return 'Souboj'
   if (b.grudge) return 'Nepřítel'
-  return 'Neutrální'
+  return relationText(g, b.id)
 }
 const moveIcons = { strike: Crosshair, guard: Shield, feint: Zap }
 const moveName = (m: Move) => moves.find((x) => x.id === m)!.title
@@ -64,6 +69,8 @@ function Tactics({ b }: { b: Bot }) {
     return () => window.removeEventListener('keydown', hotkey)
   })
   const last = duel.rounds.at(-1)
+  const contact = insider(g, b.id)
+  const round = duel.rounds.length
   return (
     <div className="tactics">
       <div className="clockline">
@@ -99,6 +106,15 @@ function Tactics({ b }: { b: Bot }) {
           <div>Soupeř si pamatuje tvoje tahy i v odvetě.</div>
         )}
         <b>{duel.hint}</b>
+        {contact && (
+          <button
+            className="text-button"
+            data-spot={contact.id}
+            onClick={() => commit(readMove(g, contact.id, round))}
+          >
+            {contact.name} zná soupeře · odhalit tento tah za 1 krytí
+          </button>
+        )}
       </div>
       <div className="move-grid">
         {moves.map((m, i) => {
@@ -130,10 +146,14 @@ function Tactics({ b }: { b: Bot }) {
 }
 
 function RivalOptions({ b }: { b: Bot }) {
-  const { g, open, commit } = useGame()
+  const { g, open, commit, go } = useGame()
+  const contact = preferredCategory(g, b.id)
+  const joint = crews(g).find((c) => c.id === b.id)
+  const rival = g.bots.find((w) => w.id === g.pulse?.rifts[b.id])
   const [term, setTerm] = useState<PactTerm>(120)
   const pact = partnerOffer(g, b.id, term)
   const duel = duelOffer(g, b.id)
+  const reader = insider(g, b.id)
   const allied = g.ally?.botId === b.id
   const held = g.targets.find((t) => t.id === b.holding)
   const last = g.lastDuel?.botId === b.id ? g.lastDuel : null
@@ -171,6 +191,22 @@ function RivalOptions({ b }: { b: Bot }) {
         {b.personality} {b.strategy}
       </p>
       <ClanTag b={b} />
+      <Memory b={b} />
+      <div className="pc-links">
+        {rival && (
+          <button onClick={() => open(rival.id)}>
+            Spor s {rival.name} <ArrowRight size={13} />
+          </button>
+        )}
+        <button onClick={() => go('market', contact.id, b.id)}>
+          Domluvit obchod · {contact.id} <ArrowRight size={13} />
+        </button>
+        {joint && (
+          <button onClick={() => go('city', 'grid', joint.site)}>
+            Do Propasti ve dvou · {joint.server} <ArrowRight size={13} />
+          </button>
+        )}
+      </div>
       <Favors b={b} />
       <div className="r-stats">
         {(
@@ -237,7 +273,9 @@ function RivalOptions({ b }: { b: Bot }) {
           </h3>
           <p>
             Vyhraj {money(duel.money)} a {duel.rep} REP{held ? ' a uvolni server na 3 minuty' : ''}. Při
-            prohře přijdeš o sázku.
+            prohře přijdeš o sázku.{' '}
+            {reader &&
+              reader.name + ' zná svého rivala. Během hry ti může za 1 krytí jednou prozradit jeho tah.'}
           </p>
           <b>
             Limit {duel.duration} s · {b.wins} výher / {b.losses} proher
@@ -317,7 +355,7 @@ export function Hackers() {
             : filter === 'Oblíbení'
               ? favorites.includes(b.id)
               : filter === 'Rivalové'
-                ? b.grudge || g.threat?.botId === b.id
+                ? b.grudge || g.threat?.botId === b.id || sentiment(g, b.id) <= -3
                 : filter === 'Souboje'
                   ? b.wins + b.losses > 0
                   : g.ally?.botId === b.id))
@@ -416,7 +454,15 @@ export function Hackers() {
                   {held.get(b.holding)?.name ?? 'Bez serveru'}
                 </small>
               </span>
-              <span className={state === 'Spojenec' ? 'cash' : state === 'Neutrální' ? 'muted' : 'rust'}>
+              <span
+                className={
+                  state === 'Spojenec' || sentiment(g, b.id) > 0
+                    ? 'cash'
+                    : state === 'Neutrální'
+                      ? 'muted'
+                      : 'rust'
+                }
+              >
                 <Fingerprint size={16} />
                 {state}
               </span>

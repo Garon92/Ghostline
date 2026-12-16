@@ -1,3 +1,5 @@
+import { blueprints } from './lab'
+import { DirectDesk, Escrow } from './Contracts'
 import { useState, type CSSProperties, type PointerEvent } from 'react'
 import {
   Activity,
@@ -162,8 +164,57 @@ function Signals({ c }: { c: Category }) {
   )
 }
 
+function Sample({ c }: { c: Category }) {
+  const { g, go, open } = useGame()
+  const b = blueprints.find((b) => b.materials.some((id) => id === c.id))!
+  const count = b.materials.filter((id) => stock(g, id) > 0).length
+  const progress = g.lab?.unlocked.includes(b.id)
+    ? 'hotovo'
+    : g.lab?.project?.id === b.id
+      ? 'probíhá'
+      : count + '/2'
+  const source = g.targets
+    .filter((t) => !t.bot && t.specialty === c.id && t.level <= g.upgrades.decoder && !owner(g, t))
+    .sort(
+      (a, b) =>
+        Number(a.downloaded && a.accessUntil > g.time) - Number(b.downloaded && b.accessUntil > g.time) ||
+        a.downloads - b.downloads ||
+        a.level - b.level,
+    )[0]
+
+  return (
+    <div className="mx-use">
+      <strong>
+        {c.id} · {c.title}
+        <small>
+          {g.lab?.unlocked.includes(b.id) || g.lab?.project?.id === b.id
+            ? 'Výzkum už má vzorky. Další můžeš prodat nebo směnit.'
+            : stock(g, c.id)
+              ? 'Prodej vzorek nebo ho použij pro výzkum.'
+              : 'Vzorek pro výzkum získáš stažením dat nebo nákupem.'}
+        </small>
+      </strong>
+      {source && (
+        <button className="text-button mx-source" onClick={() => open(source.id)}>
+          <Server size={15} />
+          Stáhnout · {source.name}
+          <ArrowRight size={14} />
+        </button>
+      )}
+
+      <button
+        className="text-button"
+        onClick={() => go('software', 'lab')}
+        title={b.materials.join(' + ') + ' · ' + b.effect}
+      >
+        Výzkum {b.title} · {progress} <ArrowRight size={14} />
+      </button>
+    </div>
+  )
+}
+
 function Chart({ c }: { c: Category }) {
-  const { g, open } = useGame()
+  const { g } = useGame()
   const b = book(g, c)
   const [span, setSpan] = useState(15)
   const [cursor, setCursor] = useState<number>()
@@ -181,14 +232,6 @@ function Chart({ c }: { c: Category }) {
     const r = e.currentTarget.getBoundingClientRect()
     setCursor(Math.max(0, Math.min(span, Math.round(((e.clientX - r.left) * span) / r.width))))
   }
-  const source = g.targets
-    .filter((t) => !t.bot && t.specialty === c.id && t.level <= g.upgrades.decoder && !owner(g, t))
-    .sort(
-      (a, b) =>
-        Number(a.downloaded && a.accessUntil > g.time) - Number(b.downloaded && b.accessUntil > g.time) ||
-        a.downloads - b.downloads ||
-        a.level - b.level,
-    )[0]
   return (
     <section className="panel mx-chart" style={channelStyle(c)}>
       <div className="mx-line mx-heading">
@@ -307,13 +350,6 @@ function Chart({ c }: { c: Category }) {
         ))}
       </div>
       <Signals c={c} />
-      {source && (
-        <button className="text-button mx-source" onClick={() => open(source.id)}>
-          <Server size={15} />
-          Vzorek · {source.name} · Úr. {source.level}
-          <ArrowRight size={14} />
-        </button>
-      )}
     </section>
   )
 }
@@ -545,10 +581,12 @@ function Ticket({ c }: { c: Category }) {
                 </span>
                 <strong>{money(preview.amount)}</strong>
               </div>
-              <div className="mx-line">
-                <span>Průměr obchodu</span>
-                <b>{average(preview.average)} / ks</b>
-              </div>
+              {preview.filled > 1 && (
+                <div className="mx-line">
+                  <span>Průměr obchodu</span>
+                  <b>{average(preview.average)} / ks</b>
+                </div>
+              )}
               {preview.lots.length > 1 && (
                 <div className="mx-breakdown" aria-label="Rozpis plnění">
                   {preview.lots.map((lot, i) => (
@@ -577,12 +615,12 @@ function Ticket({ c }: { c: Category }) {
                 </span>
               </div>
               <div className="mx-line">
-                <span title="Potřebný průměr výkupu za kus pro pokrytí nákladů">Průměr bez ztráty</span>
+                <span title="Potřebný průměr výkupu za kus pro pokrytí nákladů">Prodej bez ztráty</span>
                 <span>{money(preview.breakEven!)} / ks</span>
               </div>
               <div className="mx-line">
                 <span title="O kolik by okamžitě provedené kusy změnily příští výkup bez dalších vlivů">
-                  Vliv na odhad
+                  Odhad výkupu po obchodu
                 </span>
                 <span className={tone(preview.impact)}>
                   {money(preview.estimate)} ({signed(preview.impact)})
@@ -615,7 +653,7 @@ function Ticket({ c }: { c: Category }) {
         {reason && <p className="rust">{reason}</p>}
       </div>
       <div className="mx-line">
-        <span>Volné / v pokynech</span>
+        <span>Volné / blokované</span>
         <b>
           {num(p.free)} / {num(p.locked)} ks
         </b>
@@ -707,6 +745,7 @@ function Ledger() {
                 <div className="mx-line" key={i}>
                   <small>
                     {timestamp(t.time)} · {t.order ? '#' + t.order : t.actor}
+                    {t.agreement ? ' · #' + t.agreement + (tab === 'mine' ? ' · ' + t.peer : '') : ''}
                   </small>
                   <span>{t.category}</span>
                   <span className={t.side === 'buy' ? 'steel' : 'cash'}>
@@ -725,7 +764,10 @@ function Ledger() {
   )
 }
 
-export function Market({ initialCategory }: { initialCategory?: string } = {}) {
+export function Market({
+  initialCategory,
+  initialDealer,
+}: { initialCategory?: string; initialDealer?: string } = {}) {
   const { g } = useGame()
   const s = exchange(g)
   const [c, select] = useState(
@@ -734,8 +776,11 @@ export function Market({ initialCategory }: { initialCategory?: string } = {}) {
       categories.find((x) => stock(g, x.id)) ??
       categories[0],
   )
+  const [direct, setDirect] = useState(!!initialDealer)
   const all = categories.map((x) => portfolio(g, x))
-  const escrow = s.orders.reduce((v, o) => v + (o.side === 'buy' ? o.limit * o.remaining : 0), 0)
+  const escrow =
+    s.orders.reduce((v, o) => v + (o.side === 'buy' ? o.limit * o.remaining : 0), 0) +
+    (s.agreements?.reduce((v, a) => v + (a.kind === 'buy' ? a.cash : 0), 0) ?? 0)
   const total = (key: 'realized' | 'unrealized' | 'value' | 'total') => all.reduce((a, p) => a + p[key], 0)
   return (
     <div className="stack market">
@@ -752,22 +797,10 @@ export function Market({ initialCategory }: { initialCategory?: string } = {}) {
         >
           Burza dat
         </PanelTitle>
-        <div className="mx-metrics">
-          <span>
-            Peněženka<b>{money(g.money)}</b>
-          </span>
-          <span>
-            Blokace nákupů<b>{money(escrow)}</b>
-          </span>
-          <span title="Výkup ve všech cenových pásmech, včetně blokovaných kusů">
-            Sbírka · {total('total')} ks<b>{money(total('value'))}</b>
-          </span>
-          <span title="Hodnota sbírky po odečtení pořizovací ceny">
-            Nerealizováno<b className={tone(total('unrealized'))}>{signed(total('unrealized'))}</b>
-          </span>
-          <span title="Příjmy z prodeje po odečtení průměrných nákladů">
-            Realizováno<b className={tone(total('realized'))}>{signed(total('realized'))}</b>
-          </span>
+        <div className="mx-caption">
+          <span>Vzorky · výkup za kus</span>
+          <span className="cash">Peněženka {money(g.money)}</span>
+          {escrow > 0 && <span>Blokováno {money(escrow)}</span>}
         </div>
         <div className="mx-instruments">
           {categories.map((x, j) => {
@@ -797,11 +830,45 @@ export function Market({ initialCategory }: { initialCategory?: string } = {}) {
             )
           })}
         </div>
+        <Sample c={c} />
       </section>
-      <div className="mx-grid">
-        <Chart c={c} />
-        <Ticket key={c.id} c={c} />
+      <div className="deal-modes">
+        <button aria-pressed={!direct} onClick={() => setDirect(false)}>
+          Veřejný trh<small>Ihned či s limitem</small>
+        </button>
+        <button className="deal-enter" aria-pressed={direct} onClick={() => setDirect(true)}>
+          Přímá dohoda<small>Smlouvej nebo směň</small>
+        </button>
       </div>
+      {direct ? (
+        <DirectDesk key={c.id} c={c} initialDealer={initialDealer} />
+      ) : (
+        <div className="mx-grid">
+          <Chart c={c} />
+          <Ticket key={c.id} c={c} />
+        </div>
+      )}
+      <Escrow />
+      <details className="panel mx-notes">
+        <summary>Zásoby a zisk · {total('total')} ks</summary>{' '}
+        <div className="mx-metrics">
+          <span>
+            Peněženka<b>{money(g.money)}</b>
+          </span>
+          <span>
+            Blokace nákupů<b>{money(escrow)}</b>
+          </span>
+          <span title="Výkup ve všech cenových pásmech, včetně blokovaných kusů">
+            Sbírka · {total('total')} ks<b>{money(total('value'))}</b>
+          </span>
+          <span title="Hodnota sbírky po odečtení pořizovací ceny">
+            Zisk při výkupu<b className={tone(total('unrealized'))}>{signed(total('unrealized'))}</b>
+          </span>
+          <span title="Příjmy z prodeje po odečtení průměrných nákladů">
+            Zisk z prodejů<b className={tone(total('realized'))}>{signed(total('realized'))}</b>
+          </span>
+        </div>
+      </details>
       <Ledger />
       <details className="panel mx-notes">
         <summary>Jak se mění cena a co riskuji?</summary>

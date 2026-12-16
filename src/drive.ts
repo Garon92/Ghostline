@@ -121,17 +121,17 @@ export function findFile(t: Target): DriveFile {
     installed: false,
   }
 }
-export function fileLock(g: Game, t: Target) {
+export function fileLock(g: Game, t: Target, via: 'server' | 'parcel' = 'server') {
   if (t.bot) return 'Tady žádný soubor není.'
   if (g.drive?.files.some((f) => f.id === t.id)) return 'Kopii už máš.'
-  if (t.accessUntil <= g.time) return 'Nejdřív získej přístup.'
+  if (via === 'server' && t.accessUntil <= g.time) return 'Nejdřív získej přístup.'
   if (used(g) + size(findFile(t)) > capacity(g)) return 'Na disku není místo.'
   return null
 }
-export function takeFile(g: Game, id: string) {
+export function takeFile(g: Game, id: string, via: 'server' | 'parcel' = 'server') {
   const t = g.targets.find((t) => t.id === id)
   if (!t) return 'Server neexistuje.'
-  const reason = fileLock(g, t)
+  const reason = fileLock(g, t, via)
   if (reason) return reason
   const d = drive(g)
   const file = findFile(t)

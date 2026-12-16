@@ -48,6 +48,7 @@ import {
 } from './drive'
 import { left, money, pct, useGame } from './ui'
 import { Select } from './Select'
+import { formula, recipes, stock } from './logistics'
 import './drive.css'
 
 const labels = { money: 'Peníze', duration: 'Čas', rep: 'REP', heat: 'Stopa' }
@@ -186,7 +187,7 @@ function Mount({ file }: { file: DriveFile }) {
 }
 
 function InventoryFile({ file: f, locate }: { file: DriveFile; locate: () => void }) {
-  const { g, commit } = useGame()
+  const { g, commit, go } = useGame()
   const [detail, setDetail] = useState<'delete' | 'fuse' | null>(null)
   const [donorId, setDonor] = useState('')
   const options = g.drive!.files.filter(
@@ -211,6 +212,9 @@ function InventoryFile({ file: f, locate }: { file: DriveFile; locate: () => voi
         </div>
       </div>
       <Effect file={f} />
+      <button className="text-button" onClick={() => go('city', 'backbone')}>
+        Dílna · {recipes[formula[f.family]].name} · {f.installed ? 'odemčeno' : 'po zapojení'}
+      </button>
       <div className="disk-buttons">
         {!f.archived && <Mount file={f} />}
         {!lock && (
@@ -339,8 +343,8 @@ function Catalogue({ initial }: { initial: Filter }) {
   return (
     <>
       <p>
-        Otevři server, získej přístup a ulož soubor. Mini šetří místo, Klid sníží nevýhodu na polovinu a Max
-        zvýší bonus o 6 procentních bodů.
+        Vyber podle účinku. Na serveru spusť Průnik, pak ulož soubor. Teprve po zapojení na disku se projeví
+        zelený bonus i oranžová nevýhoda.
       </p>
       <div className="disk-filter">
         <Select
@@ -399,6 +403,7 @@ function Catalogue({ initial }: { initial: Filter }) {
                 </div>
               </div>
               <Effect file={f} />
+              <span>Recept v dílně · {recipes[formula[f.family]].name}</span>
               <button className="disk-source" data-drive="source" onClick={() => open(t.id)}>
                 <Server size={15} />
                 <b>{t.name}</b>
@@ -505,7 +510,7 @@ function University() {
 }
 
 export function Drive() {
-  const { g, commit } = useGame()
+  const { g, commit, go, open } = useGame()
   const [tab, setTab] = useState(g.drive?.files.length ? 0 : 1)
   const count = g.drive?.files.length ?? 0
   const previous = useRef(count)
@@ -518,6 +523,10 @@ export function Drive() {
     active = files.filter((f) => f.installed)
   const cost = expansionCosts[g.drive?.expansion ?? 0]
   const project = g.drive?.project
+  const ready = g.targets.find((t) => !t.bot && t.accessUntil > g.time && !fileLock(g, t))
+  const candidate = files.find((f) => !f.archived && !f.installed && !fileIssue(g, f, 'install'))
+  const delivery = stock(g, 'archive').ready
+  const start = g.targets.find((t) => t.id === 'node-1')!
   return (
     <div className="drive-page stack">
       <div className="disk-head panel">
@@ -560,21 +569,65 @@ export function Drive() {
               <Mount file={f} />
             </div>
           ))}
-          {active.length < driveSlots(g) && (
-            <button
-              className="disk-free"
-              onClick={() => {
-                setTab(files.length ? 0 : 1)
-                setInitial({})
-              }}
-            >
-              <Plus size={17} />
-              {files.length ? 'Volný slot · Vybrat soubor' : 'Volný slot · Najít program'}
+          {active.length < driveSlots(g) &&
+            (candidate ? (
+              <div className="disk-quick">
+                <div>
+                  <b>Volné místo · {fileName(candidate)}</b>
+                  <Effect file={candidate} />
+                </div>
+                <button
+                  className="btn small"
+                  onClick={() => commit(editFile(g, candidate.id, 'install'), 'Program je aktivní.')}
+                >
+                  Zapojit
+                </button>
+              </div>
+            ) : ready ? (
+              <div className="disk-quick">
+                <div>
+                  <b>Přístup k serveru {ready.name}</b>
+                  <Effect file={findFile(ready)} />
+                </div>
+                <button
+                  className="btn small"
+                  onClick={() => commit(takeFile(g, ready.id), 'Soubor je na disku.')}
+                >
+                  Uložit {programs[ready.specialty].name}
+                </button>
+              </div>
+            ) : !files.length ? (
+              <div className="disk-quick">
+                <div>
+                  <b>První program · Skok</b>
+                  <p>
+                    Urychlí průniky, ale zanecháš větší stopu. Na serveru zvol Průnik a po dokončení Uložit.
+                  </p>
+                </div>
+                <button className="btn small" onClick={() => open(start.id)}>
+                  Otevřít {start.name} <ArrowRight size={14} />
+                </button>
+              </div>
+            ) : (
+              <button
+                className="disk-free"
+                onClick={() => {
+                  setTab(1)
+                  setInitial({})
+                  document.querySelector('.drive-page .tabs')?.scrollIntoView({ block: 'center' })
+                }}
+              >
+                <Plus size={17} /> Najít další program
+              </button>
+            ))}
+          {!!delivery && (
+            <button className="text-button" onClick={() => go('home')}>
+              Zásilka × {delivery} · vybrat soubor na mapě <ArrowRight size={14} />
             </button>
           )}
           {driveSlots(g) < 3 && (
             <button className="text-button" onClick={() => setTab(2)}>
-              Další slot na univerzitě <ArrowRight size={14} />
+              Zapojit více programů · Univerzita <ArrowRight size={14} />
             </button>
           )}
         </section>

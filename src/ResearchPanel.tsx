@@ -1,3 +1,4 @@
+import { fieldModules } from './depth'
 import { CircuitBoard, FlaskConical, ArrowRight, Timer } from 'lucide-react'
 import { blueprints, equip, research, resources } from './lab'
 import { stock, price } from './exchange'
@@ -39,6 +40,7 @@ export function Lab() {
                 </small>
               </h3>
               <p>{b.effect}</p>
+              <p>{fieldModules[b.id]}</p>
               {ready ? (
                 <button
                   className="btn small"

@@ -1,4 +1,5 @@
-import { neighborhood, projects } from './renewal'
+import { connection, tune, you } from './pulse'
+import { neighborhood, projects, streets } from './renewal'
 import { EvidenceRow, Rotation } from './Contacts'
 import { residentPass } from './street'
 import { FindFile } from './Drive.tsx'
@@ -74,7 +75,8 @@ export function Network({ initialFilter }: { initialFilter?: string }) {
       !t.bot &&
       [
         true,
-        t.level <= g.upgrades.decoder && (!guards.has(t.id) || guards.get(t.id)?.id === g.ally?.botId),
+        t.level <= g.upgrades.decoder &&
+          (!guards.has(t.id) || guards.get(t.id)?.id === g.ally?.botId || residentPass(g, t)),
         guards.has(t.id),
         t.linkUntil > g.time,
         t.accessUntil > g.time,
@@ -326,7 +328,9 @@ export function Network({ initialFilter }: { initialFilter?: string }) {
               {filter === 4 && <small className="cash">Přístup · {left(t.accessUntil, g.time)}</small>}
               {filter === 3 && <small className="cash">Těžba · {left(t.linkUntil, g.time)}</small>}
               {guards.has(t.id) && (
-                <small className={guards.get(t.id)?.id === g.ally?.botId ? 'cash' : 'amber'}>
+                <small
+                  className={guards.get(t.id)?.id === g.ally?.botId || residentPass(g, t) ? 'cash' : 'amber'}
+                >
                   Hlídá {guards.get(t.id)?.name}
                 </small>
               )}
@@ -402,7 +406,7 @@ export function TargetDetails({
   close: () => void
   children: ReactNode
 }) {
-  const { g, go, favorite, favorites, open } = useGame()
+  const { g, go, favorite, favorites, open, commit } = useGame()
   const t = g.targets.find((t) => t.id === id)!
   const bot = g.bots.find((b) => b.id === id)
   if (bot)
@@ -419,6 +423,9 @@ export function TargetDetails({
   const feature = categories.find((c) => c.id === t.specialty)!
   const locked = g.upgrades.decoder < t.level
   const access = t.accessUntil > g.time
+  const zone = streets.findIndex((name) => name === t.district)
+  const paused =
+    zone !== g.pulse?.zone && g.pulse?.boards[zone]?.links.some((l) => l.site === id && l.holder === you)
   const options = actions(g, t.id)
   return (
     <Modal title={t.name} onClose={close} className="target-modal">
@@ -457,9 +464,11 @@ export function TargetDetails({
               {residentPass(g, t)
                 ? (t.invitedUntil ?? 0) > g.time
                   ? 'Pozvánka · ' + left(t.invitedUntil!, g.time)
-                  : building === 1
-                    ? 'Místní azyl'
-                    : 'Tichá dohoda'
+                  : connection(g, t)
+                    ? 'Tvůj spoj · volný průchod'
+                    : building === 1
+                      ? 'Místní azyl'
+                      : 'Tichá dohoda'
                 : g.ally?.botId === guard.id
                   ? 'Dohoda aktivní · ' + left(g.ally.until, g.time)
                   : 'Uzavři dohodu nebo vyhraj souboj'}
@@ -493,6 +502,29 @@ export function TargetDetails({
         </span>
         <span className="cash">{money(g.money)}</span>
       </div>
+      {paused && (
+        <div className="rotation">
+          Máš tu spoj. Přeladěním přesuneš příjem i průchod přes hlídku do této čtvrti.
+          <button
+            className="text-button cash"
+            data-retune={zone}
+            onClick={() => commit(tune(g, zone), 'Aktivní čtvrť · ' + t.district)}
+          >
+            <Radio size={15} />
+            Přeladit na {t.district}
+          </button>
+        </div>
+      )}
+      {connection(g, t) && (
+        <div className="rotation">
+          Tvůj spoj tě pustí přes hlídku.{' '}
+          {locked
+            ? 'Pro vstup ještě potřebuješ silnější dekodér.'
+            : access
+              ? 'Vzorky dat využiješ na burze nebo ve výzkumu.'
+              : 'Průnik ti dočasně otevře přístup k datům, trezoru a těžbě.'}
+        </div>
+      )}
       {locked && (
         <button className="text-button briefing amber" onClick={() => go('software')}>
           <ShieldAlert size={16} />

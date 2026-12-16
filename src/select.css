@@ -172,12 +172,15 @@ button.gl-select[aria-expanded='true']::before {
   border: 1px solid #58767b;
 }
 .gl-option span {
+  flex: 1 0 46%;
   overflow-wrap: anywhere;
 }
 .gl-option small {
   margin-left: auto;
   color: #accac8;
-  white-space: nowrap;
+  text-align: right;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .gl-option[aria-selected='true'] {
   color: var(--green);
@@ -273,4 +276,11 @@ input[type='search']::-webkit-search-cancel-button {
   .pager .gl-select {
     min-width: 93px;
   }
+}
+.gl-hint {
+  padding: 8px 11px 2px;
+  color: #b9d1da;
+  font:
+    450 12px/1.45 'Inter Variable',
+    sans-serif;
 }

@@ -21,6 +21,12 @@ import {
 } from 'lucide-react'
 import {
   canMove,
+  crews,
+  fieldModules,
+  routePartner,
+  direct,
+  reach,
+  split,
   coordinate,
   distance,
   dive,
@@ -68,8 +74,11 @@ const tiles = {
 function poly(line: number[]) {
   return line.map((n) => ((n % width) + 0.5) * 100 + ',' + (Math.floor(n / width) + 0.5) * 100).join(' ')
 }
-export function Expedition() {
-  const { g, commit, open } = useGame()
+export function Expedition({ startSite }: { startSite?: string } = {}) {
+  const { g, commit, open, go } = useGame()
+  const choices = crews(g)
+  const [selected, setSite] = useState(startSite ?? '')
+  const withSite = choices.find((c) => c.site === selected)?.site ?? ''
   const [hold, setHold] = useState(false),
     [quit, setQuit] = useState(false)
   const s = g.deep,
@@ -144,10 +153,49 @@ export function Expedition() {
             {money(last.money)} · +{last.rep} REP
           </div>
         )}
+        <div className="under-team">
+          <b>Vyrazit s parťákem</b>
+          {choices.length > 0 ? (
+            <>
+              <p>
+                Parťák má vlastní trasu a bere čtvrtinu dolarů při úspěchu. Každé patro může z velkého balíku
+                vynést i vzorek z vašeho spoje. Ukáže se v zásobách po návratu.
+              </p>
+              <div>
+                <button className="btn small subtle" aria-pressed={!withSite} onClick={() => setSite('')}>
+                  Sólo
+                </button>
+                {choices.map((c) => (
+                  <button
+                    className="btn small subtle"
+                    key={c.site}
+                    data-escort={c.id}
+                    aria-pressed={withSite === c.site}
+                    onClick={() => setSite(c.site)}
+                  >
+                    <Avatar id={c.id} />
+                    {c.name} · {c.server} / {c.type}
+                  </button>
+                ))}
+              </div>
+              {withSite && (
+                <small>
+                  {g.lab?.installed
+                    ? fieldModules[g.lab.installed]
+                    : 'Modul z laboratoře můžeš parťákovi půjčit před vstupem.'}
+                </small>
+              )}
+            </>
+          ) : (
+            <button className="text-button" onClick={() => go('home')}>
+              Sdílej spoj na mapě a vezmi s sebou parťáka <ArrowRight size={14} />
+            </button>
+          )}
+        </div>
         <h3>Vyber výbavu a vstup</h3>
         <div className="loadouts">
           {(Object.keys(kits) as Kit[]).map((id, i) => (
-            <button key={id} data-kit-run={id} onClick={() => action(dive(g, id))}>
+            <button key={id} data-kit-run={id} onClick={() => action(dive(g, id, withSite))}>
               <b>
                 0{i + 1} / {kits[id].name}
                 <ArrowRight size={14} />
@@ -164,6 +212,10 @@ export function Expedition() {
     value = prize(d)
   const escaped = east(f.player)
   const ahead = scout(g)
+  const e = d.escort
+  const teammate = g.bots.find((b) => b.id === e?.id)
+  const delivery = g.targets.find((t) => t.id === e?.site)
+  const route = routePartner(g, d)
   const exits = f.tiles.flatMap((t, i) => (t === 'gate' ? [coordinate(i)] : []))
   const express = f.express
   const locked = escaped || !f.steps
@@ -205,13 +257,14 @@ export function Expedition() {
           <div className="grid-field">
             <svg viewBox="0 0 600 500" preserveAspectRatio="none" aria-hidden>
               <polyline points={poly(f.trail)} stroke="#ff9f69" strokeDasharray="9 7" />
+              {e && <polyline points={poly(e.path)} stroke="#b899ff" strokeDasharray="4 5" />}
               <polyline points={poly(f.path)} stroke="#39cbbf" />
             </svg>
             {f.tiles.map((t, i) => {
               const here = f.player === i,
                 enemy = f.rival === i,
                 Icon = here ? Navigation : enemy ? Crosshair : icons[t]
-              const label = here ? 'Ty' : enemy ? 'Rival' : tileLabel(d, i)
+              const label = here ? 'Ty' : enemy ? 'Rival' : e?.at === i ? 'Parťák' : tileLabel(d, i)
               const jump = canMove(d, i) && distance(f.player, i) === 2
               return (
                 <button
@@ -219,6 +272,8 @@ export function Expedition() {
                   data-cell={i}
                   data-tile={t}
                   data-self={here || undefined}
+                  data-mate={e?.at === i || undefined}
+                  data-aim={route === i || undefined}
                   data-enemy={enemy || undefined}
                   data-off={(t === 'cell' && (express || east(f.rival))) || undefined}
                   data-warn={(next === i && !hold) || undefined}
@@ -236,6 +291,47 @@ export function Expedition() {
               )
             })}
           </div>
+          {e && teammate && delivery && (
+            <div className="under-team" data-team={e.id}>
+              <b>
+                <Avatar id={e.id} />
+                {teammate.name} · {coordinate(e.at)} {route >= 0 && !locked ? '→ ' + coordinate(route) : ''}
+              </b>
+              {!locked && (
+                <>
+                  <p>
+                    Nejdřív seber kořist ty, pak jde {teammate.name} a nakonec {foe.name}. Můžeš změnit další
+                    krok parťáka.
+                  </p>
+                  <div>
+                    <button
+                      className="btn small subtle"
+                      aria-pressed={e.order === undefined}
+                      onClick={() => commit(direct(g, null))}
+                    >
+                      Auto
+                    </button>
+                    {reach(d).map((n) => (
+                      <button
+                        key={n}
+                        className="btn small subtle"
+                        data-order={n}
+                        aria-pressed={e.order === n}
+                        onClick={() => commit(direct(g, n))}
+                      >
+                        {coordinate(n)} · {tiles[f.tiles[n]]}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <small>
+                {delivery.specialty} · vzorky {e.samples} · podíl pro {teammate.name} {money(split(d))} · tvůj{' '}
+                {money(value.money)}
+              </small>
+              {e.module && <small>{fieldModules[e.module]}</small>}
+            </div>
+          )}
           <div className="depth-note" role="status">
             {f.memo || 'Přesun na ' + coordinate(f.player) + '. Pokračuj k pravému okraji.'}
           </div>

@@ -1,3 +1,4 @@
+import { newPulse } from './pulse.ts'
 import { cooling, profiles } from './rig.ts'
 import type { Mix } from './sound.ts'
 import { newGame, SERVER_COUNT, type Game } from './game.ts'
@@ -42,6 +43,7 @@ export function restore(): Save | null {
       game.tasks.some((t) => !Number.isFinite(t.end) || t.end <= game.time)
     )
       return null
+    game.pulse ??= newPulse(game)
     const rig = game.rig
     if (
       rig &&

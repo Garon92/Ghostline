@@ -8,7 +8,12 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'districts', test: /[\/]src[\/](catalog|letters|echoes)\.ts$/ },
+            { name: 'districts', test: /[\\/]src[\\/](catalog|letters|echoes|memories)\.ts$/ },
+            {
+              name: 'soundscape',
+              test: /[\\/]src[\\/](synth|score|fx|ambience|carrier|sound|soundEvents)\.ts$/,
+            },
+            { name: 'glyphs', test: /node_modules[\\/]lucide-react[\\/]/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
           ],
         },

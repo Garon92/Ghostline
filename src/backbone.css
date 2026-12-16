@@ -440,3 +440,23 @@
     animation: none;
   }
 }
+.bb-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  border-left: 3px solid #61dac2;
+  padding: 10px 12px;
+  background: linear-gradient(100deg, #123d3a, #0a1f26);
+}
+.bb-action b {
+  font-size: 15px;
+  color: #dcffff;
+}
+.bb-action .btn,
+.bb-status .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+}

@@ -460,3 +460,186 @@
   flex-basis: 100%;
   font-size: 11.5px;
 }
+.clan-local {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  font: 550 12px var(--mono);
+  padding-top: 7px;
+  display: grid;
+  gap: 4px;
+}
+.clan-local button {
+  gap: 6px;
+  justify-content: flex-start;
+  color: var(--steel);
+  min-height: 31px;
+}
+.clan-local button:hover {
+  color: #b4ffed;
+}
+.clan-local strong {
+  margin-left: auto;
+  color: var(--green);
+}
+.clan-local small {
+  font-size: 11.5px;
+}
+.clan-council {
+  display: grid;
+  gap: 13px;
+  border-left: 2px solid #34706e;
+  container-type: inline-size;
+}
+.clan-council p {
+  line-height: 1.55;
+}
+.clan-council h3 {
+  flex-wrap: wrap;
+}
+.clan-council > p {
+  color: var(--dim);
+  font-size: 12px;
+}
+.clan-pacts,
+.clan-votes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.clan-votes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.clan-votes article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px;
+  background: linear-gradient(154deg, color-mix(in srgb, var(--flag) 6%, #08151b), #061119);
+  border: 1px solid color-mix(in srgb, var(--flag) 22%, #08151b);
+  border-top-color: var(--flag);
+}
+.clan-votes article > b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--flag);
+  font-size: 14px;
+}
+.clan-votes article > span {
+  font: 550 12px/1.5 var(--mono);
+  color: var(--green);
+}
+.clan-votes article > p {
+  flex: 1;
+}
+.clan-council .gl-select {
+  width: 100%;
+  min-width: 0;
+}
+.clan-envoy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.clan-envoy .clan-face {
+  font-weight: 550;
+  font-size: 14px;
+}
+.clan-envoy p {
+  flex: 1 1 270px;
+  color: #c7d7d9;
+}
+.clan-envoy b {
+  font: 600 13px var(--mono);
+  color: var(--green);
+}
+@container (max-width:665px) {
+  .clan-votes,
+  .clan-pacts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clan-envoy {
+    gap: 8px;
+  }
+  .clan-votes article {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+}
+.clan-council .clan-thanks {
+  color: var(--amber);
+}
+.clan-votes .gl-select > small {
+  display: none;
+}
+@container (max-width:820px) {
+  .clan-pacts .gl-select > small {
+    display: none;
+  }
+}
+.clan-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 9px 0;
+}
+.clan-profile .clan-tag {
+  margin: 0;
+  gap: 6px;
+}
+.clan-profile small,
+.clan-votes article small {
+  color: #b4cbd0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.clan-head,
+.clan-legend,
+.clan-jump {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #adc3ca;
+  font: 500 12px var(--mono);
+}
+.clan-head span:first-child {
+  margin-right: auto;
+}
+.clan-head {
+  font-size: 11px;
+}
+.clan-legend {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 7px 0 11px;
+}
+.clan-legend b {
+  color: var(--amber);
+  margin-right: 5px;
+}
+.clan-jump {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.clan-jump p {
+  flex: 1 1 270px;
+  line-height: 1.5;
+}
+.clan-team {
+  scroll-margin-top: 110px;
+}
+.clan-explain summary {
+  cursor: pointer;
+  color: var(--steel);
+  font: 500 12px/1.5 var(--mono);
+}
+.clan-explain p {
+  margin-top: 5px;
+}
+.clan-operative > small {
+  font-size: 12px;
+  max-width: 100px;
+  overflow-wrap: anywhere;
+}

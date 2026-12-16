@@ -1,3 +1,6 @@
+import { Wayfinding } from './Routes'
+import { coverFor } from './pulse'
+import { Whispers } from './Memory'
 import { mailReady } from './street'
 import { City } from './City'
 import { Recordings } from './Receiver'
@@ -177,6 +180,7 @@ function Warning() {
     pending ||
     (g.ally && g.ally.until <= t.at ? g.upgrades.firewall : defense(g)) >= t.power ||
     g.shieldUntil > t.at
+  const backup = coverFor(g, t.botId)
   const late = g.time + a.duration > t.at
   const ready = !blocked(g, 'bastion')
   return (
@@ -192,9 +196,11 @@ function Warning() {
             ? 'Štít se aktivuje včas.'
             : safe
               ? 'Obrana útok zastaví.'
-              : late
-                ? 'Běžný štít už to nestihne.'
-                : a.disabled || 'Peníze v peněžence jsou v ohrožení.'}
+              : backup
+                ? backup.name + ' za tebe může zasáhnout. Pokud mu zbude krytí, utratí jedno.'
+                : late
+                  ? 'Běžný štít už to nestihne.'
+                  : a.disabled || 'Peníze v peněžence jsou v ohrožení.'}
         </div>
       </div>
       {!safe && (
@@ -233,13 +239,13 @@ function Content({ page, section, item }: Route) {
     case 'home':
       return <Dashboard />
     case 'city':
-      return <City section={section} />
+      return <City section={section} item={item} />
     case 'network':
       return <Network initialFilter={section} />
     case 'hackers':
       return <Hackers />
     case 'market':
-      return <Market initialCategory={section} />
+      return <Market initialCategory={section} initialDealer={item} />
     case 'processes':
       return <Processes />
     case 'ranking':
@@ -316,6 +322,7 @@ export function App() {
     return true
   }
   function go(p: Page, section?: string, item?: string) {
+    if (page === 'home' && p !== 'home' && g.memories) g.memories.dismissed = g.memories.seq
     setMenu(false)
     setTarget('')
     const hash = [p, section, item]
@@ -511,6 +518,7 @@ export function App() {
           )}
           {!target && <Warning />}
           {g.duel && <DuelReminder />}
+          <Wayfinding page={page} section={route.section} />
           <Content key={[page, route.section, route.item].join('/')} {...route} />
         </div>
 
@@ -524,6 +532,7 @@ export function App() {
           </button>
         </footer>
       </main>
+      {page !== 'home' && !target && !paused && !menu && !notice && <Whispers />}
       {target ? (
         <TargetDetails key={target} id={target} close={() => setTarget('')}>
           <Warning />

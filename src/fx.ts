@@ -42,6 +42,12 @@ export type Cue =
   | 'normal'
   | 'hot'
   | 'cooled'
+  | 'incoming'
+  | 'route'
+  | 'split'
+  | 'rival'
+  | 'retune'
+  | 'counter'
   | Op
   | `start-${Op}`
 export const interfaceCues = new Set<Cue>([
@@ -189,6 +195,55 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
       case 'shield':
         hum(98, 146, 0.92)
         line([50, 57, 65, 69], 0.072, 0.96, 0.092)
+        break
+      // World events sit below the warnings, with open intervals for ownership.
+      case 'incoming':
+        // A narrow radio gate and two syllables over a fading carrier.
+        air(t, 1840, 780, 0.085, 0.28, -0.07, 2.2, 0.012)
+        tone(t + 0.019, 522, 0.068, 0.19, 'triangle', -0.08, 0.013, 587, 0.042)
+        tone(t + 0.13, 784, 0.074, 0.32, 'sine', 0.09, 0.015, 740, 0.096)
+        air(t + 0.268, 1340, 580, 0.063, 0.11, 0.1, 1.6, 0.014)
+        break
+      case 'route':
+        // The approaching ping resolves to a short, centered lock.
+        tone(t, hz(52), 0.08, 0.32, 'sine', -0.23, 0.009, hz(57), 0.064)
+        air(t + 0.068, 1170, 380, 0.068, 0.125, 0.09)
+        tone(t + 0.084, hz(62), 0.081, 0.47, 'triangle', 0.12, 0.009)
+        tone(t + 0.088, hz(50), 0.05, 0.52, 'sine', 0, 0.017)
+        break
+      case 'split':
+        // A single note branches out into two distinct stereo paths.
+        tone(t, hz(62), 0.068, 0.31, 'sine', 0, 0.012)
+        tone(t + 0.058, hz(62), 0.067, 0.55, 'sine', -0.52, 0.024, hz(57), 0.113)
+        tone(t + 0.069, hz(62), 0.064, 0.55, 'sine', 0.52, 0.024, hz(69), 0.113)
+        tone(t + 0.19, hz(76), 0.03, 0.29, 'sine', 0, 0.013)
+        break
+      case 'rival':
+        air(t, 1060, 196, 0.073, 0.41, 0.18, 1.4, 0.017)
+        tone(t, hz(58), 0.086, 0.36, 'triangle', 0.1, 0.014, hz(57), 0.095)
+        tone(t + 0.124, hz(51), 0.095, 0.59, 'sine', -0.08, 0.013, hz(45), 0.17)
+        tone(t + 0.129, hz(63), 0.036, 0.44, 'triangle', -0.12, 0.018, hz(57), 0.17)
+        break
+      case 'retune':
+        // Pass a distant station before the new band comes into focus.
+        air(t, 320, 2360, 0.117, 0.55, -0.36, 1.8, 0.105)
+        tone(t + 0.051, 406, 0.049, 0.24, 'sine', -0.24, 0.032, 640, 0.132)
+        air(t + 0.13, 2060, 410, 0.084, 0.48, 0.34, 1.55, 0.063)
+        tone(t + 0.21, 336, 0.068, 0.55, 'sine', 0.14, 0.024, hz(65), 0.059)
+        tone(t + 0.243, hz(72), 0.038, 0.48, 'sine', -0.14, 0.026)
+        break
+      case 'counter':
+        // Two runners trading the lead, closer together with each pass.
+        for (const [dt, pitch, pan] of [
+          [0, 52, -0.35],
+          [0.087, 55, 0.35],
+          [0.16, 59, -0.28],
+          [0.218, 62, 0.28],
+        ]) {
+          const note = hz(pitch)
+          tone(t + dt, note * 1.38, 0.079, 0.174, 'triangle', pan, 0.006, note, 0.026)
+          air(t + dt, 1320, 520, 0.046, 0.075, pan, 1.2, 0.005)
+        }
         break
       case 'threat':
         for (const dt of [0, 0.28, 0.66]) {

@@ -1,3 +1,4 @@
+import { LiveCity } from './LiveCity'
 import { DaybreakLink } from './Dawn'
 import { HomeCity } from './City'
 import { Select } from './Select'
@@ -315,6 +316,7 @@ export function Dashboard() {
   const active = g.targets.filter((t) => t.accessUntil > g.time).sort((a, b) => b.accessUntil - a.accessUntil)
   return (
     <div className="dash">
+      <LiveCity />
       <Featured />
       <HomeCity />
       <DaybreakLink home />

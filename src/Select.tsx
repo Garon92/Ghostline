@@ -7,6 +7,7 @@ import './select.css'
 type Option = { value: string; label: string; detail?: string; searchText?: string }
 type Props = {
   label: string
+  hint?: string
   value: string
   items: Option[]
   onChange: (value: string) => void
@@ -29,7 +30,7 @@ function anchor(trigger: HTMLElement, menu: HTMLElement, list: HTMLElement) {
     const minX = offsetLeft + 8
     const minY = offsetTop + 8
     const maxY = offsetTop + height - 8
-    const w = Math.min(width - 16, Math.max(rect.width, 240))
+    const w = Math.min(width - 16, Math.max(rect.width, menu.hasAttribute('data-detail') ? 364 : 240))
     menu.style.width = w + 'px'
     const above = rect.top - minY - 5
     const below = maxY - rect.bottom - 5
@@ -63,7 +64,7 @@ function anchor(trigger: HTMLElement, menu: HTMLElement, list: HTMLElement) {
   }
 }
 
-export function Select({ label, value, items, onChange, 'data-action': action }: Props) {
+export function Select({ label, hint, value, items, onChange, 'data-action': action }: Props) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -77,7 +78,7 @@ export function Select({ label, value, items, onChange, 'data-action': action }:
   const current = items.find((o) => o.value === value)
   const filterable = items.length > 9 || query.length > 0
   const q = normalize(query.trim())
-  const rows = q ? items.filter((o) => normalize(o.searchText ?? o.label).includes(q)) : items
+  const rows = q ? items.filter((o) => normalize(o.label + ' ' + (o.searchText ?? '')).includes(q)) : items
   const index = Math.max(
     0,
     rows.findIndex((o) => o.value === active),
@@ -198,7 +199,12 @@ export function Select({ label, value, items, onChange, 'data-action': action }:
       </button>
       {open &&
         createPortal(
-          <div className="gl-menu" ref={menu} onKeyDown={keys}>
+          <div
+            className="gl-menu"
+            data-detail={items.some((o) => o.detail) || undefined}
+            ref={menu}
+            onKeyDown={keys}
+          >
             <div className="gl-title" aria-hidden>
               {label}
               <small>
@@ -206,6 +212,7 @@ export function Select({ label, value, items, onChange, 'data-action': action }:
                 {q && ' / ' + items.length}
               </small>
             </div>
+            {hint && <div className="gl-hint">{hint}</div>}
             {filterable && (
               <label className="gl-search">
                 <Search size={15} aria-hidden />
@@ -225,8 +232,9 @@ export function Select({ label, value, items, onChange, 'data-action': action }:
                     const text = e.target.value
                     setQuery(text)
                     setActive(
-                      items.find((o) => normalize(o.searchText ?? o.label).includes(normalize(text.trim())))
-                        ?.value ?? '',
+                      items.find((o) =>
+                        normalize(o.label + ' ' + (o.searchText ?? '')).includes(normalize(text.trim())),
+                      )?.value ?? '',
                     )
                   }}
                 />

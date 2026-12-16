@@ -1,7 +1,10 @@
+import { Select } from './Select'
 import { useId, useState, type CSSProperties } from 'react'
 import { Gavel, Trophy, Clock3, Boxes, RadioTower, History, Check, Plus, ChevronRight } from 'lucide-react'
 import {
   artifacts,
+  swaps,
+  barter,
   series,
   groups,
   grades,
@@ -500,6 +503,74 @@ function Results() {
   )
 }
 
+function Collectors() {
+  const { g, commit, open } = useGame(),
+    a = g.auction!
+  const [pick, set] = useState(-1)
+  const [more, show] = useState(false)
+  const items = artifacts.filter((x) => a.owned[x.id] > (a.equipped === x.id ? 1 : 0))
+  const give = items.find((x) => x.id === pick) ?? items[0]
+  if (!a.owned.some(Boolean)) return null
+  const offers = give ? swaps(g, give.id) : []
+  return (
+    <section className="panel sr-inset sr-collect">
+      <h3>Mezi sběrateli</h3>
+      <p>
+        Vyměň vlastní kus za chybějící. Opustí tvoji sadu a přejde do cizí sbírky. U vzácnějšího kusu pomůže
+        nahrávka nebo uzavřený příběh ze čtvrti, kterou nabízíš. Parťák s místním spojem nebo přítel dá
+        nejlepší cenu. Vystavený kus ti zůstane.
+      </p>
+      {give ? (
+        <>
+          <Select
+            label="Nabídnout sběratelům"
+            value={String(give.id)}
+            items={items.map((x) => ({
+              value: String(x.id),
+              label: x.name,
+              detail: series[x.set].name + ' · ' + a.owned[x.id] + '×',
+            }))}
+            onChange={(v) => {
+              set(Number(v))
+              show(false)
+            }}
+          />
+          {offers.slice(0, more ? offers.length : 3).map((o) => (
+            <div key={o.item + '-' + o.id}>
+              <button onClick={() => open(o.id)}>
+                <Avatar id={o.id} />
+                {o.name}
+              </button>
+              <span>
+                <b>{artifacts[o.item].name}</b>
+                <small>
+                  {o.why} · {series[artifacts[o.item].set].name}
+                </small>
+              </span>
+              <button
+                className="btn small"
+                disabled={g.money < o.price}
+                onClick={() => commit(barter(g, o.id, o.offer, o.item, o.price), 'Směna dokončena.')}
+                data-barter={o.id}
+              >
+                Vyměnit {o.price ? ' · doplatit ' + money(o.price) : '1 za 1'}
+              </button>
+            </div>
+          ))}
+          {!offers.length && <p>Zatím žádná shoda. Další kusy přibývají sběratelům po skončení dražeb.</p>}
+          {offers.length > 3 && (
+            <button className="text-button" onClick={() => show(!more)}>
+              {more ? 'Sbalit' : 'Všechny nabídky · ' + offers.length}
+            </button>
+          )}
+        </>
+      ) : (
+        <p>Poslední vystavený kus nelze nabídnout. Vyber jiný do vitríny nebo získej další kopii.</p>
+      )}
+    </section>
+  )
+}
+
 export function Saleroom() {
   const { g, commit } = useGame()
   const a = g.auction
@@ -552,6 +623,7 @@ export function Saleroom() {
       </div>
       <Agent />
       <Collection />
+      <Collectors />
       <Results />
     </div>
   )

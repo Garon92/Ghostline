@@ -1,3 +1,4 @@
+import { Escrow } from './Contracts'
 import { Select } from './Select'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -410,8 +411,11 @@ function AccountCard({
         <small className="bank-condition">
           {reason}
           {((serverAction && !servers.length) || (id === 'kvant' && !project)) && (
-            <button className="text-button" onClick={() => go(serverAction ? 'network' : 'software')}>
-              {serverAction ? 'Servery' : 'Software'} <ArrowRight size={13} />
+            <button
+              className="text-button"
+              onClick={() => (serverAction ? go('network') : go('software', 'lab'))}
+            >
+              {serverAction ? 'Vybrat server' : 'Zahájit výzkum'} <ArrowRight size={13} />
             </button>
           )}
         </small>
@@ -507,6 +511,15 @@ function History() {
 
 const modes = ['Vložit do banky', 'Vybrat z banky', 'Mezi účty']
 const actions = ['Vložit', 'Vybrat', 'Převést']
+const purposes: [Account, string][] = [
+  ['kobalt', 'Spořit +10 %'],
+  ['bastion', 'Zapnout štít'],
+  ['mlha', 'Snížit stopu'],
+  ['rift', 'Prodloužit těžbu'],
+  ['most', 'Udržet přístup'],
+  ['kvant', 'Zrychlit výzkum'],
+  ['index', 'Koupit vzorky'],
+]
 const allBanks: Account[] = ['bank', ...partners]
 export function Bank({ initialBank, initialTarget }: { initialBank?: string; initialTarget?: string } = {}) {
   const { g, commit, go, open } = useGame()
@@ -586,6 +599,14 @@ export function Bank({ initialBank, initialTarget }: { initialBank?: string; ini
           </small>
           <strong className="steel">{money(bankTotal(g))}</strong>
         </div>
+      </div>
+      <div role="group" className="bank-goals" aria-label="Najít službu podle účelu">
+        {purposes.map(([id, label]) => (
+          <button key={id} aria-pressed={focus === id} onClick={() => show(id)}>
+            {label}
+            <ArrowRight size={13} />
+          </button>
+        ))}
       </div>
       <section className="panel bank-transfer" ref={form}>
         <PanelTitle icon={ArrowRightLeft} extra={<small className="cash">Bez poplatku</small>}>
@@ -681,7 +702,16 @@ export function Bank({ initialBank, initialTarget }: { initialBank?: string; ini
             </button>
           </form>
           <small className={Number(amount) > total ? 'amber' : ''}>
-            K dispozici · {money(total)}
+            {valid
+              ? 'Po převodu · ' +
+                names[from] +
+                ' ' +
+                money(total - Number(amount)) +
+                ' → ' +
+                names[to] +
+                ' ' +
+                money(balance(g, to) + Number(amount))
+              : 'K dispozici · ' + money(total)}
             {!total
               ? from === 'money'
                 ? ' · Peněženka je prázdná.'
@@ -692,10 +722,34 @@ export function Bank({ initialBank, initialTarget }: { initialBank?: string; ini
                   ? ' · Zadej celé dolary od $1.'
                   : ''}
           </small>
-          <p>Platíš z peněženky. Všechny účty chrání peníze před útoky i pokutami.</p>
+          <p>
+            {to === 'money'
+              ? 'Peníze můžeš hned utratit. V peněžence jsou zranitelné při útoku.'
+              : to === 'bank'
+                ? 'Peníze na všech účtech jsou v bezpečí před útoky i pokutami.'
+                : to === 'kobalt'
+                  ? 'Pro výnos musíš po převodu vklad ještě uzamknout.'
+                  : 'Po převodu na účet ' +
+                    names[to] +
+                    ' můžeš zvlášť zaplatit za službu „' +
+                    offers[to].title +
+                    '“. '}
+          </p>
         </div>
       </section>
+      <Escrow bank scroll={initialBank === 'escrow'} />
       <div className="bank-directory" ref={directory}>
+        <p className="bank-steps">
+          <span className={focus && isOpen(g, focus) ? 'cash' : ''}>
+            {focus && isOpen(g, focus) ? 'Účet otevřen' : 'Účet zdarma'}
+          </span>
+          <ArrowRight size={13} />
+          <span className={focus && balance(g, focus) > 0 ? 'cash' : ''}>
+            {focus && balance(g, focus) > 0 ? money(balance(g, focus)) : 'Vklad'}
+          </span>
+          <ArrowRight size={13} />
+          {focus === 'kobalt' ? 'Uzamčení' : focus === 'bank' ? 'Rezerva' : 'Aktivace služby'}
+        </p>
         <div className="bank-filter">
           <label>
             <Search size={16} />

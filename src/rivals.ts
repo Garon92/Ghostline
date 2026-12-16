@@ -1,3 +1,5 @@
+import { remember } from './memories.ts'
+import { witness } from './pulse.ts'
 import type { Bot, Game, Style, Target, Tone } from './game.ts'
 
 export const timestamp = (seconds: number) => Math.round(seconds * 1e6) / 1e6
@@ -29,6 +31,7 @@ export interface Duel extends Omit<DuelOffer, 'disabled'> {
   yours: number
   theirs: number
   hint: string
+  reader?: string
   // The prediction and the hidden move are committed together before the player's choice.
   pending: Move
 }
@@ -98,6 +101,7 @@ export function partner(g: Game, id: string, duration: PactTerm = 120): string |
   g.money -= offer.cost
   b.money += offer.cost
   b.grudge = 0
+  witness(g, b.id, 'pact', g.targets.find((t) => t.id === b.holding)?.name ?? '')
   g.ally = { botId: id, until: timestamp(g.time + duration) }
   if (g.threat?.botId === id) g.threat = null
   log(g, 'success', `${b.name} přijal dohodu na ${duration} s (−$${offer.cost}). ${offer.benefit}`)
@@ -232,6 +236,13 @@ export function settle(g: Game, result: DuelResult['result']) {
   const b = g.bots.find((x) => x.id === d.botId)!
   g.duel = null
   g.lastDuel = { ...d, result }
+  if (result !== 'draw')
+    witness(
+      g,
+      b.id,
+      result === 'win' ? 'beat' : 'lost',
+      g.targets.find((t) => t.id === b.holding)?.name ?? '',
+    )
   b.retryAt = timestamp(g.time + (result === 'win' ? 120 : result === 'draw' ? 30 : 60))
   if (result === 'win') {
     g.money += d.stake + d.money
@@ -268,6 +279,28 @@ export function settle(g: Game, result: DuelResult['result']) {
       )
     }
   }
+}
+
+// A feud is actionable intel once per duel. Neither contact nor player
+// can change the pending move after a prediction has been committed.
+export function insider(g: Game, id: string) {
+  const p = g.pulse
+  if (!p || g.duel?.reader) return
+  return g.bots.find(
+    (b) => b.id !== id && p.debts[b.id] > 0 && (p.rifts[id] === b.id || p.rifts[b.id] === id),
+  )
+}
+export function readMove(g: Game, id: string, round: number) {
+  const d = g.duel,
+    p = g.pulse
+  if (!d || !p || d.rounds.length !== round) return 'Kolo už skončilo.'
+  const partner = insider(g, d.botId)
+  if (!partner || partner.id !== id) return 'Tenhle kontakt už nemůže zasáhnout.'
+  p.debts[id]--
+  d.reader = id
+  d.hint = partner.name + ' poznává tah · ' + title(d.pending) + ' (jistota 100 %)'
+  remember(g, id, 'read', g.bots.find((b) => b.id === d.botId)!.name)
+  return null
 }
 
 export function play(g: Game, you: Move): string | null {

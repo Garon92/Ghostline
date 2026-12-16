@@ -1,0 +1,342 @@
+.pathline,
+.index-toggle,
+.path-back,
+.path-next,
+.path-purpose b,
+.index-title,
+.index-controls,
+.index-controls label,
+.index-controls > div {
+  display: flex;
+  align-items: center;
+}
+.pathline {
+  margin: 0 0 var(--gap);
+  gap: 10px 14px;
+  padding: 12px 15px;
+  position: relative;
+  background: linear-gradient(120deg, #0e2029, #081219);
+  border: 1px solid #293f48;
+  box-shadow: inset 2px 0 #598c9c;
+  min-width: 0;
+}
+.pathline button,
+.pc-live .index-toggle,
+.index-controls button {
+  font: 550 12px/1.35 var(--mono);
+  letter-spacing: 0;
+  border: 1px solid #304851;
+  gap: 7px;
+  min-height: 34px;
+  background: #10232b;
+  color: #b8d5df;
+  padding: 6px 10px;
+}
+.pathline button:hover,
+.pc-live .index-toggle:hover,
+.index-controls button:hover,
+.index-controls [aria-pressed='true'] {
+  color: #a1ffef;
+  border-color: #68dcca;
+  background: #14332f;
+}
+.pathline .path-back {
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  color: #90b6c4;
+}
+.pathline .path-next {
+  border-width: 0 0 1px;
+  border-color: #335853;
+  background: none;
+  color: #82e8d5;
+  padding-inline: 0;
+  text-align: left;
+  max-width: 225px;
+}
+.path-purpose {
+  flex: 1;
+  min-width: 0;
+  font:
+    450 13px/1.46 'Inter Variable',
+    sans-serif;
+  color: #b7cfd5;
+  padding-left: 17px;
+  border-left: 1px solid #284149;
+}
+.path-purpose b {
+  gap: 7px;
+  font: 600 14px/1.3 var(--mono);
+  color: #e0f6f7;
+  margin-bottom: 3px;
+}
+.path-purpose svg,
+.index-title svg {
+  color: #7eeed9;
+}
+dialog.index-panel {
+  width: min(1190px, 96vw);
+  max-width: calc(100vw - 20px);
+  background: #091820;
+  border: 1px solid #43616c;
+  max-height: 92dvh;
+  overscroll-behavior: contain;
+}
+.index-panel .inside {
+  padding: 22px;
+  display: grid;
+  min-width: 0;
+  gap: 17px;
+}
+.index-title {
+  gap: 10px;
+}
+.index-title h2 {
+  color: #e2f6f6;
+  font: 600 26px/1 'Barlow Condensed';
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.index-controls {
+  gap: 18px;
+  justify-content: space-between;
+}
+.index-controls label {
+  background: #040d12;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #344d56;
+  padding-inline: 11px;
+  color: #6b95a5;
+}
+.index-controls input {
+  border: none;
+  background: none;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 0;
+  font: 500 13px/1.35 var(--mono);
+  color: #edfefe;
+}
+.index-controls input:focus {
+  box-shadow: none;
+  outline: none;
+}
+.index-controls label:focus-within {
+  border-color: #5ac8bd;
+}
+.index-controls label button {
+  border: none;
+  background: none;
+  padding: 0;
+}
+.index-controls > div {
+  gap: 5px;
+}
+.index-items {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.index-items h3 {
+  margin: 0 0 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid #37746e;
+  color: #79e7d2;
+  font: 600 13px/1.3 var(--mono);
+}
+.index-items button {
+  width: 100%;
+  padding: 9px 6px;
+  gap: 9px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  color: #87b3c2;
+  text-align: left;
+  border-bottom: 1px solid #22363e;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.index-items button[aria-current],
+.index-items button:hover {
+  background: #102d31;
+  box-shadow: inset 2px 0 #5bc4ba;
+}
+.index-items button:hover b {
+  color: #8bf9df;
+}
+.index-items button > svg {
+  margin-top: 2px;
+  flex: none;
+}
+.index-items button > span {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+}
+.index-items b {
+  font: 550 13px var(--mono);
+  color: #d8f0f3;
+}
+.index-items small {
+  font:
+    450 12.5px/1.44 'Inter Variable',
+    sans-serif;
+  color: #aec4ce;
+}
+.index-items em {
+  color: #81dccc;
+  font: 500 11px var(--mono);
+}
+.index-items button.index-term {
+  background: #0d2028;
+  padding: 14px;
+  align-self: stretch;
+}
+.index-items .index-term small {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.index-term em {
+  margin-top: 7px;
+}
+.index-empty {
+  grid-column: 1/-1;
+  color: #c5d9de;
+  font-size: 14px;
+  padding: 14px 0;
+}
+.index-empty:not(:only-child) {
+  display: none;
+}
+@media (max-width: 1060px) {
+  .pathline {
+    gap: 10px;
+  }
+  .pathline .path-next {
+    max-width: 174px;
+  }
+  .index-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .pathline {
+    padding: 9px 12px;
+    flex-wrap: wrap;
+    gap: 9px 14px;
+  }
+  .path-purpose {
+    border-left: none;
+    padding: 0;
+    order: 4;
+    flex: 1 1 100%;
+    font-size: 12px;
+  }
+  .path-purpose b {
+    display: inline-flex;
+    font-size: 12px;
+    margin: 0 8px 0 0;
+  }
+  .path-purpose svg {
+    display: none;
+  }
+  .pathline .path-next {
+    margin-left: auto;
+    max-width: none;
+    flex: 0 1 auto;
+  }
+  .pathline button {
+    font-size: 11px;
+    gap: 5px;
+    padding: 5px 7px;
+    min-height: 29px;
+  }
+  .index-panel .inside {
+    padding: 16px;
+  }
+  .index-items {
+    gap: 10px;
+  }
+  .index-controls {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .index-controls label {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 525px) {
+  .index-items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pathline {
+    padding: 8px 10px;
+    gap: 6px 9px;
+  }
+  .pathline .path-next {
+    flex: 1;
+    justify-content: flex-end;
+    text-align: right;
+    font-size: 10px;
+  }
+  .pathline .path-back {
+    padding: 0;
+  }
+  .index-controls button {
+    font-size: 11px;
+  }
+  .path-next svg {
+    flex: none;
+  }
+  .index-controls input {
+    font-size: 12px;
+  }
+  .path-purpose {
+    font-size: 12px;
+    line-height: 1.48;
+  }
+}
+
+.path-purpose button.gl-select {
+  display: inline-flex;
+  font: 550 14px/1.35 var(--mono);
+  color: #abf8e9;
+  min-height: 0;
+  padding: 0 6px 0 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  margin: 0 12px 3px 0;
+}
+.path-purpose button.gl-select:hover {
+  color: #d9fffa;
+}
+.path-purpose .gl-select:before,
+.path-purpose .gl-select small {
+  display: none;
+}
+.path-purpose button.gl-select svg {
+  width: 14px;
+  height: 15px;
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.path-purpose:has(.gl-select) > span {
+  display: block;
+}
+@media (max-width: 760px) {
+  .path-purpose button.gl-select {
+    font-size: 12px;
+    margin: 0 7px 0 0;
+    vertical-align: middle;
+  }
+  .path-purpose:has(.gl-select) > span {
+    display: inline;
+  }
+}

@@ -392,3 +392,54 @@
     flex-wrap: wrap;
   }
 }
+
+.under-team {
+  border-left: 2px solid #b5a2ff;
+  padding: 13px 15px;
+  background: #121b2a;
+  margin: 12px 0;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.under-team b,
+.under-team > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.under-team .avatar {
+  width: 24px;
+  height: 24px;
+}
+.under-team b {
+  font: 600 14px var(--mono);
+  color: #cabaff;
+}
+.under-team p {
+  margin: 0;
+  color: #c1d2e0;
+}
+.under-team small {
+  font: 500 12px/1.5 var(--mono);
+  color: #a7bac8;
+}
+.plunge .under-team .btn.subtle[aria-pressed='false'] {
+  background: #0b1521;
+  color: #c3d4e5;
+  border: 1px solid #394f61;
+}
+.plunge .under-team .btn.subtle[aria-pressed='true'],
+.plunge .under-team .btn.subtle:enabled:hover {
+  background: #bdaaff;
+  color: #101723;
+}
+.grid-field button[data-mate] {
+  box-shadow: inset 0 0 0 2px #c5acff;
+  color: #c5acff;
+}
+.grid-field button[data-aim] {
+  border-bottom: 4px solid #c5acff;
+}

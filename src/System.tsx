@@ -115,6 +115,30 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
 
 const guide = [
   [
+    'Jak zjistím, k čemu něco je?',
+    'Pod mapou a nahoře na ostatních obrazovkách otevři Kde co je. Hledej podle činnosti nebo pojmu. Třeba u laskavosti uvidíš, kde ji získat, za co ji utratit a jak přejít do Databáze. V Podsvětí otevřeš nabídku všech míst kliknutím na název toho současného.',
+  ],
+  [
+    'Jak si získám parťáka?',
+    'Na mapě v Terminálu se rozděl o spoj. Přerušovaná čára ukazuje další tah. Po 32 sekundách ho hacker provede i bez tebe. V tlačítku s názvem čtvrti se dá hledat podle místa i jména místního hackera. Pod mapou najdeš zprávy, společné výpravy a obchod. Konzole otevře příkazový řádek.',
+  ],
+  [
+    'Co má cenu jednoho krytí?',
+    'Závisí na tom, komu jsi pomohl. Dlužník může zachránit spoj, vzít za tebe zásah do peněženky nebo nabídnout společný výpad. Své krytí můžeš utratit i za vyslance v klanu. V souboji se svým rivalem dokáže kontakt za jedno krytí přečíst jeho příští tah. Když ho využiješ teď, nebude ho mít pro další příležitost.',
+  ],
+  [
+    'Kam vede společný spoj?',
+    'Ve dvou v Propasti nejdřív táhneš ty, pak parťák a nakonec soupeř. Parťák má čtvrtinu dolarů a může na každém patře zachránit vzorek z velkého balíku. Typ vzorku určí váš spoj. Po návratu ho prodáš, směníš nebo spotřebuješ v laboratoři. Zapojený modul vybaví parťáka na začátku další výpravy.',
+  ],
+  [
+    'Jak vyjednat obchod?',
+    'Na burze otevři Přímou dohodu. Vyber člověka a účet. Zkus lepší cenu výměnou za delší termín, směnu za jiný vzorek nebo pozvání na hlídaný server. Nabídka závisí na zásobách, osobním vztahu, specializaci a místě. Přehled oboustranných rezervací a možnost předčasného doručení najdeš i v bankách.',
+  ],
+  [
+    'Co umí dílna v Páteři?',
+    'Spoj dvě sousední čtvrti. V jedné potřebuješ vlastní nebo sdílený spoj. Recepty otevře sousední budova, partner i program na disku. Spojka obsadí sousední volný uzel, Dohoda získá podíl na cizím a Zásilka dopraví program na disk. Na mapě je použiješ bez posunu cizího tahu. Ústředny umožní rozvoz do dalších čtvrtí.',
+  ],
+  [
     'Jak změním město?',
     'V Podsvětí otevři Vysílání. Každý příběh pokračuje podle tvojí volby. Po třech operacích na otevřených serverech přijde odpověď dřív. Podpora stran ovlivní příští noc. Ulice každý půlminutový takt přidávají své straně čtyři hlasy. Přínos z dalších stejných činností pro volby postupně klesá, odměny za práci zůstávají. V Síni slávy přepínáš identity a po první, třetí a šesté noci můžeš měnit zákony.',
   ],
@@ -155,7 +179,7 @@ const guide = [
     'Strop nabídky se zablokuje v peněžence. Zástupce přihazuje jen tolik, kolik je nutné. Rozdíl se po výhře vrátí. Hlídání série má vlastní rozpočet. Vystavený kus přidává reputaci a posiluje svou čtvrť, více kusů jedné série přidává další účinky.',
   ],
   [
-    'Kde začít?',
+    'Jak si vyzkouším práci na serveru?',
     'Stiskni /, napiš Nexus-01 a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu na dvě minuty. Pak smaž stopy. Přístup tím uzavřeš, těžba poběží dál.',
   ],
   [

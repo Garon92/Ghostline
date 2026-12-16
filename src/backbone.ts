@@ -1,4 +1,5 @@
 import type { Game, Op, Target } from './game.ts'
+import { tickWorkshop, type WorkshopState } from './logistics.ts'
 import { city } from './catalog.ts'
 import { categories } from './exchange.ts'
 import { admit, entryCount } from './depth.ts'
@@ -60,6 +61,7 @@ export interface BackboneState {
   service: number
   charge: number[]
   payouts: number[]
+  workshop?: WorkshopState
   lastTick: number
   last?: { at: number; service: number; text: string }
 }
@@ -154,12 +156,14 @@ export function strengthOf(g: Game) {
 
 export function knownDistricts(g: Game) {
   const visited = new Set<string>()
-  for (const t of g.targets) if (t.visits && t.district && !t.bot) visited.add(t.district)
+  const held = new Set(g.pulse?.held)
+  for (const t of g.targets) if ((t.visits || held.has(t.id)) && t.district && !t.bot) visited.add(t.district)
   for (const r of g.radioArchive?.recordings ?? []) visited.add(r.district)
   const owned = new Set([0, 1, 2, 3, ...(g.backbone?.known ?? [])])
   for (const d of districts) {
     if (
       visited.has(d.name) ||
+      g.pulse?.boards[d.id]?.links.some((l) => l.holder === 'player') ||
       g.auction?.owned[d.id] ||
       (g.clans && g.clans.territory[d.name] === g.clans.side)
     )
@@ -264,6 +268,7 @@ export function tickBackbone(g: Game) {
   if (!a || a.lastTick >= Math.floor(g.time)) return
   a.lastTick = Math.floor(g.time)
   if (a.known.length < districts.length) a.known = knownDistricts(g)
+  tickWorkshop(g)
   const grid = network(a.tiles)
   const i = a.service
   if (!grid.pairs[i] || !grid.rate) return

@@ -1,3 +1,6 @@
+import { board, personal, witness } from './pulse.ts'
+import { balance, isOpen, names, record as recordBank, writeBalance, type Purse } from './accounts.ts'
+import { sentiment } from './memories.ts'
 import type { Game } from './game'
 
 export const categories = [
@@ -44,6 +47,8 @@ export interface LimitOrder {
   time: number
 }
 interface Trade {
+  peer?: string
+  agreement?: number
   actor: string
   category: string
   side: Side
@@ -56,6 +61,8 @@ interface Trade {
   trigger?: 'stop' | 'target'
 }
 export interface ExchangeState {
+  agreements?: Agreement[]
+  receipts?: Receipt[]
   books: Record<string, Book>
   dealers: { cash: number; units: number[] }[]
   seed: number
@@ -155,7 +162,7 @@ function tradeFlow(g: Game, s: ExchangeState, time: number) {
     hacker = g.bots[j]
   if (!hacker) return
   // A tapped-out desk can be refinanced from the trader’s raid earnings.
-  if (d.cash < b.ask && !d.units[i] && time > 0) {
+  if (d.cash < b.ask && !d.units[i] && time > 0 && !s.agreements?.some((a) => a.dealer === hacker.id)) {
     const capital = Math.min(hacker.money, 3 * b.ask)
     d.cash += capital
     hacker.money -= capital
@@ -241,7 +248,12 @@ export function stock(g: Game, category?: string) {
       (n, o) => n + (o.side === 'sell' && (!category || category === o.category) ? o.remaining : 0),
       0,
     ) ?? 0
-  return Math.max(0, units - reserved)
+  const escrow =
+    g.exchange?.agreements?.reduce(
+      (sum, a) => sum + (a.kind !== 'buy' && (!category || a.category === category) ? a.amount : 0),
+      0,
+    ) ?? 0
+  return Math.max(0, units - reserved - escrow)
 }
 // The first quote belongs to the minute auction. A larger market order
 // walks the standing offers behind it. The terminal market maker always
@@ -388,6 +400,10 @@ function execute(g: Game, c: Category, side: Side, n: number, order?: LimitOrder
   b.playerFlow = (b.playerFlow ?? 0) + (buying ? n : -n)
   b.demand += buying ? n : -n
   b.volume += n
+  // The other side of a busy market notices the player's trade.
+  const seen = s.tape.find((x) => x.category === c.id && x.side !== side)
+  const contact = g.bots.find((b) => b.name === seen?.actor) ?? g.bots.find((b) => b.style === 'Makléř')
+  if (contact) witness(g, contact.id, 'trade', c.title)
   s.trades.unshift(trade)
   s.trades.length = Math.min(s.trades.length, 80)
   record(
@@ -589,4 +605,394 @@ export function tickExchange(g: Game) {
       matchOrders(g, true)
     }
   }
+  if (s.agreements?.length)
+    for (const a of s.agreements.slice()) if (a.due <= g.time) deliverAgreement(g, a.id)
+}
+
+// A personal desk is backed by the same inventory and capital that move the public tape.
+export type Kind = 'buy' | 'sell' | 'swap' | 'pass'
+type Instrument = Category['id']
+export type Proposal = {
+  dealer: string
+  kind: Kind
+  category: Instrument
+  account: Purse
+  amount: number
+  wanted?: Instrument
+  request?: number
+}
+type Terms = {
+  unit: number
+  cash: number
+  server?: string
+  receive: number
+  otherUnit: number
+  wait: number
+  extra: number
+}
+export type Agreement = Proposal & Terms & { id: number; start: number; due: number; cancelUntil: number }
+type Receipt = Agreement & { outcome: 'done' | 'cancel' | 'early'; time: number }
+export const routes: Record<Purse, { seconds: number; edge: number; focus?: Instrument }> = {
+  money: { seconds: 10, edge: 0 },
+  bank: { seconds: 16, edge: 4 },
+  kobalt: { seconds: 37, edge: 12 },
+  bastion: { seconds: 19, edge: 5, focus: 'Úkryt' },
+  mlha: { seconds: 8, edge: 1, focus: 'Prestiž' },
+  rift: { seconds: 17, edge: 5, focus: 'Těžba' },
+  most: { seconds: 12, edge: 3, focus: 'Rozcestník' },
+  kvant: { seconds: 14, edge: 4, focus: 'Archiv' },
+  index: { seconds: 21, edge: 7, focus: 'Trezor' },
+}
+const expertise: Record<Game['bots'][number]['style'], Instrument> = {
+  Těžař: 'Těžba',
+  Archivář: 'Archiv',
+  Makléř: 'Trezor',
+  Stín: 'Úkryt',
+  Strážce: 'Úkryt',
+  Kurýr: 'Rozcestník',
+  Duelant: 'Prestiž',
+  Lovec: 'Trezor',
+}
+const commodity = (key: string) => categories.find((c) => c.id === key)!
+export function preferredCategory(g: Game, id: string) {
+  const b = g.bots.find((b) => b.id === id)
+  return b ? commodity(expertise[b.style]) : categories[0]
+}
+
+export function desksFor(g: Game, c: Category) {
+  const s = exchange(g)
+  const sites = new Map(g.targets.filter((t) => !t.bot).map((t) => [t.id, t]))
+  const map = g.pulse && board(g.pulse)
+  const local = new Set(map?.links.map((l) => sites.get(l.site)?.district))
+  const idx = categories.indexOf(c)
+  return g.bots.map((bot, i) => {
+    const ledger = s.dealers[i]
+    const site = sites.get(bot.holding)
+    const nearby = !!site?.district && local.has(site.district)
+    const route = !!map?.links.some(
+      (l) => l.holder === 'player' && (l.partner === bot.id || l.site === bot.holding),
+    )
+    const trust = sentiment(g, bot.id)
+    const skilled = expertise[bot.style] === c.id
+    const native = site?.specialty === c.id
+    const friend = personal(g, bot.id)
+    const units = ledger.units[idx]
+    const score =
+      (skilled ? 6 : 0) + (native ? 4 : 0) + (nearby ? 3 : 0) + (route ? 7 : 0) + (friend ? 4 : 0) + trust * 2
+    return { bot, site, nearby, route, friend, skilled, native, trust, units, cash: ledger.cash, score }
+  })
+}
+type Contact = ReturnType<typeof desksFor>[number]
+export function rankedDesks(g: Game, c: Category, kind: Kind) {
+  return desksFor(g, c).sort((a, b) => {
+    function fit(d: Contact) {
+      const volume = kind === 'buy' ? d.units : Math.floor(d.cash / book(g, c).bid)
+      const viable = kind === 'pass' ? !!d.site && d.site.level <= g.upgrades.decoder : volume > 0
+      return (viable ? 100 : 0) + d.score + Math.min(volume, 7)
+    }
+    return fit(b) - fit(a)
+  })
+}
+
+// Compare identical cash and sample legs against the live public ladder. A pass has no cash equivalent.
+export function spotDifference(g: Game, a: Proposal & Terms) {
+  const c = commodity(a.category)
+  if (a.kind === 'buy') return instantQuote(book(g, c), c, 'buy', a.amount).amount - a.cash
+  const paid = a.amount - (a.kind === 'pass' ? 1 : 0)
+  const wanted = a.wanted ? commodity(a.wanted) : undefined
+  const replacement = wanted ? instantQuote(book(g, wanted), wanted, 'buy', a.receive).amount : 0
+  return a.cash + replacement - instantQuote(book(g, c), c, 'sell', paid).amount
+}
+
+export function directQuote(g: Game, p: Proposal) {
+  const c = commodity(p.category)
+  if (!c || !['buy', 'sell', 'pass', 'swap'].includes(p.kind) || !Object.hasOwn(routes, p.account))
+    return { error: 'Neznámý druh dohody.' } as const
+  const d = desksFor(g, c).find((x) => x.bot.id === p.dealer)
+  if (!d) return { error: 'Kontakt není k dispozici.' } as const
+  if (!Number.isSafeInteger(p.amount) || p.amount < 1)
+    return { error: 'Zadej kladný celý počet vzorků.' } as const
+  if (p.request !== undefined && (!Number.isSafeInteger(p.request) || p.request < 1))
+    return { error: 'Zadej cenu v celých dolarech.' } as const
+  const buy = p.kind === 'buy',
+    pass = p.kind === 'pass',
+    swap = p.kind === 'swap'
+  const route = routes[p.account]
+  const b = book(g, c)
+  const spread = b.ask - b.bid
+  // A negotiated sale is always below the midpoint and a purchase always above.
+  // This holds across different dealers, swaps and the subsidized Index pair.
+  const supply = buy ? d.units : Math.floor(d.cash / b.bid)
+  const bankEdge = route.edge + (route.focus === c.id ? 7 : 0)
+  const lot = p.amount >= 5 ? 4 : p.amount >= 3 ? 2 : 0
+  const edge = clamp(7 + d.score + bankEdge + lot + Math.min(supply, 8), 0, 36)
+  const room = Math.floor((spread - 1) / 2)
+  const rebate = Math.min(Math.max(0, room - 1), Math.floor((spread * edge) / 100))
+  const bestRebate = Math.min(
+    room,
+    Math.max(rebate + 1, Math.floor((spread * Math.min(48, edge + 14)) / 100)),
+  )
+  const start = buy ? b.ask - rebate : b.bid + rebate
+  const best = buy ? b.ask - bestRebate : b.bid + bestRebate
+  const proposed = p.request ?? start
+  const unit = clamp(proposed, Math.min(start, best), Math.max(start, best))
+  const extra = unit === start ? 0 : Math.ceil((35 * Math.abs(unit - start)) / Math.abs(best - start))
+  const wait = route.seconds + extra
+  const paid = p.amount - (pass ? 1 : 0)
+  const gross = paid * unit
+  const s = exchange(g)
+  const assets = s.dealers[g.bots.indexOf(d.bot)]
+  const other = swap && p.wanted ? commodity(p.wanted) : undefined
+  const ask = other ? book(g, other) : undefined
+  const otherUnit = ask ? ask.ask - Math.floor(((ask.ask - ask.bid) * edge) / 100) : 0
+  const available = other ? assets.units[categories.indexOf(other)] : 0
+  const receive = other ? Math.min(available, Math.floor(gross / otherUnit)) : 0
+  const cash = gross - receive * otherUnit
+  const server = pass ? d.site?.id : undefined
+  const terms: Terms = { unit, cash, ...(server ? { server } : {}), receive, otherUnit, wait, extra }
+  let blocked: string | null = null
+  if (!isOpen(g, p.account)) blocked = 'Otevři si účet pro vypořádání.'
+  else if (!Number.isSafeInteger(gross)) blocked = 'Částka překračuje přesnost účtu.'
+  else if (buy && p.amount > d.units) blocked = 'Na skladě zbývá ' + d.units + ' ks.'
+  else if (!buy && stock(g, c.id) < p.amount)
+    blocked = 'Chybí volné vzorky. Nakup je nebo stáhni data na serveru.'
+  else if (buy && cash > balance(g, p.account))
+    blocked = 'Na úhradu chybí $' + (cash - balance(g, p.account)) + '.'
+  else if (swap && (!other || other === c)) blocked = 'Vyber jiný druh dat.'
+  else if (swap && !available) blocked = 'Druhý vzorek není na skladě.'
+  else if (swap && !receive) blocked = 'Na směnu potřebuješ větší dávku.'
+  else if (!buy && cash > d.cash)
+    blocked = 'Protistraně chybí $' + (cash - d.cash) + '. Zmenši dávku nebo zkus směnu.'
+  else if (pass && (!d.site || d.site.level > g.upgrades.decoder))
+    blocked = 'Vyber kontakt se serverem pro svůj dekodér.'
+  else if (pass && (s.agreements?.some((a) => a.server === server) || (d.site?.invitedUntil ?? 0) > g.time))
+    blocked = 'Na tento server už máš domluvenou pozvánku.'
+  const gain = spotDifference(g, { ...p, ...terms })
+  const impact = indication(b, c, buy ? p.amount : -p.amount) - indication(b, c)
+  const signature = JSON.stringify([
+    s.serial,
+    p.dealer,
+    p.kind,
+    p.category,
+    p.account,
+    p.amount,
+    other?.id,
+    terms,
+    marketMinute(g),
+  ])
+  return {
+    error: null,
+    blocked,
+    d,
+    terms,
+    start,
+    best,
+    bankEdge,
+    available,
+    other,
+    gain,
+    impact,
+    signature,
+  } as const
+}
+
+const overflow = 'Částka překračuje přesnost účtu. Uvolni na něm místo.'
+export function signAgreement(g: Game, p: Proposal, signature: string) {
+  const q = directQuote(g, p)
+  if (q.error !== null) return q.error
+  if (q.signature !== signature) return 'Podmínky se změnily. Znovu projdi nabídku.'
+  if (q.blocked) return q.blocked
+  const s = exchange(g)
+  const desk = s.dealers[g.bots.indexOf(q.d.bot)]
+  const { receive, cash, wait } = q.terms
+  const buying = p.kind === 'buy'
+  if (!Number.isSafeInteger(balance(g, p.account) + (buying ? -cash : cash))) return overflow
+  if (buying) {
+    writeBalance(g, p.account, balance(g, p.account) - cash)
+    desk.units[categories.indexOf(commodity(p.category))] -= p.amount
+  } else {
+    desk.cash -= cash
+    if (q.other) desk.units[categories.indexOf(q.other)] -= receive
+  }
+  const start = Math.floor(g.time)
+  const due = start + wait
+  const a: Agreement = {
+    dealer: p.dealer,
+    kind: p.kind,
+    category: p.category,
+    account: p.account,
+    amount: p.amount,
+    ...(q.other ? { wanted: q.other.id } : {}),
+    ...q.terms,
+    id: ++s.serial,
+    start,
+    due,
+    cancelUntil: Math.min(due, (marketMinute(g) + 1) * 60),
+  }
+  ;(s.agreements ??= []).push(a)
+  recordBank(
+    g,
+    names[p.account] +
+      ' · úschova #' +
+      a.id +
+      ' · ' +
+      q.d.bot.name +
+      ' · ' +
+      (buying ? '$' + cash : p.amount + ' ks ' + p.category) +
+      '.',
+  )
+  return null
+}
+
+export function shortcut(g: Game, a: Agreement) {
+  if (a.start + a.extra > g.time) return null
+  if (personal(g, a.dealer)) return 'friend'
+  const held = g.bots.find((b) => b.id === a.dealer)?.holding
+  if (
+    g.pulse &&
+    board(g.pulse).links.some((l) => l.holder === 'player' && (l.partner === a.dealer || l.site === held))
+  )
+    return 'map'
+  if (g.life?.favors[a.dealer]) return 'favor'
+  return null
+}
+
+export function cancelAgreement(g: Game, id: number) {
+  const s = g.exchange
+  const a = s?.agreements?.find((x) => x.id === id)
+  if (!s || !a || a.cancelUntil <= g.time) return 'Dohodu již nelze zrušit.'
+  const bot = g.bots.findIndex((b) => b.id === a.dealer)
+  const desk = s.dealers[bot]
+  if (a.kind === 'buy') {
+    const refund = balance(g, a.account) + a.cash
+    if (!Number.isSafeInteger(refund)) return overflow
+    writeBalance(g, a.account, refund)
+    desk.units[categories.indexOf(commodity(a.category))] += a.amount
+  } else {
+    desk.cash += a.cash
+    if (a.wanted) desk.units[categories.indexOf(commodity(a.wanted))] += a.receive
+  }
+  archiveAgreement(g, a, 'cancel')
+  recordBank(g, names[a.account] + ' · úschova #' + id + ' vrácena oběma stranám.')
+  return null
+}
+
+function archiveAgreement(g: Game, a: Agreement, outcome: Receipt['outcome']) {
+  const s = exchange(g)
+  s.agreements = s.agreements!.filter((x) => x.id !== a.id)
+  const history = (s.receipts ??= [])
+  history.unshift({ ...a, outcome, time: g.time })
+  history.length = Math.min(24, history.length)
+}
+
+function directFill(g: Game, a: Agreement, c: Category, side: Side, n: number, total: number) {
+  const s = exchange(g),
+    b = s.books[c.id]
+  const buy = side === 'buy'
+  const bot = g.bots.find((x) => x.id === a.dealer)!
+  const desk = s.dealers[g.bots.indexOf(bot)]
+  const quantity = buy ? n : -n
+  const i = categories.indexOf(c)
+  const trade: Trade = {
+    actor: g.name,
+    time: g.time,
+    category: c.id,
+    side,
+    amount: n,
+    price: total / n,
+    total,
+    peer: bot.name,
+    agreement: a.id,
+  }
+  if (buy) {
+    b.purchases += n
+    b.invested += total
+    if (a.kind === 'buy') desk.cash += total
+  } else {
+    const basis = unitCost(g, c, n)
+    b.invested -= basis
+    g.soldSamples[c.id] = (g.soldSamples[c.id] ?? 0) + n
+    trade.profit = total - basis
+    b.realized += trade.profit
+    desk.units[i] += n
+  }
+  b.playerFlow = (b.playerFlow ?? 0) + quantity
+  b.demand += quantity
+  b.volume += n
+  s.trades.unshift(trade)
+  s.trades.length = Math.min(80, s.trades.length)
+  s.tape.unshift({
+    actor: bot.name,
+    peer: g.name,
+    category: c.id,
+    side: buy ? 'sell' : 'buy',
+    amount: n,
+    price: total / n,
+    total,
+    time: g.time,
+    agreement: a.id,
+  })
+  s.tape.length = Math.min(40, s.tape.length)
+}
+
+export function deliverAgreement(g: Game, id: number, via?: ReturnType<typeof shortcut>) {
+  const s = g.exchange
+  const a = s?.agreements?.find((x) => x.id === id)
+  if (!s || !a) return 'Úschova už není aktivní.'
+  const early = g.time < a.due
+  if (early && (!via || via !== shortcut(g, a))) return 'Rychlá trasa se změnila nebo ještě není dostupná.'
+  const c = commodity(a.category)
+  const swap = a.wanted ? commodity(a.wanted) : undefined
+  const buy = a.kind === 'buy'
+  const payout = balance(g, a.account) + a.cash
+  const received = buy ? c : swap
+  const amount = buy ? a.amount : a.receive
+  const payment = buy ? a.cash : a.receive * a.otherUnit
+  if (
+    !buy &&
+    (!Number.isSafeInteger(payout) ||
+      !Number.isSafeInteger(book(g, c).realized + a.cash + payment - unitCost(g, c, a.amount)))
+  )
+    return overflow
+  if (
+    received &&
+    (!Number.isSafeInteger(book(g, received).purchases + amount) ||
+      !Number.isSafeInteger(book(g, received).invested + payment))
+  )
+    return overflow
+  if (early && via === 'favor') {
+    g.life!.favors[a.dealer]--
+    g.life!.used++
+  }
+  if (!buy) {
+    writeBalance(g, a.account, payout)
+    directFill(g, a, c, 'sell', a.amount, a.cash + payment)
+  }
+  if (received) directFill(g, a, received, 'buy', amount, payment)
+  const site = g.targets.find((t) => t.id === a.server)
+  if (site) site.invitedUntil = Math.max(site.invitedUntil ?? 0, g.time + 120)
+  archiveAgreement(g, a, early ? 'early' : 'done')
+  const actor = g.bots.find((b) => b.id === a.dealer)!
+  witness(g, actor.id, 'trade', c.title + (swap ? ' → ' + swap.title : site ? ' → ' + site.name : ''))
+  recordBank(
+    g,
+    names[a.account] +
+      ' · #' +
+      a.id +
+      ' · ' +
+      actor.name +
+      ' · ' +
+      a.category +
+      ' × ' +
+      a.amount +
+      ' · ' +
+      (buy ? '−' : '+') +
+      '$' +
+      a.cash +
+      (swap ? ' a ' + a.receive + ' ks ' + swap.id : '') +
+      (site ? ' · pozvánka ' + site.name + ' na 120 s' : '') +
+      '.',
+    'success',
+  )
+  return null
 }

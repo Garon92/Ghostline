@@ -1,7 +1,7 @@
 {
   "name": "ghostline",
   "private": true,
-  "version": "4.0.0",
+  "version": "5.0.0",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -11,7 +11,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:ui": "node tests/browser.mjs && node tests/services.mjs && node tests/audio.mjs && node tests/browser-city.mjs && node tests/browser-market.mjs && node tests/browser-auction.mjs && node tests/browser-backbone.mjs && node tests/browser-switch.mjs && node tests/city.mjs",
+    "test:ui": "node tests/browser.mjs && node tests/services.mjs && node tests/audio.mjs && node tests/browser-city.mjs && node tests/browser-market.mjs && node tests/browser-auction.mjs && node tests/browser-backbone.mjs && node tests/browser-switch.mjs && node tests/city.mjs && node tests/livecity.mjs && node tests/browser-contracts.mjs && node tests/browser-workshop.mjs",
     "balance": "node --experimental-strip-types tests/balance.mjs",
     "test:audio": "node tests/master.mjs",
     "night": "node --experimental-strip-types tests/night.mjs"

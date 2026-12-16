@@ -44,6 +44,7 @@ import {
   type Service,
 } from './estate'
 import { left, money, PanelTitle, time, useGame } from './ui'
+import { Distribution } from './Workshop.tsx'
 import './estate.css'
 
 const price = (cost: Cost) =>
@@ -157,12 +158,26 @@ function Sites({ select }: { select: (id: LocationId) => void }) {
               <div>
                 <h3>{x.title}</h3>
                 <strong className="steel">{x.perk}</strong>
-                <p>{x.detail}</p>
-                <div className="es-row">
-                  <span>Příkon +3</span>
-                  <span>2 servery</span>
+                <p>
+                  {x.id === 'depot'
+                    ? 'Chci pravidelný příjem v dolarech.'
+                    : x.id === 'ice'
+                      ? 'Chci těžit BTC i vydělávat na nájmu.'
+                      : 'Chci rychlejší operace s menší stopou.'}
+                </p>
+                <div className="es-row es-first">
+                  <span>Za 4 minuty</span>
+                  <b className="cash">
+                    {[
+                      plan.rent && money(plan.rent * shiftLength),
+                      plan.coins && btc(plan.coins * shiftLength),
+                      plan.relay && '2× relé',
+                    ]
+                      .filter(Boolean)
+                      .join(' + ')}
+                  </b>
                 </div>
-                {!owned.length && <small>Výchozí plán · {money(plan.power * 96)} za směnu</small>}
+                <span>Provoz · {money(plan.power * 96)} za směnu</span>
                 <button
                   data-site={x.id}
                   className="btn small es-buy"
@@ -171,9 +186,18 @@ function Sites({ select }: { select: (id: LocationId) => void }) {
                     if (commit(acquire(g, x.id), x.title + ' · převzato')) select(x.id)
                   }}
                 >
-                  Koupit · {price(cost)}
+                  Koupit budovu · {price(cost)}
                 </button>
-                {reason && <small>{reason}</small>}
+                {reason ? (
+                  <small>{reason}</small>
+                ) : (
+                  !owned.length &&
+                  g.money < cost.cash + plan.power * 96 && (
+                    <small>
+                      Po nákupu ti na první směnu bude chybět {money(cost.cash + plan.power * 96 - g.money)}.
+                    </small>
+                  )
+                )}
               </div>
             </section>
           )
@@ -240,7 +264,7 @@ function Overview() {
               Po nákladech {signed(bill.earned - bill.fees)} · {btc(bill.mined - bill.spentBTC)}
             </small>
           ) : (
-            <small>Vyber služby a zaplať za 4 minuty provozu.</small>
+            <small>Servery čekají. Můžeš spustit výchozí plán nebo před startem změnit služby.</small>
           )}
         </div>
         {on && p ? <Rates p={p} /> : <span className="steel">Peněženka {money(g.money)}</span>}
@@ -323,7 +347,7 @@ function Plan({ room, select }: { room: Room; select: (id: LocationId) => void }
           </span>
         }
       >
-        Plán služeb
+        Služba každého serveru
       </PanelTitle>
       <div className="es-body es-planner">
         <div className="es-rail" aria-label="Příkon všech ústředen">
@@ -368,7 +392,7 @@ function Plan({ room, select }: { room: Room; select: (id: LocationId) => void }
           </div>
         ))}
         <small>
-          Těžba BTC potřebuje 2 díly příkonu, nájem a relé po jednom.{' '}
+          Nájem vydělává dolary, BTC můžeš prodat ve směnárně. Relé zrychluje operace a snižuje stopu.{' '}
           {run ? 'Tečka označuje služby této směny.' : ''}
         </small>
         <Rates p={plan} />
@@ -395,7 +419,7 @@ function Plan({ room, select }: { room: Room; select: (id: LocationId) => void }
         {!error && (
           <div className="es-row">
             <span title="Nájem a hodnota vytěžených BTC při současném výkupu po odečtení ceny spuštění. Bez dalších smluv.">
-              {run ? 'Po přepojení' : 'Za směnu'} · odhad
+              {run ? 'Po přepojení' : 'Zisk za směnu'} · včetně prodeje BTC
             </span>
             <b className={net < 0 ? 'rust' : 'cash'}>{signed(Math.trunc(net))}</b>
           </div>
@@ -593,15 +617,15 @@ export function Estate() {
             Ústředny
           </PanelTitle>
           <div className="es-body">
-            <h3>Obnov opuštěnou ústřednu</h3>
+            <h3>Vyber budovu podle toho, co chceš získat</h3>
             <p>
-              Začni se dvěma servery. Pronajímej místo za dolary, těž herní BTC nebo posil vlastní operace
-              přes relé. Další budovy pořídíš za dolary a BTC. Provoz platíš předem na 4 minuty a podle
-              potřeby můžeš zapnout automatické obnovení.
+              Koupí získáš dva servery. Pak spusť čtyřminutovou směnu. Za provoz platíš zvlášť, služby můžeš
+              před startem změnit zdarma.
             </p>
           </div>
         </section>
       )}
+      {room && <Distribution />}
       <Sites select={select} />
       <details className="panel es-body es-help">
         <summary>Jak plánovat provoz</summary>

@@ -1,3 +1,5 @@
+import { type Pulse, protect, newPulse, tickPulse, witness } from './pulse.ts'
+import { type Memories, sentiment } from './memories.ts'
 import { type Renewal, payoff } from './renewal.ts'
 import { type Echoes, tickEcho, share } from './circle.ts'
 import { type BackboneState, tickBackbone, backboneMods } from './backbone.ts'
@@ -135,6 +137,8 @@ export interface Task {
   trace: number
 }
 export interface Game {
+  pulse?: Pulse
+  memories?: Memories
   rushed?: number
   dawn?: { at: number; founder: string; final: string; votes: number[] }
   renewal?: Renewal
@@ -581,6 +585,7 @@ export function newGame(seed = Date.now()): Game {
     })
   })
   for (const b of g.bots) claim(g, b)
+  g.pulse = newPulse(g)
   tickExchange(g)
   log(g, 'info', 'Připojeno k síti Ghostline.')
   log(g, 'success', 'Ochrana systému je aktivní.')
@@ -984,6 +989,7 @@ function finish(g: Game, task: Task) {
     .join(', ')
   switch (task.op) {
     case 'breach':
+      if (t.witness && !g.dispatch?.tickets.some((x) => x.id === t.id)) witness(g, t.witness, 'visit', t.name)
       g.breaches++
       if (!t.visits) admit(g)
       t.visits++
@@ -1027,6 +1033,8 @@ function attackChance(g: Game, bot: Bot): number {
     (!g.breaches && !bot.grudge) ||
     g.safeUntil > g.time ||
     (bot.truceUntil ?? 0) > g.time ||
+    sentiment(g, bot.id) >= 3 ||
+    !!g.pulse?.debts[bot.id] ||
     g.echoes?.active?.agent === bot.id ||
     g.ally?.botId === bot.id ||
     g.duel?.botId === bot.id
@@ -1094,11 +1102,18 @@ function resolve(g: Game, threat: Threat) {
   g.threat = null
   g.safeUntil = g.time + 25
   if (g.shieldUntil > g.time || defense(g) >= threat.power) {
+    witness(g, bot.id, 'defend', '')
     const barrier =
       g.shieldUntil > g.time ? 'Štít' : g.upgrades.firewall >= threat.power ? 'Firewall' : 'Spojenec'
     log(g, 'success', `${barrier} odrazil útok od ${bot.name}.`)
   } else {
+    const help = protect(g, bot)
+    if (help) {
+      log(g, 'success', help.name + ' splatil krytí. ' + bot.name + ' odchází bez tvých peněz.')
+      return
+    }
     const rate = 4 + threat.power - g.upgrades.firewall + (bot.style === 'Lovec' ? 3 : 0)
+    witness(g, bot.id, 'raid', '')
     const stolen = Math.ceil((g.money * rate) / 100)
     g.money -= stolen
     bot.money += stolen
@@ -1158,6 +1173,7 @@ export function advance(g: Game, deltaSeconds: number): void {
       tickEcho(g)
       tickBackbone(g)
       tickAuction(g)
+      tickPulse(g)
       tickDispatch(g)
     }
   }

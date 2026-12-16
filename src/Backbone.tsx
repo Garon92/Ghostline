@@ -35,6 +35,9 @@ import {
 } from './backbone.ts'
 import { PanelTitle, useGame, time } from './ui'
 import { owner } from './game'
+import { Workshop } from './Workshop.tsx'
+import { sources, recipes } from './logistics'
+import { tune } from './pulse'
 import './backbone.css'
 
 const glyphs = [TrainFront, Factory, LifeBuoy, RadioTower]
@@ -221,8 +224,20 @@ function Utilities({ tiles }: { tiles: Layout }) {
           <span>{ready ? '+' + n.rate : 0} za s</span>
         </div>
         <p>
-          Uzavři okruh a přímo spoj dva uvedené typy. Zvolená služba běží automaticky. Při změně se nabití
-          každé služby zachová.
+          {ready ? (
+            <>
+              Po nabití získáš <b className="cash">{active.effect}</b>. Služba poběží dál. Přepnutím o nabití
+              nepřijdeš.
+            </>
+          ) : !n.loops ? (
+            'Uzavři vedení do kruhu. Nabití pak poroste samo.'
+          ) : (
+            'Propoj na desce sousední pole typu ' +
+            roles[active.pair[0]].name +
+            ' a ' +
+            roles[active.pair[1]].name +
+            '.'
+          )}
         </p>
         <div className="bb-jobs">
           {services.map((s, j) => {
@@ -288,7 +303,7 @@ function Benefits({ tiles }: { tiles: Layout }) {
 }
 
 function DistrictTray({ at, change }: { at: number; change: (tiles: Layout) => void }) {
-  const { g, open } = useGame()
+  const { g, open, go, commit } = useGame()
   const [preview, setPreview] = useState<number>()
   const [filter, setFilter] = useState(-1)
   const known = knownDistricts(g)
@@ -320,8 +335,8 @@ function DistrictTray({ at, change }: { at: number; change: (tiles: Layout) => v
       </PanelTitle>
       <div className="bb-inset">
         <p>
-          Čtvrť odemkne první průnik, vydražený předmět, nahraná ozvěna nebo území tvého klanu. Vyber čtvrť
-          pro pole {at + 1} a zkontroluj změny.
+          Čtvrť odemkne získaný spoj na mapě, první průnik, vydražený předmět, nahraná ozvěna nebo území tvého
+          klanu. Vyber čtvrť pro pole {at + 1} a zkontroluj změny.
         </p>
         <div className="bb-inspector" style={accent(area.role)}>
           <div>
@@ -343,6 +358,16 @@ function DistrictTray({ at, change }: { at: number; change: (tiles: Layout) => v
             <button className="btn small bb-place" onClick={() => change(proposal)}>
               {source >= 0 && installed ? 'Vyměnit' : source >= 0 ? 'Přesunout' : 'Vložit'} na {at + 1}
               <ArrowRight size={15} />
+            </button>
+          )}
+          {!ready && (
+            <button
+              className="text-button"
+              onClick={() => {
+                if (commit(tune(g, id))) go('home')
+              }}
+            >
+              Získat spoj na mapě <ArrowRight size={14} />
             </button>
           )}
           {server && (
@@ -406,6 +431,7 @@ export function Backbone() {
   const { g, commit } = useGame()
   const [at, select] = useState(0)
   const [history, remember] = useState<Layout[]>([])
+  const links = sources(g)
   const a = g.backbone
   if (!a)
     return (
@@ -413,12 +439,17 @@ export function Backbone() {
         <PanelTitle icon={Cable}>Páteř města</PanelTitle>
         <Horizon tiles={initial} preview />
         <div className="bb-inset bb-start">
-          <h3>Vrať proud do čtvrtí</h3>
+          <h3>Rozsviť město a vydělávej na jeho provozu</h3>
           <p>
-            Čtyři rozvodny čekají na propojení. Otoč vedení, uzavři první okruh a spusť noční trh. Další
-            čtvrti přinesou nové spoje i služby.
+            Zapnutím vylepšíš operace na všech serverech. Pak otoč věž vlevo nahoře. Uzavřeš okruh a Noční trh
+            ti každých 125 sekund vyplatí $600.
           </p>
-          <Benefits tiles={initial} />
+          {links.length > 0 && (
+            <b className="cash">
+              Spoj {links[0].target.name} můžeš po zapnutí použít i v dílně. Vyrobíš si tak tahy navíc na
+              mapě.
+            </b>
+          )}
           <button className="btn bb-power" onClick={() => commit(powerOn(g))}>
             <Zap size={17} /> Zapnout zdarma
           </button>
@@ -431,6 +462,8 @@ export function Backbone() {
   const moved = rotate(tiles, at)
   const next = network(moved)
   const changed = current && ports(current) !== ports(moved[at])
+  const suggested = tiles.findIndex((tile, i) => tile && network(rotate(tiles, i)).loops > n.loops)
+  const kit = a.workshop?.bins.find((b) => b.quantity > 0)
   const hint = !n.count
     ? 'Vlož čtvrť do středu. Jádro zásobuje celou síť.'
     : !n.loops && tiles[0]?.id === 3 && !tiles[0].turn && network(rotate(tiles, 0)).loops
@@ -453,13 +486,49 @@ export function Backbone() {
           <span>
             Výkon <b>{n.rate} / s</b>
           </span>
+          <button
+            className="btn small subtle"
+            onClick={() => document.getElementById('workshop')?.scrollIntoView({ block: 'start' })}
+          >
+            <Factory size={15} />{' '}
+            {kit
+              ? recipes[kit.kind].name + ' × ' + kit.quantity
+              : links.length
+                ? 'Vyrobit tah navíc'
+                : 'Jak získat tah navíc'}{' '}
+            ↓
+          </button>
         </div>
       </section>
       <div className="bb-dual">
         <section className="panel bb-plan">
           <PanelTitle icon={Cable}>Páteř města</PanelTitle>
           <div className="bb-inset">
-            <p className="bb-hint">{hint}</p>
+            {suggested >= 0 ? (
+              <div className="bb-action">
+                <div>
+                  <b>{n.loops ? 'Další okruh urychlí služby' : 'Uzavři okruh'}</b>
+                  <p>
+                    {districts[tiles[suggested]!.id].name} · pole {suggested + 1}{' '}
+                    {network(rotate(tiles, suggested)).pairs[a.service]
+                      ? '→ ' + services[a.service].effect
+                      : ''}
+                  </p>
+                </div>
+                <button
+                  className="btn small"
+                  data-loop={suggested}
+                  onClick={() => {
+                    select(suggested)
+                    change(rotate(tiles, suggested))
+                  }}
+                >
+                  Otočit pole {suggested + 1}
+                </button>
+              </div>
+            ) : (
+              <p className="bb-hint">{hint}</p>
+            )}
             <Board
               tiles={tiles}
               at={at}
@@ -519,6 +588,7 @@ export function Backbone() {
         </section>
         <Utilities tiles={tiles} />
       </div>
+      <Workshop change={change} />
       <DistrictTray key={at} at={at} change={change} />
       <details className="panel bb-rules">
         <summary>Jak fungují okruhy a bonusy</summary>

@@ -1,3 +1,5 @@
+import { actorOf, board, siteOf, witness, you } from './pulse.ts'
+import { sentiment } from './memories.ts'
 import { lawExit } from './charter.ts'
 import type { Game } from './game.ts'
 import { log } from './rivals.ts'
@@ -39,6 +41,7 @@ export type Floor = {
   memo: string
 }
 export type Dive = {
+  escort?: Escort
   seed: number
   unit: number
   kit: Kit
@@ -137,7 +140,9 @@ function generate(
   place('noise', sector === 1 ? 6 : 3 + Math.min(2, depth - 1))
   place('cash', 6)
   const available = g.bots.filter((b) => b.id !== g.ally?.botId)
-  const foe = available[rng(available.length)]!
+  const roll = rng(available.length)
+  const rivals = available.filter((b) => sentiment(g, b.id) <= -2)
+  const foe = rivals.length ? rivals[roll % rivals.length] : available[roll]!
   const floor: Floor = {
     tiles,
     player: origin,
@@ -159,7 +164,125 @@ function generate(
   }
   return { floor, seed }
 }
-export function dive(g: Game, kit: Kit) {
+export function crews(g: Game) {
+  const p = g.pulse
+  if (!p) return []
+  return board(p).links.flatMap((link) => {
+    if (link.holder !== you || !link.partner || sentiment(g, link.partner) < 0) return []
+    const partner = actorOf(g, link.partner)
+    const t = siteOf(g, link)
+    return [
+      {
+        id: partner.id,
+        site: t.id,
+        name: partner.name,
+        server: t.name,
+        type: t.specialty,
+        style: partner.style,
+      },
+    ]
+  })
+}
+export const fieldModules = {
+  echo: 'Echo zachytí vzorek i z balíku, který soupeř otevře vedle parťáka.',
+  pulse: 'Pulz napájí články pro parťáka i po odchodu soupeře. V Expresu zůstávají vypnuté.',
+  veil: 'Závoj dovolí parťákovi projít i přes zablokovaná pole.',
+}
+type Escort = {
+  id: string
+  site: string
+  at: number
+  order?: number
+  path: number[]
+  samples: number
+  last?: number
+  module?: keyof typeof fieldModules
+}
+// Clear the entry square. Move any useful pickup to a free tile so a key
+// or a battery is never hidden under the partner's marker.
+function entrance(f: Floor) {
+  const at = f.rival === 0 ? 18 : 6
+  const empty = f.tiles.findIndex((t, i) => t === 'void' && i !== origin && i !== f.rival)
+  if (empty >= 0 && !['wall', 'noise'].includes(f.tiles[at])) f.tiles[empty] = f.tiles[at]
+  f.tiles[at] = 'void'
+  return at
+}
+function avoidSelf(g: Game, f: Floor, escort: Escort) {
+  if (f.foe === escort.id) f.foe = g.bots.find((b) => b.id !== escort.id && b.id !== g.ally?.botId)!.id
+}
+export function reach(d: Dive) {
+  const e = d.escort
+  if (!e || !d.floor.steps || east(d.floor.player)) return []
+  return adjacent(e.at).filter((i) => !east(i) && (d.floor.tiles[i] !== 'wall' || e.module === 'veil'))
+}
+export function direct(g: Game, to: number | null) {
+  const d = g.deep?.current,
+    e = d?.escort
+  if (!d || !e) return 'Na této výpravě jsi sám.'
+  if (to === null) delete e.order
+  else if (!reach(d).includes(to)) return 'Tam parťák nedosáhne.'
+  else e.order = to
+  return null
+}
+// A partner takes one independent step between the player's move and the rival's.
+// No cash or inventory changes until extraction.
+export function routePartner(g: Game, d: Dive) {
+  const e = d.escort
+  if (!e) return -1
+  const f = d.floor,
+    style = actorOf(g, e.id).style
+  const paths = reach(d)
+  if (e.order !== undefined && paths.includes(e.order)) return e.order
+  const score = (n: number) => {
+    const tile = f.tiles[n]
+    const priority =
+      tile === 'cache'
+        ? 13
+        : tile === 'key'
+          ? style === 'Kurýr'
+            ? 15
+            : 9
+          : tile === 'safe' && f.keys
+            ? 14
+            : tile === 'cell' && !f.express
+              ? style === 'Strážce' || f.steps <= 3
+                ? 15
+                : 7
+              : tile === 'cash'
+                ? 5
+                : 0
+    return priority + (e.path.includes(n) ? -9 : 1) + (n % width) - (n === f.player ? 5 : 0)
+  }
+  return paths.sort((a, b) => score(b) - score(a))[0] ?? -1
+}
+function salvage(f: Floor, e: Escort) {
+  if (e.last === f.depth) return
+  e.last = f.depth
+  e.samples++
+  f.memo += ' Vzorek uložen v nákladu.'
+}
+function relay(g: Game, f: Floor, e: Escort, to: number) {
+  delete e.order
+  if (to < 0) return
+  e.at = to
+  e.path.push(to)
+  const t = f.tiles[to]
+  if (t === 'key') f.keys++
+  else if (t === 'cell' && !f.express && (powered(f) || e.module === 'pulse'))
+    f.steps += f.sector === 3 ? 4 : 3
+  else if (t === 'safe' && f.keys) {
+    f.keys--
+    f.loot += value(f, t)
+  } else if (t === 'cache' || t === 'cash') f.loot += value(f, t)
+  else return
+  f.tiles[to] = 'void'
+  f.memo += ' ' + actorOf(g, e.id).name + ' bere ' + coordinate(to) + '.'
+  if (t === 'cache') salvage(f, e)
+}
+
+export function dive(g: Game, kit: Kit, site = '') {
+  const match = crews(g).find((c) => c.site === site)
+  if (site && !match) return 'Spojení s parťákem se změnilo. Vyber znovu.'
   if (!Object.hasOwn(kits, kit)) return 'Neznámá výbava.'
   if (g.deep?.current) return 'Už jsi v Propasti.'
   const s = state(g)
@@ -168,6 +291,14 @@ export function dive(g: Game, kit: Kit) {
     ...generate(g, g.seed ^ Math.imul(s.runs, 0x768347f1), 1, 0, kit),
     unit: 10 + 4 * g.upgrades.decoder,
     kit,
+  }
+  if (match) {
+    const at = entrance(s.current.floor)
+    const escort: Escort = { id: match.id, site, at, path: [at], samples: 0 }
+    if (g.lab?.installed) escort.module = g.lab.installed
+    s.current.escort = escort
+    avoidSelf(g, s.current.floor, escort)
+    s.current.floor.memo = match.name + ' sbírá po tvém kroku. Pošli ho na velký balík pro vzorek.'
   }
   delete s.result
   log(g, 'info', 'Propast · ' + kits[kit].name + ' vstupuje do servisních pater.')
@@ -217,9 +348,10 @@ export function canMove(d: Dive, i: number) {
     (i % width === f.player % width || Math.floor(i / width) === Math.floor(f.player / width))
   )
 }
+export const split = (d: Dive) => (d.escort ? Math.floor((d.unit * d.floor.loot) / 4) : 0)
 export function prize(d: Dive) {
   return {
-    money: d.unit * d.floor.loot,
+    money: d.unit * d.floor.loot - split(d),
     rep: d.floor.loot ? Math.floor(d.floor.loot * 0.6 + d.floor.depth * 4) : 0,
   }
 }
@@ -264,6 +396,16 @@ function settle(g: Game, reason: string, won: boolean) {
     s.best = Math.max(s.best, money)
     s.deepest = Math.max(s.deepest, f.depth)
     g.money += money
+    if (d.escort) {
+      const e = d.escort,
+        source = g.targets.find((t) => t.id === e.site)!
+      const b = actorOf(g, e.id)
+      b.money += split(d)
+      source.downloads += e.samples
+      if (money > 0 || e.samples > 0) witness(g, e.id, 'dive', source.name)
+      reason +=
+        ' ' + b.name + ' dostává $' + split(d) + '. ' + source.specialty + ' · vzorky +' + e.samples + '.'
+    }
     lawExit(g, f.depth, money)
     g.rep += rep
   } else foe.rep += 10 * f.depth
@@ -281,6 +423,7 @@ export function walk(g: Game, i: number, hold = false) {
   const f = d.floor
   if (hold && (d.kit !== 'hold' || f.freeze > 0 || f.charges < 1 || east(f.rival)))
     return 'Brzdu nelze použít.'
+  const partner = routePartner(g, d)
   if (distance(f.player, i) === 2) f.charges--
   if (hold) {
     f.charges--
@@ -321,6 +464,7 @@ export function walk(g: Game, i: number, hold = false) {
             : t === 'noise'
               ? 'Porucha tě stála dva tahy navíc.'
               : ''
+  if (d.escort) relay(g, f, d.escort, partner)
   if (f.freeze) f.freeze--
   if (next !== -1) {
     f.rival = next
@@ -330,6 +474,8 @@ export function walk(g: Game, i: number, hold = false) {
       f.steps = Math.min(f.steps, 3)
       f.memo += ' Soupeř odešel. Na únik máš nejvýš tři tahy.'
     } else if (hit !== 'noise' && hit !== 'void') {
+      if (hit === 'cache' && d.escort?.module === 'echo' && distance(next, d.escort.at) === 1)
+        salvage(f, d.escort)
       f.stolen += hit === 'cache' ? 4 : 2
       f.tiles[next] = 'void'
       f.memo += ' Soupeř sebral obsah pole ' + coordinate(next) + '.'
@@ -348,6 +494,7 @@ export function scout(g: Game) {
   if (!d || !east(d.floor.player) || d.floor.depth >= floorCap) return null
   const f = d.floor
   const next = generate(g, d.seed, f.depth + 1, f.loot, d.kit, f.sector).floor
+  if (d.escort) avoidSelf(g, next, d.escort)
   const exits = next.tiles.flatMap((t, i) => (t === 'gate' ? [coordinate(i)] : []))
   return {
     sector: next.sector,
@@ -373,6 +520,13 @@ export function leave(g: Game, choice: 'cash' | 'lower' | 'express' | 'quit') {
   if ((choice !== 'lower' && choice !== 'express') || f.depth >= floorCap) return 'Hlouběji už cesta nevede.'
   g.bots.find((b) => b.id === f.foe)!.money += f.stolen * d.unit
   Object.assign(d, generate(g, d.seed, f.depth + 1, f.loot, d.kit, f.sector, choice === 'express'))
+  if (d.escort) {
+    const e = d.escort
+    e.at = entrance(d.floor)
+    e.path = [e.at]
+    delete e.order
+    avoidSelf(g, d.floor, e)
+  }
   return null
 }
 export function coordinate(i: number) {

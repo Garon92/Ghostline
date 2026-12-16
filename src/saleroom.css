@@ -339,3 +339,35 @@
     flex: 1;
   }
 }
+
+.sr-collect {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.sr-collect > div:has([data-barter]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid #253e46;
+}
+.sr-collect .avatar {
+  width: 28px;
+  height: 28px;
+}
+.sr-collect > div > button:has(.avatar) {
+  gap: 10px;
+  justify-content: flex-start;
+  min-width: 135px;
+  color: #99d9e7;
+}
+.sr-collect > div > span:has(small) {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 4px;
+}
+.sr-collect small {
+  color: #92afc0;
+}

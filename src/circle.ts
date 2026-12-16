@@ -1,3 +1,4 @@
+import { actorOf, board, witness } from './pulse.ts'
 import type { Bot, Game, Style } from './game.ts'
 import { log } from './rivals.ts'
 import { admit } from './depth.ts'
@@ -25,6 +26,31 @@ export type Echoes = {
 
 function participants(g: Game, turn: number) {
   const l = g.life!
+  const p = g.pulse
+  if (p?.moves && turn % 2 === 0) {
+    const c = board(p)
+    const pair = c.crew.find(
+      (w) =>
+        p.rifts[w] && c.crew.includes(p.rifts[w]) && actorOf(g, p.rifts[w]).style !== actorOf(g, w).style,
+    )
+    if (pair) {
+      const x = actorOf(g, pair),
+        y = actorOf(g, p.rifts[pair])
+      const site = c.links.find((l) => l.partner === x.id || l.partner === y.id)
+      const where = site ? g.targets.find((t) => t.id === site.site)?.name : ''
+      return {
+        a: x.id,
+        b: y.id,
+        why:
+          x.name +
+          ' a ' +
+          y.name +
+          ' si sem přinesli svůj spor ze sítě' +
+          (where ? ' · ' + where : '') +
+          '. Kdo získá tvoji podporu, bude ti krýt záda.',
+      }
+    }
+  }
   const nearest = g.bots.slice().sort((a, b) => Math.abs(a.rep - g.rep) - Math.abs(b.rep - g.rep))[0]
   const archive = l.archive[turn % Math.max(1, l.archive.length)]
   const opponent = g.bots.find((b) => b.id === g.lastDuel?.botId)
@@ -100,6 +126,7 @@ export function back(g: Game, id: number, who: string) {
       payments: 0,
       received: '',
     }
+    witness(g, b.id, 'pact', 'Zadní místnost')
     b.grudge = 0
     if (g.threat?.botId === who) g.threat = null
     e.history.unshift({ who, why: q.why })

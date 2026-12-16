@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Dawn, DaybreakLink } from './Dawn'
 import { inviteEcho, gifts, back } from './circle'
 import {
@@ -53,14 +54,14 @@ function Doorways({ compact = false }: { compact?: boolean }) {
   const lot = g.auction?.lots[0]
   const hints = [
     'Signál',
-    g.backbone ? strengthOf(g) + ' / 9 online' : 'Stavba města',
-    g.deep?.current ? 'Patro ' + g.deep.current.floor.depth : 'Tahový souboj',
+    g.backbone ? strengthOf(g) + ' / 9 online' : 'Výroba na mapu',
+    g.deep?.current ? 'Patro ' + g.deep.current.floor.depth : 'Kořist a vzorky',
     g.clans ? 'Vlna za ' + left(g.clans.next, g.time) : 'Boj o čtvrti',
     g.drive?.project
       ? left(g.drive.project.end, g.time)
       : g.drive?.files.length
         ? g.drive.files.length + ' soub.'
-        : 'Univerzita',
+        : 'Programy',
     run ? 'Do ' + time(run.end) : 'Těžba BTC',
     lot ? 'Končí za ' + left(lot.end, g.time) : '29 relikvií',
     g.dispatch?.enabled ? 'Běží · ' + g.dispatch.started : 'Vlastní pravidla',
@@ -496,14 +497,16 @@ function Street() {
         <Election />
       </div>
       <DaybreakLink />
-      <Doorways />
       <Circle />
       <Constitution />
     </>
   )
 }
-export function City({ section }: { section?: string }) {
-  const { go } = useGame()
+export function City({ section, item }: { section?: string; item?: string }) {
+  useEffect(() => {
+    if (section === 'street' && item === 'circle')
+      document.querySelector('.city-circle')?.scrollIntoView({ block: 'center' })
+  }, [section, item])
   const pages = {
     dawn: Dawn,
     street: Street,
@@ -521,20 +524,15 @@ export function City({ section }: { section?: string }) {
   const Page = pages[active]
   return (
     <div className="stack">
-      <div className="city-tabs" aria-label="Sekce podsvětí">
-        {tabs.map(([id, label, Icon]) => (
-          <button
-            key={id}
-            data-street={id}
-            aria-current={active === id ? 'page' : undefined}
-            onClick={() => go('city', id)}
-          >
-            <Icon size={16} />
-            {label}
-          </button>
-        ))}
-      </div>
-      <Page />
+      {active === 'clans' ? (
+        <Clans contactId={item} />
+      ) : active === 'db' ? (
+        <Records contactId={item} />
+      ) : active === 'grid' ? (
+        <Expedition key={item} startSite={item} />
+      ) : (
+        <Page />
+      )}
     </div>
   )
 }

@@ -278,6 +278,14 @@ export function bonuses(relays: number, deal?: Contract) {
     duration: 1 - 0.03 * relays,
   }
 }
+// The workshop uses the paid shift, never a draft or an offline relay.
+export function runningService(g: Game, service: Service) {
+  const run = g.estate?.run
+  return (
+    !!run && g.time >= run.onlineAt && g.time < run.end && run.rooms.some((r) => r.slots.includes(service))
+  )
+}
+
 export function estateMods(g: Game, t: Target, op: Op) {
   const run = g.estate?.run
   if (!run || t.bot || op === 'erase' || op === 'shield' || g.time < run.onlineAt || g.time >= run.end)

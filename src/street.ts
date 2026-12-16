@@ -1,10 +1,11 @@
+import { board, connection, witness } from './pulse.ts'
 import { neighborhood } from './renewal.ts'
 import type { Bot, Game, Op, Target } from './game.ts'
 import { letters, factions, type Bloc } from './letters.ts'
 import { log, owner } from './rivals.ts'
 export const election = 480
 export const sides = [0, 1, 2] as const
-const sideFor = (b: Bot): Bloc =>
+export const sideFor = (b: Bot): Bloc =>
   b.style === 'Makléř' || b.style === 'Těžař'
     ? 2
     : b.style === 'Stín' || b.style === 'Strážce' || b.style === 'Kurýr'
@@ -95,6 +96,7 @@ export function listen(g: Game, serial: number, side: Bloc) {
     life = (g.life ??= blank(g))
   const letter = letters[life.story]
   const returning = life.path !== undefined
+  witness(g, b.id, 'air', letter.name)
   const bonus = returning ? 2 : 1
   influence(life, side, bonus * 12)
   favor(life, b.id, 1)
@@ -147,6 +149,7 @@ export function listen(g: Game, serial: number, side: Bloc) {
 }
 export function residentPass(g: Game, t: Target) {
   return (
+    connection(g, t) ||
     neighborhood(g, t) === 1 ||
     (t.invitedUntil ?? 0) > g.time ||
     (g.charter?.[2] === 1 && trust(g, owner(g, t)?.id ?? '') > 0)
@@ -159,7 +162,9 @@ export function traceVisit(g: Game, t: Target, op: Op) {
     if (!t.witness) {
       // Evidence names a real contact. It can be exchanged once per server.
       const holding = g.bots.find((b) => b.holding === t.id)
-      t.witness = holding?.id ?? g.bots[(Number(t.id.split('-')[1]) * 37 + 17) % g.bots.length].id
+      const partner =
+        g.pulse && connection(g, t) ? board(g.pulse).links.find((l) => l.site === t.id)?.partner : undefined
+      t.witness = partner ?? holding?.id ?? g.bots[(Number(t.id.split('-')[1]) * 37 + 17) % g.bots.length].id
     }
     if (l) l.visits++
   }
@@ -179,6 +184,7 @@ export function useRecord(g: Game, id: string, choice: Evidence) {
     return 'Tenhle záznam není dostupný.'
   const l = (g.life ??= blank(g))
   t.usedRecord = choice
+  witness(g, b.id, choice === 'tip' ? 'cover' : 'expose', t.name)
   if (choice === 'credit') g.money += 140 * t.level
   if (choice === 'print') g.rep += 30 * t.level
   if (choice === 'tip') {

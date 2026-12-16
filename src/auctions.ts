@@ -1,3 +1,6 @@
+import { letters } from './letters.ts'
+import { sentiment } from './memories.ts'
+import { witness } from './pulse.ts'
 import { city } from './catalog.ts'
 import type { Game, Op, Target } from './game.ts'
 import { log } from './rivals.ts'
@@ -185,6 +188,7 @@ function offer(g: Game, a: AuctionState, l: Lot, who: string, amount: number) {
     refund(g, a, l, 0)
   }
   if (l.leader) l.price = Math.min(amount, l.ceiling + step)
+  if (who === 'player' && l.leader) witness(g, l.leader, 'outbid', artifacts[l.item].name)
   l.leader = who
   l.ceiling = amount
   return true
@@ -304,4 +308,68 @@ export function standings(g: Game) {
   return [row('player', g.name, playerMask), ...g.bots.map((b, i) => row(b.id, b.name, a.cabinets[i]))].sort(
     (a, b) => b.points - a.points || b.count - a.count,
   )
+}
+
+// A collector exchanges a real item from the same cabinet used for bidding
+// and ranking. No duplicate copies are minted, even after a price change.
+export function swaps(g: Game, offer: number) {
+  const a = g.auction,
+    own = artifacts[offer]
+  if (
+    !a ||
+    !Number.isInteger(offer) ||
+    !own ||
+    !a.owned[offer] ||
+    (a.equipped === offer && a.owned[offer] < 2)
+  )
+    return []
+  const local = g.pulse?.boards[offer]?.links
+  const archive = g.radioArchive?.recordings.some((r) => r.district === own.district)
+  const history = g.life?.archive.some((h) => letters[h.story].place === own.district)
+  const offers = []
+  const missing = artifacts.filter((w) => !a.owned[w.id])
+  for (const [idx, mask] of a.cabinets.entries()) {
+    if (!mask || mask & (1 << offer)) continue
+    const b = g.bots[idx],
+      trust = sentiment(g, b.id)
+    const route = local?.some((l) => l.partner === b.id && l.holder === 'player')
+    const preferred = own.set === idx % series.length
+    const reason = route
+      ? 'společný spoj'
+      : trust >= 3
+        ? 'přátelství'
+        : preferred
+          ? 'oblíbená série'
+          : archive
+            ? 'nahrávka z místa'
+            : history
+              ? 'uzavřený příběh'
+              : trust > 0
+                ? 'důvěra'
+                : ''
+    if (trust < 0 && !route) continue
+    for (const item of missing) {
+      if (!(mask & (1 << item.id))) continue
+      const difference = item.opening - own.opening
+      if (difference > 0 && !reason) continue
+      const price = Math.max(0, Math.ceil(difference * (route || trust >= 3 ? 0.75 : reason ? 0.9 : 1)))
+      offers.push({ id: b.id, name: b.name, offer, item: item.id, price, why: reason || 'rovná směna' })
+    }
+  }
+  return offers.sort((a, b) => a.price - b.price || artifacts[b.item].grade - artifacts[a.item].grade)
+}
+export function barter(g: Game, id: string, offer: number, item: number, price: number) {
+  const a = g.auction
+  const deal = swaps(g, offer).find((q) => q.id === id && q.item === item && q.price === price)
+  if (!a || !deal) return 'Mezitím se změnila sbírka nebo podmínky výměny.'
+  if (g.money < price) return 'Nemáš na doplatek.'
+  const i = g.bots.findIndex((b) => b.id === id)
+  a.cabinets[i] = (a.cabinets[i] & ~(1 << item)) | (1 << offer)
+  a.owned[item]++
+  a.owned[offer]--
+  g.money -= price
+  g.bots[i].money += price
+  witness(g, id, 'swap', artifacts[item].name)
+  log(g, 'info', deal.name + ' vyměnil ' + artifacts[item].name + ' za ' + artifacts[offer].name + '.')
+  return null
 }

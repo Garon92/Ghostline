@@ -410,3 +410,31 @@
     border: 0;
   }
 }
+.disk-quick {
+  background: #0b2427;
+  padding: 12px;
+  border-left: 3px solid #6bddc7;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.disk-quick > div {
+  flex: 1 1 232px;
+  min-width: 0;
+}
+.disk-quick > div > b {
+  color: #cff4ee;
+  font-size: 15px;
+}
+.disk-quick p {
+  font-size: 13px;
+  margin-top: 5px;
+}
+.disk-quick .btn {
+  min-height: 36px;
+  height: auto;
+  white-space: normal;
+}

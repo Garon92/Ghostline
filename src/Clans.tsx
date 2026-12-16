@@ -1,6 +1,11 @@
 import { useState, type CSSProperties } from 'react'
 import {
   ArrowRight,
+  RadioTower,
+  Handshake,
+  Landmark,
+  HandHeart,
+  UserRoundPlus,
   Aperture,
   Orbit,
   AudioLines,
@@ -28,6 +33,15 @@ import {
   clans,
   crewLimit,
   deploy,
+  delegates,
+  delegationOffer,
+  localSupport,
+  honorarium,
+  recentCover,
+  localRival,
+  rivalsOf,
+  sendDelegate,
+  type DelegationRequest,
   fieldLimit,
   forces,
   foundingCost,
@@ -48,7 +62,12 @@ import {
   waves,
   waveTime,
 } from './clans'
-import { residentPass } from './street'
+import { residentPass, sideFor, trust } from './street'
+import { relationText, sentiment } from './memories'
+import { tune } from './pulse'
+import { streets } from './renewal'
+import { Select } from './Select'
+import { factions } from './letters'
 import './clans.css'
 
 const badges = [Orbit, CloudRain, AudioLines, Aperture, Crown]
@@ -56,17 +75,45 @@ const marks = { attack: Crosshair, defense: Shield, speed: Zap }
 const accent = (color: string) => ({ '--flag': color }) as CSSProperties
 
 export function ClanTag({ b }: { b: Bot }) {
-  const { g, go } = useGame()
+  const { g, go, commit } = useGame()
   const side = sideOf(g, b),
     group = banners(g.clans)[side],
     Icon = badges[side]
+  const s = g.clans
+  const member = s?.team.includes(b.id)
+  const { price, disabled } = recruitOffer(g, b)
+  const canSend =
+    s && !s.delegation && (trust(g, b.id) > 0 || !!g.pulse?.debts[b.id] || !!recentCover(g, b.id))
   return (
-    <button className="clan-tag" style={accent(group.color)} onClick={() => go('city', 'clans')}>
-      <Icon size={15} />
-      {group.name} ·{' '}
-      {sameClan(g, b) ? (b.grudge ? 'Osobní spor' : 'Tvůj klan') : 'Věrnost ' + loyalty(g, b) + ' %'}{' '}
-      <ChevronRight size={14} />
-    </button>
+    <div className="clan-profile" style={accent(group.color)}>
+      <button className="clan-tag" onClick={() => go('city', 'clans')}>
+        <Icon size={15} />
+        <span>
+          {sameClan(g, b) ? 'Tvůj klan' : 'Klan'} · {group.name} · věrnost {loyalty(g, b)} %
+        </span>
+        <ChevronRight size={14} />
+      </button>
+      {s && !member && !disabled && (
+        <button
+          className="clan-tag"
+          onClick={() => commit(recruit(g, b.id), b.name + ' je v týmu. Nasazení najdeš v klanu.')}
+        >
+          <UserRoundPlus size={15} /> Najmout do týmu · {money(price)}
+        </button>
+      )}
+      {canSend && (
+        <button className="clan-tag" onClick={() => go('city', 'clans', b.id)}>
+          <HandHeart size={15} /> Vybrat jako vyslance <ChevronRight size={14} />
+        </button>
+      )}
+      {sameClan(g, b) && b.grudge > 0 ? (
+        <small>Osobní zášť ruší klanové příměří.</small>
+      ) : member ? (
+        <small>Je ve tvém týmu. Každých 25 % věrnosti přidá bod síly.</small>
+      ) : s && disabled ? (
+        <small>Nábor · {disabled}</small>
+      ) : null}
+    </div>
   )
 }
 export function ZoneTag({ t }: { t: Target }) {
@@ -98,8 +145,8 @@ function Enrollment() {
       <div className="clan-brief">
         <h2>Válka o čtvrti</h2>
         <p>
-          Sto hackerů, čtyři klany. Během šesti minut rozhodneš o třech čtvrtích. Rozděl tým, nebo soustřeď
-          síly tam, kde potřebuješ převahu.
+          Vyber tým a rozestav ho do tří čtvrtí. Každou minutu připíše body vlivu. Po šesti minutách získáš za
+          každou vyhranou čtvrť {money(bounty(g).money)} a {bounty(g).rep} REP.
         </p>
         <span>Členové tvého klanu na tebe nezaútočí, pokud nechovají osobní zášť.</span>
       </div>
@@ -114,7 +161,7 @@ function Enrollment() {
                 {c.name}
               </h3>
               <p>{c.motto}</p>
-              <small>Tvůj tým · 3 z 25 členů</small>
+              <small>Tvůj tým · {crew.length} z 25 členů</small>
               <div>
                 {crew.map((b) => (
                   <button key={b.id} onClick={() => open(b.id)}>
@@ -160,6 +207,40 @@ function Enrollment() {
   )
 }
 
+function StreetLink({ district }: { district: string }) {
+  const { g, commit, go } = useGame()
+  const support = localSupport(g, district)
+  const rivals = g.bots.flatMap((b) => {
+    if (sameClan(g, b) || g.clans!.orders[b.id] !== g.clans!.fronts.findIndex((f) => f.district === district))
+      return []
+    const id = localRival(g, b.id, district)
+    return id ? [b.name + ' × ' + g.bots.find((other) => other.id === id)!.name] : []
+  })
+  return (
+    <div className="clan-local">
+      <button
+        onClick={() => {
+          if (commit(tune(g, streets.indexOf(district)))) go('home')
+        }}
+        aria-label={'Živá síť · ' + district}
+        title={'Otevřít síť · ' + district}
+      >
+        <RadioTower size={15} />
+        <span>Spoje na mapě · {support.links}/7</span>
+        <strong>+{support.links}/vlna</strong>
+        <ArrowRight size={14} />
+      </button>
+      {support.delegated > 0 && (
+        <small>
+          Vyslanec +{support.delegated}
+          {support.political ? ' · vláda +' + support.political : ''}
+        </small>
+      )}
+      {rivals.length > 0 && <small className="amber">Osobní spor · {rivals.join(', ')}</small>}
+    </div>
+  )
+}
+
 function Districts() {
   const { g, open } = useGame()
   const s = g.clans!,
@@ -188,6 +269,11 @@ function Districts() {
             </small>
             <h3>{f.district}</h3>
             <div className="clan-incumbent">{holder ? 'Drží ' + holder.name : 'Neutrální území'}</div>
+            <div className="clan-head">
+              <span>Vliv</span>
+              <span>Teď</span>
+              <span>Vlna</span>
+            </div>
             {sides.map((c, j) => {
               const Badge = badges[j]
               const moving = g.bots.filter((b) => sideOf(g, b) === j && s.orders[b.id] === i)
@@ -214,6 +300,7 @@ function Districts() {
                 </div>
               )
             })}
+            <StreetLink district={f.district} />
             <div className="clan-projection" data-winning={lead > 0}>
               <span>Po vlně</span>
               <b>{lead > 0 ? 'Náskok +' + lead : lead === 0 ? 'Remíza' : 'Ztráta −' + -lead}</b>
@@ -222,7 +309,7 @@ function Districts() {
             <button className="clan-act" disabled={!target} onClick={() => target && open(target.id)}>
               {target ? (
                 <>
-                  {target.name} · +{siteBonus}
+                  Průnik · {target.name} +{siteBonus}
                   <ArrowRight size={14} />
                 </>
               ) : (
@@ -233,6 +320,228 @@ function Districts() {
         )
       })}
     </div>
+  )
+}
+
+const talks = [
+  { mode: 'banner', name: 'Získat pro klan', icon: UserRoundPlus },
+  { mode: 'peace', name: 'Usmířit dvojici', icon: Handshake },
+  { mode: 'campaign', name: 'Ovlivnit volby', icon: Landmark },
+] as const
+function Council({ contactId }: { contactId?: string }) {
+  const { g, commit, go, open } = useGame(),
+    s = g.clans!
+  const [choice, setChoice] = useState(''),
+    [second, setSecond] = useState('')
+  const sitting = s.delegation
+  const contacts = delegates(g)
+  const options = contacts.flatMap((b) =>
+    (['debt', 'favor', 'honor'] as const).flatMap((source) => {
+      const n =
+        source === 'debt'
+          ? (g.pulse?.debts[b.id] ?? 0)
+          : source === 'favor'
+            ? trust(g, b.id)
+            : Number(!!recentCover(g, b.id))
+      const currency = source === 'debt' ? 'krytí' : source === 'favor' ? 'laskavost' : money(honorarium)
+      return n
+        ? [
+            {
+              b,
+              source,
+              currency,
+              value: b.id + source,
+              label: b.name + ' · ' + (source === 'honor' ? 'poděkování ' + currency : currency + ' ×' + n),
+              detail: relationText(g, b.id) + ' · ' + banners(s)[sideOf(g, b)].name,
+            },
+          ]
+        : []
+    }),
+  )
+  // Cover can be spent automatically while the player is reading the offers.
+  // Never switch to a different person or payment source under the same button.
+  const [pick, setPick] = useState(
+    () => (contactId ? options.find((o) => o.b.id === contactId) : options[0])?.value ?? '',
+  )
+  const selected = options.find((o) => o.value === pick)
+  if (!sitting && !selected && options.length)
+    return (
+      <section className="panel clan-council">
+        <h3>
+          <HandHeart size={18} />
+          Vyslanec klanu
+        </h3>
+        <p>Kontakt nebo způsob úhrady se změnil. Vyber novou nabídku.</p>
+        <Select label="Kontakt a cena" value="" items={options} onChange={setPick} />
+      </section>
+    )
+  if (sitting) {
+    const b = g.bots.find((b) => b.id === sitting.id)!
+    const support = localSupport(g, sitting.district)
+    const result =
+      sitting.mode === 'campaign'
+        ? 'Proud ' + factions[sitting.bloc].name + ' získal ' + sitting.votes + ' hlasů.'
+        : sitting.mode === 'peace'
+          ? b.name +
+            ' a ' +
+            g.bots.find((actor) => actor.id === sitting.other)!.name +
+            ' uzavřeli příměří pro toto kolo.'
+          : b.name + ' zastupuje tvůj klan. Věrnost ' + loyalty(g, b) + ' %.'
+    return (
+      <section className="panel clan-council">
+        <h3>
+          <HandHeart size={18} />
+          Vyslanec klanu <small>Rozhodnuto</small>
+        </h3>
+        <div className="clan-envoy">
+          <button className="clan-face" onClick={() => open(b.id)}>
+            <Avatar id={b.id} />
+            <span>
+              {b.name}
+              <small>{sitting.district}</small>
+            </span>
+          </button>
+          <p>
+            {result} Za vlnu získáš <b>+{support.delegated + support.political}</b>. Při výhře se {b.name}{' '}
+            vrátí na mapu s krytím.
+          </p>
+        </div>
+      </section>
+    )
+  }
+  if (!selected)
+    return (
+      <section className="panel clan-council">
+        <h3>
+          <HandHeart size={18} />
+          Vyslanec klanu
+        </h3>
+        <div className="clan-envoy">
+          <p>
+            Získej krytí za společný spoj na mapě nebo laskavost za odpověď ve vysílání. Jednou za kolo můžeš
+            požádat o změnu stran, smír nebo hlasy do voleb.
+          </p>
+          <button className="clan-act" onClick={() => go('home')}>
+            <RadioTower size={14} /> Živá síť
+          </button>
+          <button className="clan-act" onClick={() => go('city', 'street')}>
+            Vysílání <ArrowRight size={14} />
+          </button>
+        </div>
+      </section>
+    )
+  const { b, source, currency } = selected
+  const district = s.fronts.find((f) => f.district === choice)?.district ?? s.fronts[0].district
+  const rivalPool = rivalsOf(g, b.id)
+  const other = rivalPool.find((r) => r.id === second) ?? rivalPool[0]
+  const bloc = factions[sideFor(b)]
+
+  return (
+    <section className="panel clan-council">
+      <h3>
+        <HandHeart size={18} />
+        Vyslanec klanu <small>1 volba za kolo</small>
+      </h3>
+      <div className="clan-pacts">
+        <Select label="Kontakt a cena" value={selected.value} items={options} onChange={setPick} />
+        <Select
+          label="Čtvrť vyslance"
+          value={district}
+          items={s.fronts.map((f, i) => ({
+            label: String.fromCharCode(65 + i) + ' · ' + f.district,
+            value: f.district,
+          }))}
+          onChange={setChoice}
+        />
+      </div>
+      <div className="clan-envoy">
+        <button className="clan-face" onClick={() => open(b.id)}>
+          <Avatar id={b.id} />
+          <span>
+            {b.name} · {relationText(g, b.id)}
+            <small>
+              {banners(s)[sideOf(g, b)].name} · věrnost {loyalty(g, b)} %
+            </small>
+          </span>
+        </button>
+        <p>
+          {source === 'debt'
+            ? 'Utratíš 1 krytí ze Živé sítě. Na ochranu peněženky nebo spojů ti pak zbude ' +
+              ((g.pulse?.debts[b.id] ?? 1) - 1) +
+              ' ze 2.'
+            : source === 'favor'
+              ? 'Utratíš 1 laskavost. Na štít, příměří nebo pozvání na server ti pak zbude ' +
+                (trust(g, b.id) - 1) +
+                ' z 5.'
+              : b.name + ' tě dřív kryl. Za zastupování dostane přímo od tebe ' + money(honorarium) + '.'}
+        </p>
+      </div>
+      <div className="clan-votes">
+        {talks.map(({ mode, name, icon: Icon }) => {
+          const proposal: DelegationRequest = {
+            id: b.id,
+            source,
+            district,
+            round: s.round,
+            mode,
+            ...(mode === 'peace' && other ? { other: other.id } : {}),
+          }
+          const offer = delegationOffer(g, proposal)
+          return (
+            <article
+              key={mode}
+              style={accent(mode === 'campaign' ? bloc.color : mode === 'peace' ? '#86ceaa' : '#79c9e2')}
+            >
+              <b>
+                <Icon size={16} />
+                {mode === 'banner' && sameClan(g, b) ? 'Zvýšit věrnost' : name}
+              </b>
+              {mode === 'peace' && other && (
+                <Select
+                  label="Druhý účastník sporu"
+                  items={rivalPool.map((r) => ({
+                    label: r.name,
+                    value: r.id,
+                    detail: banners(s)[sideOf(g, r)].name,
+                  }))}
+                  value={other.id}
+                  onChange={setSecond}
+                />
+              )}
+              <p>{offer.disabled ?? offer.agreement?.detail}</p>
+              {mode === 'campaign' && !offer.disabled && <small>Při výhře ve volbách · {bloc.text}</small>}
+              {offer.disabled === null && (
+                <span>
+                  {district} · +{offer.agreement.points} za vlnu
+                  {mode === 'campaign' && g.life?.control === offer.agreement.bloc ? ' · vláda +3' : ''}
+                </span>
+              )}
+              <button
+                className="clan-act"
+                data-delegation={mode}
+                aria-label={name + ' · ' + b.name + ' · ' + (source === 'honor' ? currency : '1 ' + currency)}
+                disabled={!!offer.disabled}
+                onClick={() => commit(sendDelegate(g, proposal), b.name + ' · ' + district)}
+              >
+                {mode === 'campaign'
+                  ? 'Hlasovat'
+                  : mode === 'peace'
+                    ? 'Usmířit'
+                    : sameClan(g, b)
+                      ? 'Posílit'
+                      : 'Převést'}{' '}
+                · {source === 'honor' ? currency : '1 ' + currency}
+                <ArrowRight size={14} />
+              </button>
+            </article>
+          )
+        })}
+      </div>
+      <p>
+        Vyslanec pomáhá do konce kola. Výhra ve vybrané čtvrti ti vrátí kontakt na mapu s jedním krytím navíc,
+        nejvýš do dvou.
+      </p>
+    </section>
   )
 }
 
@@ -262,6 +571,14 @@ function Squad() {
             : 'Vyber A, B nebo C. Číslo ukazuje příspěvek za vlnu. Druhým kliknutím člena stáhneš.'}
         </p>
       </div>
+      <div className="clan-legend">
+        {s.fronts.map((f, i) => (
+          <span key={f.district}>
+            <b>{String.fromCharCode(65 + i)}</b>
+            {f.district}
+          </span>
+        ))}
+      </div>
       {crew.map((b) => {
         const id = b.id,
           at = s.orders[id],
@@ -274,7 +591,7 @@ function Squad() {
               <span>
                 {b.name}
                 <small>
-                  {b.style} · věrnost {loyalty(g, b)} %
+                  {b.style} · věrnost {loyalty(g, b)} %{sentiment(g, b.id) >= 3 ? ' · přítel' : ''}
                 </small>
               </span>
             </button>
@@ -285,7 +602,7 @@ function Squad() {
                   ? 'Pauza · 1 vlna'
                   : at === undefined
                     ? 'V záloze'
-                    : 'V terénu · ' + (3 - (s.shifts[id] ?? 0)) + '/3'}
+                    : s.fronts[at].district}
             </small>
             <div className="clan-assign">
               {s.fronts.map((f, i) => {
@@ -294,6 +611,15 @@ function Squad() {
                   <button
                     key={i}
                     title={f.district}
+                    aria-label={
+                      (active ? 'Stáhnout ' : 'Nasadit ') +
+                      b.name +
+                      ' · ' +
+                      f.district +
+                      ' · +' +
+                      strength(g, b, f) +
+                      ' za vlnu'
+                    }
                     aria-pressed={active}
                     disabled={!active && (tired || conflict || (busy >= fieldLimit && at === undefined))}
                     onClick={() => commit(deploy(g, id, active ? null : i))}
@@ -329,11 +655,16 @@ function Squad() {
           </div>
         )
       })}
-      <p>
-        Rozkazy pro A, B a C platí i v dalších kolech. Po třech vlnách si člen jednu odpočine a vrátí se sám.
-        Vedení ve čtvrti zvyšuje věrnost, ztráta ji snižuje. Za každých 25 % získá bod síly. Dohoda i vlastní
-        server ve čtvrti přidají po třech bodech.
-      </p>
+      <p>Rozkazy platí i v dalších kolech. Po třech vlnách si člen jednu odpočine a vrátí se sám.</p>
+      <details className="clan-explain">
+        <summary>Jak se počítá síla týmu?</summary>
+        <p>Věrnost klanu přidá bod síly za každých 25 %. Roste, když vedeš, a při ztrátě klesá.</p>
+        <p>
+          Osobní vztah od +3 znamená přátelství. Přítel má +2 k síle a při nasazení získá o dva body věrnosti
+          víc.
+        </p>
+        <p>Dohoda, místní server a společný spoj v dané čtvrti přidají po 3 bodech.</p>
+      </details>
     </section>
   )
 }
@@ -382,7 +713,7 @@ function Recruitment() {
             <span>
               {b.name}
               <small>
-                {sides[sideOf(g, b)].name} · {loyalty(g, b)} %
+                {sides[sideOf(g, b)].name} · věrnost {loyalty(g, b)} %
               </small>
             </span>
           </button>
@@ -411,13 +742,13 @@ function Recruitment() {
       </div>
       <p>
         Odměnu dostane hacker jednorázově. Členové tvého klanu stojí polovinu. Cizí člen s věrností od 70 %
-        přejde jen po dohodě.
+        přejde po dohodě nebo z přátelství.
       </p>
     </section>
   )
 }
 
-function War() {
+function War({ contactId }: { contactId?: string }) {
   const { g, commit, open } = useGame(),
     s = g.clans!,
     sides = banners(s),
@@ -454,15 +785,32 @@ function War() {
           <small>Konec kola za {time(s.next - g.time + (waves - s.wave) * waveTime).slice(3)}</small>
         </div>
       </div>
-      <p>
-        Každou minutu se připíše zobrazený přírůstek. Po šesti vlnách získá čtvrť nejsilnější klan. Každý
-        průnik v těchto čtvrtích přidá {siteBonus} body vlivu. Akce tu přidají o 20 % víc stopy i REP.
-      </p>
+      {contactId && <Council key={s.round} contactId={contactId} />}
+      <div className="clan-jump">
+        <button
+          className="clan-act"
+          onClick={() => document.querySelector('.clan-team')?.scrollIntoView({ block: 'start' })}
+        >
+          <Users size={15} />
+          {s.team.some((id) => s.orders[id] !== undefined) ? 'Upravit nasazení' : 'Nasadit tým'}{' '}
+          <ArrowRight size={14} />
+        </button>
+        <p>Nasazený tým získá každou minutu body vlivu. Po šesti vlnách získá čtvrť klan s nejvíc body.</p>
+      </div>
       <Districts />
       <p className="clan-key">
-        <Flag size={14} fill="currentColor" /> Vlajka označuje hlavní cíl soupeře. V posledních dvou vlnách se
-        na něj víc soustředí, pokud ztrácí 1 až {rallyGap} bodů. Odhad platí při současném nasazení.
+        <RadioTower size={14} />
+        Vlastní i sdílený spoj přidá +1 za vlnu. Průnik přidá +{siteBonus} hned po dokončení. Akce ve sporných
+        čtvrtích přidají o 20 % víc REP i stopy.
       </p>
+      <details className="clan-explain">
+        <summary>Co značí vlajka a osobní spory?</summary>
+        <p>
+          Vlajka označuje hlavní cíl soupeře. V posledních dvou vlnách na něj přidá síly, pokud ztrácí 1 až{' '}
+          {rallyGap} bodů. Soupeři vyhledávají i čtvrti, kde mají osobní spory.
+        </p>
+      </details>
+      {!contactId && <Council key={s.round} />}
       <div className="clan-cols">
         <Squad />
         <Recruitment />
@@ -501,6 +849,7 @@ function War() {
               <div className="clan-result" key={h.round + h.district}>
                 <span>
                   #{h.round} · {h.district}
+                  {h.envoy && <small className="steel"> · {h.envoy}</small>}
                 </span>
                 <b style={{ color: sides[h.winner].color }}>{sides[h.winner].name}</b>
                 <span>
@@ -526,7 +875,7 @@ function War() {
   )
 }
 
-export function Clans() {
+export function Clans({ contactId }: { contactId?: string }) {
   const { g } = useGame()
-  return <div className="clan-page">{g.clans ? <War /> : <Enrollment />}</div>
+  return <div className="clan-page">{g.clans ? <War contactId={contactId} /> : <Enrollment />}</div>
 }

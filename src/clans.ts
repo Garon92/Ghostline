@@ -1,3 +1,8 @@
+import { witness, you } from './pulse.ts'
+import { sentiment } from './memories.ts'
+import { streets } from './renewal.ts'
+import { sideFor, trust } from './street.ts'
+import { factions, type Bloc } from './letters.ts'
 import type { Bot, Game, Op, Target } from './game.ts'
 import { zones } from './frequencies.ts'
 import { log } from './rivals.ts'
@@ -24,6 +29,7 @@ type Result = {
   previous: number | null
   score: number
   mine: number
+  envoy?: string
   money: number
   rep: number
 }
@@ -39,6 +45,7 @@ export interface ClanState {
   // Three consecutive shifts require a break. One resting shift restores capacity.
   shifts: Record<string, number>
   team: string[]
+  delegation?: Delegation
   orders: Record<string, number>
   territory: Record<string, number>
   fronts: Front[]
@@ -144,7 +151,7 @@ export function recruitOffer(g: Game, b: Bot) {
           ? 'Právě je v terénu.'
           : unavailable(g, b)
             ? 'Nejdřív urovnej spor.'
-            : !inside && loyalty(g, b) >= 70 && g.ally?.botId !== b.id
+            : !inside && loyalty(g, b) >= 70 && g.ally?.botId !== b.id && sentiment(g, b.id) < 3
               ? 'Věrný člen. Uzavři dohodu.'
               : price > g.money
                 ? 'Chybí $' + (price - g.money) + '.'
@@ -162,6 +169,7 @@ export function recruit(g: Game, id: string) {
   s.trust[id] = sameClan(g, b) ? loyalty(g, b) : 45
   s.home[id] = s.side
   s.team.push(id)
+  witness(g, id, 'recruit', banners(s)[s.side].name)
   if (s.auto) autoOrders(g, s)
   log(g, 'info', b.name + ' přechází do tvého týmu. −$' + price + '.')
   return null
@@ -198,14 +206,199 @@ export function deploy(g: Game, id: string, slot: number | null) {
   return null
 }
 
+// A delegation is a voluntary decision for the entire six-wave campaign.
+// Its commitment is independent of the three active field positions.
+export type DelegationRequest = {
+  id: string
+  district: string
+  round: number
+  source: 'debt' | 'favor' | 'honor'
+  mode: 'banner' | 'peace' | 'campaign'
+  other?: string
+}
+type Delegation = DelegationRequest & { bloc: Bloc; points: number; votes: number; detail: string }
+const network = (g: Game, district: string) => g.pulse?.boards[streets.indexOf(district)]?.links ?? []
+export function localSupport(g: Game, district: string) {
+  const links = network(g, district).filter((l) => l.holder === you)
+  const env = g.clans?.delegation
+  const delegated = env?.district === district ? env.points : 0
+  const political =
+    env?.district === district && env.mode === 'campaign' && g.life?.control === env.bloc ? 3 : 0
+  return { links: links.length, delegated, political, total: links.length + delegated + political }
+}
+const shared = (g: Game, id: string, district: string) =>
+  network(g, district).some((l) => l.holder === you && l.partner === id)
+export function personalStrength(g: Game, b: Bot, district: string) {
+  if (!sameClan(g, b)) return 0
+  return (sentiment(g, b.id) >= 3 ? 2 : 0) + (shared(g, b.id, district) ? 3 : 0)
+}
+export function rivalsOf(g: Game, id: string) {
+  const rifts = g.pulse?.rifts
+  return !rifts ? [] : g.bots.filter((b) => b.id !== id && (rifts[b.id] === id || rifts[id] === b.id))
+}
+export function localRival(g: Game, id: string, district: string) {
+  const p = g.pulse
+  if (!p?.moves) return
+  for (const l of network(g, district)) {
+    const opponent = l.holder === you ? l.partner : l.holder
+    if (opponent && opponent !== id && (p.rifts[opponent] === id || p.rifts[id] === opponent)) return opponent
+  }
+}
+export const honorarium = 180
+// An already redeemed debt leaves a personal connection. The next council
+// memory consumes this opening, even across a clan change or a save reload.
+export function recentCover(g: Game, id: string) {
+  const event = g.memories?.threads[id]?.events.find(
+    (e) => e.act === 'delegate' || e.act === 'guard' || e.act === 'return',
+  )
+  return event && event.act !== 'delegate' ? event : undefined
+}
+export function delegates(g: Game) {
+  return g.bots
+    .filter((b) => !!g.pulse?.debts[b.id] || trust(g, b.id) > 0 || !!recentCover(g, b.id))
+    .sort(
+      (a, b) =>
+        Number(!!g.pulse?.debts[b.id]) - Number(!!g.pulse?.debts[a.id]) ||
+        sentiment(g, b.id) - sentiment(g, a.id),
+    )
+}
+function truce(s: ClanState, id: string) {
+  const d = s.delegation
+  return d?.mode === 'peace' && (d.id === id || d.other === id)
+}
+function invalidDelegation(g: Game, request: DelegationRequest) {
+  const { round, district, id, source, mode, other } = request
+  const s = g.clans
+  if (!s || s.round !== round || !s.fronts.some((f) => f.district === district))
+    return 'Kolo nebo čtvrť se změnily.'
+  if (s.delegation) return 'Klan už v tomto kole rozhodl.'
+  const b = g.bots.find((b) => b.id === id)
+  if (!b || !['debt', 'favor', 'honor'].includes(source) || !['banner', 'peace', 'campaign'].includes(mode))
+    return 'Neznámá nabídka.'
+  if (source === 'debt' && !(Number(g.pulse?.debts[id]) > 0)) return 'Krytí už bylo použito.'
+  if (source === 'favor' && trust(g, id) < 1) return 'Laskavost už byla využita.'
+  if (source === 'honor' && !recentCover(g, id)) return 'Tento kontakt už nemá čerstvou vzpomínku na krytí.'
+  if (source === 'honor' && g.money < honorarium)
+    return 'Na poděkování ti chybí $' + (honorarium - g.money) + '.'
+  if (unavailable(g, b)) return 'Nejdřív urovnej osobní spor.'
+  if (mode === 'peace') {
+    if (!other) return 'Tento kontakt nemá na mapě soupeře.'
+    const rival = rivalsOf(g, id).find((x) => x.id === other)
+    if (!rival) return 'Tento spor už skončil.'
+    if (unavailable(g, rival)) return 'Druhý účastník právě bojuje.'
+  } else if (other) return 'Vyber jediného vyslance.'
+  if (mode === 'campaign' && !g.life) return 'Otevři první zprávu v Podsvětí.'
+  if (
+    mode === 'banner' &&
+    !sameClan(g, b) &&
+    loyalty(g, b) >= 70 &&
+    g.ally?.botId !== id &&
+    sentiment(g, id) < 3 &&
+    !shared(g, id, district)
+  )
+    return 'Věrnost ≥ 70 %. Potřebuješ přátelství, dohodu nebo zdejší společný spoj.'
+  return null
+}
+export function delegationOffer(g: Game, request: DelegationRequest) {
+  const disabled = invalidDelegation(g, request)
+  if (disabled) return { disabled } as const
+  const s = g.clans!,
+    { id, district, mode } = request
+  const b = g.bots.find((b) => b.id === id)!
+  const f = s.fronts.find((f) => f.district === district)!
+  const bloc = sideFor(b)
+  const support = localSupport(g, district)
+  const votes = mode === 'campaign' ? 12 + support.links * 2 + Math.max(0, sentiment(g, id)) : 0
+  const points = mode === 'banner' ? 3 + Math.floor(b[f.skill] / 2) : mode === 'peace' ? 3 : 1
+  const next =
+    mode === 'banner'
+      ? Math.min(100, sameClan(g, b) ? loyalty(g, b) + 15 : 55 + Math.max(0, sentiment(g, id)) * 3)
+      : undefined
+  let detail = ''
+  if (mode === 'banner') {
+    detail = sameClan(g, b)
+      ? 'Věrnost ' + b.name + ' vzroste na ' + next + ' %.'
+      : b.name + ' přejde do tvého klanu s věrností ' + next + ' %. V týmu nezabere místo.'
+  } else if (mode === 'peace') {
+    const other = g.bots.find((x) => x.id === request.other)!
+    detail =
+      b.name + ' a ' + other.name + ' uzavřou spor na mapě. Do konce kola oba opustí nepřátelské fronty.'
+  } else {
+    detail =
+      'Proud ' +
+      factions[bloc].name +
+      ' získá ' +
+      votes +
+      ' hlasů tuto noc. Když vládne, přidá další 3 body za vlnu.'
+  }
+  const agreement: Delegation = { ...request, bloc, points, votes, detail }
+  return { disabled: null, agreement, next } as const
+}
+export function sendDelegate(g: Game, request: DelegationRequest) {
+  const offer = delegationOffer(g, request)
+  if (offer.disabled !== null) return offer.disabled
+  const d = offer.agreement,
+    s = g.clans!
+  const { id, district, mode, other } = d
+  const b = g.bots.find((b) => b.id === id)!
+  if (d.source === 'debt') g.pulse!.debts[id]--
+  else if (d.source === 'honor') {
+    g.money -= honorarium
+    b.money += honorarium
+  } else {
+    g.life!.favors[id]--
+    g.life!.used++
+  }
+  s.delegation = d
+  if (mode === 'banner') {
+    if (!sameClan(g, b)) delete s.orders[id]
+    s.home[id] = s.side
+    s.trust[id] = offer.next!
+  } else if (mode === 'peace' && other) {
+    const rifts = g.pulse!.rifts
+    if (rifts[id] === other) delete rifts[id]
+    if (rifts[other] === id) delete rifts[other]
+    for (const person of [b, g.bots.find((x) => x.id === other)!]) {
+      if (!sameClan(g, person)) delete s.orders[person.id]
+    }
+    witness(g, other, 'delegate', district)
+  } else if (mode === 'campaign') {
+    g.life!.votes[d.bloc] += d.votes
+    g.life!.player[d.bloc] += d.votes
+  }
+  witness(g, id, 'delegate', district)
+  // Spending cover or changing a personal alliance invalidates any older map proposal.
+  g.pulse!.serial++
+  if (s.auto) autoOrders(g, s)
+  log(
+    g,
+    'success',
+    'Klan · ' +
+      district +
+      ' · ' +
+      d.detail +
+      (d.source === 'honor' ? ' Poděkování pro ' + b.name + ' · −$' + honorarium + '.' : ''),
+  )
+  return null
+}
+
 export function strength(g: Game, b: Bot, f: Front) {
   if ((g.clans?.shifts[b.id] ?? 0) >= 3 || (sameClan(g, b) && unavailable(g, b))) return 0
   if (!sameClan(g, b) && (g.ally?.botId === b.id || g.duel?.botId === b.id)) return 0
   const local = g.targets.find((t) => t.id === b.holding)?.district === f.district
-  return 3 + b[f.skill] + Math.floor(loyalty(g, b) / 25) + (local ? 3 : 0) + (g.ally?.botId === b.id ? 3 : 0)
+  return (
+    3 +
+    b[f.skill] +
+    Math.floor(loyalty(g, b) / 25) +
+    (local ? 3 : 0) +
+    (g.ally?.botId === b.id ? 3 : 0) +
+    personalStrength(g, b, f.district)
+  )
 }
 export function forces(g: Game, s: ClanState) {
-  const gains = s.fronts.map((f) => f.score.map(() => 0))
+  const gains = s.fronts.map((f) =>
+    f.score.map((_, j) => (j === s.side ? localSupport(g, f.district).total : 0)),
+  )
   for (const b of g.bots) {
     const i = s.orders[b.id]
     if (i === undefined) continue
@@ -233,7 +426,11 @@ function opposingOrders(g: Game, s: ClanState) {
     if (side === s.side) continue
     const available = g.bots.filter(
       (b) =>
-        sideOf(g, b) === side && !(s.shifts[b.id] >= 3) && g.ally?.botId !== b.id && g.duel?.botId !== b.id,
+        sideOf(g, b) === side &&
+        !truce(s, b.id) &&
+        !(s.shifts[b.id] >= 3) &&
+        g.ally?.botId !== b.id &&
+        g.duel?.botId !== b.id,
     )
     const focus = rivalFocus(side, s.round)
     const placed = [0, 0, 0]
@@ -252,7 +449,8 @@ function opposingOrders(g: Game, s: ClanState) {
           placed[i] * 8
         for (const [j, b] of available.entries()) {
           const preference = (index(b) * 7 + side * 13 + i * 5 + s.wave * 17 + s.round) % 11
-          const score = strength(g, b, f) + position + preference * 0.35
+          const score =
+            strength(g, b, f) + position + preference * 0.35 + (localRival(g, b.id, f.district) ? 6 : 0)
           if (score > best) {
             best = score
             pick = j
@@ -273,7 +471,10 @@ function autoOrders(g: Game, s: ClanState) {
   for (const id of s.team) delete s.orders[id]
   const opposition = forces(g, s)
   const margin = s.fronts.map(
-    (f, i) => f.score[s.side] - Math.max(...f.score.map((n, j) => (j === s.side ? 0 : n + opposition[i][j]))),
+    (f, i) =>
+      f.score[s.side] +
+      opposition[i][s.side] -
+      Math.max(...f.score.map((n, j) => (j === s.side ? 0 : n + opposition[i][j]))),
   )
   const crew = g.bots.filter((b) => s.team.includes(b.id) && !unavailable(g, b) && !(s.shifts[b.id] >= 3))
   const power = crew.map((b) => s.fronts.map((f) => strength(g, b, f)))
@@ -350,7 +551,23 @@ function settleRound(g: Game, s: ClanState) {
       rep += reward.rep
       count++
     }
+    const d = s.delegation
+    let envoy = ''
+    if (d?.district === f.district) {
+      const actor = g.bots.find((b) => b.id === d.id)!
+      envoy = actor.name
+      if (won && g.pulse) {
+        const p = g.pulse
+        const returned = (p.debts[d.id] ?? 0) < 2
+        if (returned) p.debts[d.id] = (p.debts[d.id] ?? 0) + 1
+        p.visitors = [d.id, ...p.visitors.filter((x) => x !== d.id)].slice(0, 4)
+        p.serial++
+        envoy += returned ? ' · +1 krytí' : ' · plné krytí'
+        log(g, 'success', f.district + ' · ' + envoy + '. Další setkání na mapě.')
+      }
+    }
     s.history.unshift({
+      ...(envoy ? { envoy } : {}),
       round: s.round,
       district: f.district,
       winner,
@@ -371,6 +588,7 @@ function settleRound(g: Game, s: ClanState) {
     count ? 'success' : 'warning',
     'Klany · konec kola ' + s.round + '. Získané čtvrti ' + count + '/3. +$' + cash + ', +' + rep + ' REP.',
   )
+  delete s.delegation
   s.wave = 1
   s.round++
   startRound(s)
@@ -390,7 +608,8 @@ export function tickClans(g: Game) {
     }
     const side = sideOf(g, b)
     const ahead = s.fronts[i].score[side] === Math.max(...s.fronts[i].score)
-    s.trust[b.id] = Math.max(20, Math.min(100, loyalty(g, b) + (ahead ? 4 : -3)))
+    const backing = side === s.side && sentiment(g, b.id) >= 3 ? 2 : 0
+    s.trust[b.id] = Math.max(20, Math.min(100, loyalty(g, b) + (ahead ? 4 : -3) + backing))
     s.shifts[b.id] = (s.shifts[b.id] ?? 0) + 1
     if (side !== s.side) delete s.orders[b.id]
   }
