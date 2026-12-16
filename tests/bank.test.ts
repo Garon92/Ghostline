@@ -215,3 +215,25 @@ test('Index settles two live orders together, with no cash leak, stale price or 
   }
   assert.ok(g.money < q.cost)
 })
+
+test('Index also fills from standing offers after the two primary quotes sell out', () => {
+  const g = newGame(42)
+  openAccount(g, 'index')
+  const original = sampleQuote(g, 'veil')!
+  for (const leg of original.legs) book(g, leg.category).askSize = 0
+  const quote = sampleQuote(g, 'veil')!
+  assert.ok(quote.cost > original.cost)
+  g.money = quote.cost
+  assert.equal(moveFunds(g, 'money', 'index', quote.cost), null)
+  assert.ok(activate(g, 'index', 'veil', original.cost))
+  assert.equal(activate(g, 'index', 'veil', quote.cost), null)
+  assert.equal(stock(g), 2)
+  assert.equal(balance(g, 'index'), 0)
+  for (const leg of quote.legs) {
+    const b = book(g, leg.category)
+    assert.equal(b.askSize, 0)
+    assert.equal(b.extraBuys, 1)
+    assert.equal(sell(g, leg.category, 1, b.bid), null)
+  }
+  assert.ok(g.money < quote.cost)
+})

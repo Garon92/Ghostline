@@ -1,3 +1,5 @@
+import { mailReady } from './street'
+import { City } from './City'
 import { Recordings } from './Receiver'
 import { Glyph } from './Glyph'
 import { useEffect, useRef, useState, useReducer } from 'react'
@@ -36,13 +38,17 @@ import { moodOf } from './soundEvents'
 import { stations } from './score'
 
 const nav: [string, Page[]][] = [
-  ['Síť', ['home', 'network', 'hackers', 'market', 'bank']],
+  ['Síť', ['home', 'network', 'hackers', 'market', 'bank', 'city']],
   ['Systém', ['processes', 'software', 'hardware', 'ranking', 'log']],
   ['', ['guide', 'settings']],
 ]
 function Sidebar({ page, mobile, close }: { page: Page; mobile: boolean; close: () => void }) {
   const { g, go, toast } = useGame()
-  const counts: Partial<Record<Page, number>> = { market: stock(g), processes: g.tasks.length }
+  const counts: Partial<Record<Page, number>> = {
+    city: mailReady(g) ? 1 : 0,
+    market: stock(g),
+    processes: g.tasks.length,
+  }
   async function copyIp() {
     try {
       await navigator.clipboard.writeText(g.ip)
@@ -226,6 +232,8 @@ function Content({ page, section, item }: Route) {
   switch (page) {
     case 'home':
       return <Dashboard />
+    case 'city':
+      return <City section={section} />
     case 'network':
       return <Network initialFilter={section} />
     case 'hackers':

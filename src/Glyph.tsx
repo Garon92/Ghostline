@@ -3,6 +3,10 @@ import type { Op } from './game'
 
 // Each 28-unit silhouette has an etched outline and a separate solid mark.
 const marks: Record<Page | Op, [string, string]> = {
+  city: [
+    'M3 9l11-6 11 6v10l-11 6-11-6zM3 9l11 6 11-6m-11 6v10M8 6l12 6v6',
+    'M10 9l4-2 4 2-4 3zM6 14l5 3v3l-5-3z',
+  ],
   home: ['M2 5h20l4 4v14H2zM3 9h2m17 10h-8', 'M6 11h3l5 4-5 5H6l5-5zM17 7h3v2h-3z'],
   network: [
     'M3 12V6l3-3h19v9zM3 16h22v6l-3 3H3zM7 7.5h2M7 20h2',

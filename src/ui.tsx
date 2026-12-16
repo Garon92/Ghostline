@@ -5,6 +5,7 @@ import type { Action, Game, Tone } from './game'
 
 export const pages = {
   home: 'Terminál',
+  city: 'Podsvětí',
   network: 'Servery',
   hackers: 'Hackeři',
   market: 'Burza dat',

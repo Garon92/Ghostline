@@ -44,7 +44,7 @@ const commands: Record<string, Page> = {
   sw: 'software',
 }
 const help =
-  'open <uzel> · random · signal · status · servers · hackers · map · ps · hw · sw · top · market · bank · log · trace · mining · access · live · fav · výkon · mix · clear (smaže historii)'
+  'open <uzel> · random · signal · status · servers · hackers · map · ps · hw · sw · top · market · bank · log · trace · mining · access · live · fav · city · dawn · backbone · auction · auto · grid · disk · clan · btc · db · hall · výkon · mix · clear (smaže historii)'
 function Field({ dismiss }: { dismiss?: () => void }) {
   const { g, open: show, go: navigate } = useGame()
   function go(p: Page, section?: string) {
@@ -158,6 +158,24 @@ function Field({ dismiss }: { dismiss?: () => void }) {
     if (chosen >= 0 && matches[chosen]) return openMatch(matches[chosen])
     if (command === 'clear') return clearHistory()
     if (command === 'random') return random(true)
+    const shortcuts: Record<string, string> = {
+      city: 'street',
+      backbone: 'backbone',
+      dawn: 'dawn',
+      auction: 'auction',
+      auto: 'dispatch',
+      grid: 'grid',
+      disk: 'drive',
+      clan: 'clans',
+      klan: 'clans',
+      btc: 'estate',
+      db: 'db',
+      hall: 'hall',
+    }
+    if (Object.hasOwn(shortcuts, command)) {
+      remember(command)
+      return go('city', shortcuts[command])
+    }
     if (command === 'mix') {
       remember('mix')
       return go('settings', 'audio')

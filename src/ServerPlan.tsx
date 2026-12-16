@@ -1,12 +1,14 @@
+import { accessSeconds } from './street'
 import { useState } from 'react'
 import { ArrowRight, Clock3, Plus, ListOrdered, X, AlertTriangle, RotateCcw, Thermometer } from 'lucide-react'
 import { enqueue, planForecast, truncate, draftPlan, startPlan } from './chain'
 import { readRig, rigModifiers } from './rig'
-import { ACCESS, LINK, titles, actions, income, type Task, type Target, type Action, type Op } from './game'
+import { LINK, titles, actions, income, type Task, type Target, type Action, type Op } from './game'
 import { TraceTag, left, money, useGame } from './ui'
 import { categories, stock, price } from './exchange'
 import { Glyph } from './Glyph'
 import { TaskBar } from './Dashboard'
+import { Switchboard } from './Switchboard.tsx'
 
 export function ServerPlan({
   job,
@@ -51,11 +53,14 @@ export function ServerPlan({
           <ArrowRight size={17} />
         </button>
       ) : (
-        <TaskBar task={job} detail />
+        <>
+          <TaskBar task={job} detail />
+          <Switchboard key={job.id} job={job} />
+        </>
       )}
       {draft && (
         <div className="draft-hint">
-          Průnik za {Math.round(job.end - g.time)} s · Přístup na {ACCESS} s
+          Průnik za {Math.round(job.end - g.time)} s · Přístup na {accessSeconds(g)} s
           {!t.visits ? ' · První návštěva' : ''}
         </div>
       )}

@@ -9,7 +9,7 @@ const browser = await engine.launch({
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 840 } })
   const errors = []
-  p.setDefaultTimeout(6000)
+  p.setDefaultTimeout(Number(process.env.UI_TIMEOUT) || 6000)
   p.on('pageerror', (e) => errors.push(String(e)))
   p.on('request', (r) => {
     if (new URL(r.url()).origin !== new URL(base).origin) errors.push(r.url())

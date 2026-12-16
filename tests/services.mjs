@@ -11,7 +11,7 @@ const errors = []
 try {
   const context = await browser.newContext({ viewport: { width: 1366, height: 800 } })
   const page = await context.newPage()
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(Number(process.env.UI_TIMEOUT) || 5000)
   page.on('pageerror', (error) => errors.push(String(error)))
   page.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url())

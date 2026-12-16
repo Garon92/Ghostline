@@ -1,3 +1,5 @@
+import { DaybreakLink } from './Dawn'
+import { HomeCity } from './City'
 import { Select } from './Select'
 import { useState } from 'react'
 import {
@@ -244,6 +246,9 @@ export function Ranking() {
   const me = list.find((r) => r.id === 'player')!
   return (
     <div className="ranking stack">
+      <button className="text-button" onClick={() => go('city', 'hall')}>
+        Identity a noční liga <ArrowRight size={14} />
+      </button>
       <section className="panel inset stand">
         <div className="split">
           <h2>
@@ -311,6 +316,8 @@ export function Dashboard() {
   return (
     <div className="dash">
       <Featured />
+      <HomeCity />
+      <DaybreakLink home />
       {active.length > 0 && (
         <div className="panel links">
           <span>
@@ -337,6 +344,9 @@ export function Processes() {
   const barrier = shield(g)
   return (
     <div className="stack">
+      <button className="text-button" onClick={() => go('city', 'dispatch')}>
+        Automatizace procesů <ArrowRight size={14} />
+      </button>
       <section className="panel inset">
         <PanelTitle
           icon={Activity}

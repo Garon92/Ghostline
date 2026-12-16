@@ -8,7 +8,26 @@ Ghostline je česká hackerská strategie pro jednoho hráče. V síti je **512 
 
 [![Terminál Ghostline](docs/preview.webp)](https://garon92.github.io/Ghostline/)
 
-## Co přináší verze 3.2
+## Podsvětí ve verzi 4.0
+
+Začni u [Vozu bez čísla](https://garon92.github.io/Ghostline/#city). Na tvoji jízdenku jel autobus přes zastávky, které už devět let neexistují. Koi nabízí záznam. Co s ním uděláš?
+
+- **Lidé a jejich minulost.** Každá z 29 čtvrtí má vlastní záhadu. Na odpovědi závisí další zpráva, odměna i politický vliv. Příběhy se po dočtení uloží do archivu. Na rozuzlení stačí počkat nebo mezitím provést tři akce na otevřených serverech. Tvoje spojka v Zadní místnosti dál jedná samostatně. Při každém vlastním tahu tě podpoří podle své specializace a získá 15 REP. Vybírat můžeš i podle toho, jak rychle se daný hacker dostává na tah.
+- **[Databáze](https://garon92.github.io/Ghostline/#city/db).** Průnik zanechá záznam se jménem člověka. Můžeš ho jednou prodat, zveřejnit nebo krýt kontakt. Laskavost vyměníš za ochranu, příměří nebo pozvání na hlídaný server.
+- **[Páteř](https://garon92.github.io/Ghostline/#city/backbone).** Stavěj z dostupných čtvrtí a otáčej přípojky. Střed napájí sousední budovy, pokud jsou cesty propojené. Smyčky urychlí provoz. Kombinacemi čtyř typů budov odemkneš šest služeb. Nové čtvrti získáš průnikem, zachycením vysílání, dražbou i přes klan.
+- **[Propast](https://garon92.github.io/Ghostline/#city/grid).** Tahová výprava do pěti pater. Pozoruj další tah soupeře a vyber si mezi sejfem, balíkem nebo cestou ven. U výstupu vezmi dolary, sestup níž nebo riskuj Expres. Vstup je zdarma. [Pravidla a výsledky průchodů](docs/propast.md).
+- **[Klany](https://garon92.github.io/Ghostline/#city/clans).** Vstup do jednoho ze čtyř klanů nebo založ vlastní za $300. Najímej i od konkurence. Jednou za minutu se připíše vliv ve třech čtvrtích. Rozhoduje útok, obrana nebo rychlost. Průnik na místním serveru přidá tři body. Po šesti vlnách vítěz ovládne čtvrť a získá 25 % navíc za průniky, data a trezory.
+- **[Disk a univerzita](https://garon92.github.io/Ghostline/#city/drive).** Každý server má vlastní program. Rozhoduje verze, edice, velikost na disku a kombinace aktivních programů. Dvě odpovídající verze můžeš sloučit, přebytečné přesunout do archivu. Studium odemyká nové vlastnosti.
+- **[Ústředny](https://garon92.github.io/Ghostline/#city/estate).** Nádraží, ledárna a vysílací věž mají různé přednosti. Rozděl příkon mezi pronájem, těžbu BTC a relé. Ve čtyřminutových směnách řeš nabídky místních lidí nebo nech provoz automaticky pokračovat. Herní BTC mají vlastní kurz a směnárnu.
+- **[Dražby](https://garon92.github.io/Ghostline/#city/auction).** 29 předmětů tvoří šest sérií. Soutěž se stovkou sběratelů, nastav rozpočet, sleduj chybějící kusy a vystav vybraný předmět. V jeho čtvrti získáš vyšší odměny. Další výhody dávají sady.
+- **[Automatizace](https://garon92.github.io/Ghostline/#city/dispatch).** Nastav plán, prioritu, druhy serverů a rezervu na stopu. Můžeš nechat volný proces pro vlastní práci, sbírat soubory a ukládat přebytky do banky. Pokud chceš zasáhnout ručně, v detailu běžící akce rozsvěť přepínači A, S a D všech pět signálek. Akce se ihned dokončí a fronta pokračuje. Jinak proces doběhne normálně.
+- **[Burza](https://garon92.github.io/Ghostline/#market).** Režim Ihned zobchoduje celou dostupnou dávku bez minutového stropu. Předem vidíš cenu v každém pásmu, průměr i součet. Limit čeká na tvoji cenu a může se plnit po částech. Prodejní Hlídač porovnává každou minutu nový základní výkup se spodní a horní hranicí. Při dosažení jedné z nich prodá rezervované kusy přes aktuální pásma. Proto se výsledná cena může lišit od spouštěcí hranice.
+- **[Noční liga](https://garon92.github.io/Ghostline/#city/hall).** O pořadí rozhoduje přírůstek REP během poslední noci. Po osmi minutách začne další a celkové pořadí zůstává. Volby určí, zda pravidla příští noci ovlivní Paměť, Azyl nebo Trh. Do výsledku vstupují i hlasy lidí v ulicích. Po první, třetí a šesté noci si můžeš vybrat další pravidlo města. Podle svého stylu hry získáš až deset přepínatelných identit.
+- **[Rozsviť město](https://garon92.github.io/Ghostline/#city/dawn).** První stavba stojí $5 000. Ve čtvrti s archivem za stažení získáš dva vzorky. V azylu tě místní hlídky pustí přes kontrolu. Družstvo přidá do Centrálu pětinu výběru z trezoru. Přestavba je zdarma. Rozložení všech 29 čtvrtí ovlivní první úsvit. Příběh úsvitu zůstane zaznamenaný i po dalších přestavbách.
+
+[Osm hodinových simulací](docs/night.md) ukazuje, které strategie nejrychleji vydělávají nebo přinášejí vliv. Výsledky vycházejí ze stejného počátečního stavu.
+
+## Zvuk, ovládání a výkon
 
 - **Hudbu a zvuk** zapneš klávesou `M` mimo textové pole nebo reproduktorem nahoře. Příkaz `mix` otevře [zvukový pult](https://garon92.github.io/Ghostline/#settings/audio) s pěti hlasitostmi, třemi předvolbami a ukázkami signálů. Prohlížeč po návratu k uložené hře čeká na první stisk klávesy nebo klepnutí.
 - **Poslední spoj** doprovází noční město. Když tě chrání štít nebo spojenec, ozve se **Nad mlhou**. Souboj, hrozba útoku nebo alespoň 75 % stopy přepnou hudbu do **Červené zóny**. Do rytmu vstupují další vrstvy podle zatížení. Pokud šest sekund před útokem nestačí obrana, ozvou se tři krátké pulzy. Hudba, ruchy města a 52 herních a ovládacích zvuků vznikají přímo v prohlížeči.
@@ -58,6 +77,9 @@ Terminál otevřeš i pomocí `Ctrl+K`. Můžeš zadat přímo jméno hackera, n
 | `trace`, `mining`, `access`, `fav` | Vyfiltruje vlastní stopy, běžící těžby, otevřené přístupy nebo oblíbené servery |
 | `status` | Vypíše obsazenost počítače, počet průniků, digitální stopu a příjem z těžby |
 | `servers`, `hackers`, `top` | Otevře servery s mapou, kontakty nebo žebříček |
+| `city`, `db`, `hall`, `dawn` | Vysílání, databáze, identity a obnova města |
+| `grid`, `clan`, `backbone` | Propast, klan a Páteř |
+| `disk`, `btc`, `auction`, `auto` | Disk, ústředny, dražby a automatizace |
 | `market`, `bank` | Otevře burzu dat nebo banky |
 | `ps`, `hw`, `sw`, `log` | Otevře procesy, hardware, software nebo záznamy |
 
@@ -77,7 +99,7 @@ Všechny adresy, finanční převody a operace jsou herní simulace. Aplikace b�
 
 Hra se ukládá do `localStorage` prohlížeče. Přepnutí na jinou kartu hru pozastaví. Hraj v jedné kartě. Mezi zařízeními se postup nepřenáší a smazáním dat webu o něj přijdeš.
 
-Ghostline 3.2 pokračuje v partii z verzí 3.0 a 3.1. Pozice z verzí 1 a 2 zůstávají oddělené.
+Ghostline 4.0 pokračuje v partii z verzí 3.x. Nové záznamy ve starší partii získáš při další návštěvě serveru. Pozice z verzí 1 a 2 zůstávají oddělené.
 
 ## Vývoj
 
@@ -89,12 +111,13 @@ Použij Node.js 24 a npm. Příkaz `npm ci` nainstaluje závislosti a `npm run d
 | `npm run build` | Typová kontrola a statická verze v adresáři `dist/` |
 | `npm run preview` | Lokální náhled sestavené hry na portu 4173 |
 | `npm run balance` | Osm strategií po půlhodině v pěti počátečních stavech |
+| `npm run night -- 60 1` | Osm hodinových scénářů pro jeden výchozí stav |
 | `npm run test:audio` | Render hudby, prostředí a zátěžového mixu, kontrola špiček, sterea a výpadků. S `WAV=ukazka.wav` uloží i 32sekundové demo |
 | `npm run test:ui` | Testy ovládání proti spuštěnému náhledu v odděleném prohlížeči |
 
 Před prvním testem rozhraní nainstaluj Chromium pomocí `npx playwright install chromium`. Případně použij místní Chrome příkazem `BROWSER_CHANNEL=chrome npm run test:ui`. Proměnná `BASE_URL` umožňuje otestovat nasazenou verzi.
 
-Herní pravidla jsou v [src/game.ts](src/game.ts). Simulace pracuje s herním časem a ukládá i stav generátoru náhodných čísel. [GitHub Actions](.github/workflows/pages.yml) po změně větve `main` spouští testy simulace, sestavuje hru a publikuje ji na Pages.
+Herní pravidla jsou v [src/game.ts](src/game.ts). Simulace pracuje s herním časem a ukládá i stav generátoru náhodných čísel. [GitHub Actions](.github/workflows/pages.yml) po změně větve `main` spouští testy simulace, sestavuje hru a v Chromu nebo Chromiu zkouší herní scénáře. Po úspěšné kontrole publikuje sestavenou verzi na Pages.
 
 ## Inspirace a podklady
 

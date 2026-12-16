@@ -1,6 +1,8 @@
+import { accessSeconds } from './street.ts'
+import { receipt } from './demand.ts'
 import {
-  ACCESS,
   LINK,
+  miningFactor,
   income,
   actions,
   shield,
@@ -96,7 +98,7 @@ function project(g: Game, t: Target, op: Op, end: number, trace: number) {
   if (g.ally && g.ally.until <= end) g.ally = null
   t.traced = op !== 'erase'
   if (op === 'breach') {
-    t.accessUntil = timestamp(end + ACCESS)
+    t.accessUntil = timestamp(end + accessSeconds(g))
     t.downloaded = false
   }
   if (op === 'download') t.downloaded = true
@@ -113,9 +115,11 @@ export function planForecast(g: Game, task: Task, includeTail = true): PlanForec
   const view: Game = { ...g, targets: [t], tasks: g.tasks.filter((p) => p !== running) }
   const model = projectRig(g, view, result)
   function finish(op: Op, end: number, trace: number) {
+    if (op === 'link') t.linkFactor = running!.op === 'link' ? (running!.linkFactor ?? 1) : miningFactor(view)
     model?.finish(op, end)
     project(view, t, op, end, trace)
-    if (op === 'link') result.linkRate = income(view, t)
+    if (op === 'link') result.linkRate = income(view, t, true)
+    receipt(view, op)
   }
   finish(running.op, running.end, running.trace)
   const done: Op[] = [running.op]

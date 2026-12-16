@@ -44,6 +44,9 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
             Výzkum ↓
           </button>
         )}
+        <button className="text-button" onClick={() => go('city', hard ? 'estate' : 'drive')}>
+          {hard ? 'Ústředny a BTC' : 'Disk a univerzita'} <ArrowRight size={14} />
+        </button>
         <button onClick={() => go('bank')} className="text-button cash">
           <Wallet size={16} />
           {money(g.money)}
@@ -111,6 +114,46 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
 }
 
 const guide = [
+  [
+    'Jak změním město?',
+    'V Podsvětí otevři Vysílání. Každý příběh pokračuje podle tvojí volby. Po třech operacích na otevřených serverech přijde odpověď dřív. Podpora stran ovlivní příští noc. Ulice každý půlminutový takt přidávají své straně čtyři hlasy. Přínos z dalších stejných činností pro volby postupně klesá, odměny za práci zůstávají. V Síni slávy přepínáš identity a po první, třetí a šesté noci můžeš měnit zákony.',
+  ],
+  [
+    'Co s kontakty?',
+    'V Databázi najdeš navštívené servery. Každý má jedinečný záznam. Můžeš ho prodat, zveřejnit nebo krýt hackera výměnou za laskavosti. Když spotřebuješ jednu laskavost, můžeš si vyžádat ochranu, příměří nebo pozvání na hlídaný server.',
+  ],
+  [
+    'Jak zapojit čtvrti?',
+    'V Páteři propoj čtvrti s napájeným středem. Díly můžeš kdykoli přemístit a otočit. Další čtvrti zpřístupníš návštěvou serveru, vysíláním, ovládnutím území nebo získáním jeho předmětu v dražbě.',
+  ],
+  [
+    'Jak vyhrát v Propasti?',
+    'Sbírej balíky, dávej pozor na trasu soupeře a nech si dost tahů na cestu k východu. U něj můžeš vybrat odměnu nebo riskovat náklad v dalším patře. Záchranný signál získáš první návštěvou serveru.',
+  ],
+  [
+    'Jak ovládnu území?',
+    'Přidej se ke klanu nebo založ vlastní. Vyšli najaté hackery tam, kde uplatní nejsilnější vlastnost. Každý průnik v obsazované čtvrti dá tři body vlivu. Vlastní území zvyšuje výplatu za data, trezory a průnik o čtvrtinu.',
+  ],
+  [
+    'Co nemusím dělat ručně?',
+    'Automatizaci v Podsvětí můžeš nechat vybírat cíle, ukládat soubory a přesouvat volné dolary do banky. Můžeš si ponechat volný proces pro vlastní práci. U běžící akce na serveru můžeš rozsvítit všechny signálky a tím ji ihned dokončit.',
+  ],
+  [
+    'Co získám střídáním operací?',
+    'Vyzkoušej data, trezor a těžbu. Po dvou různých druzích práce má třetí o 25 % vyšší výnos, pokud už jsi třetí druh použil v posledních šesti pracích a před méně než 150 sekundami. Opakování stejné práce nesnižuje odměnu.',
+  ],
+  [
+    'Jak obchodovat ve velkém?',
+    'Přes Ihned koupíš nebo prodáš celé dostupné množství přes několik cenových pásem. Hlídej průměrnou cenu. Limit může čekat a plnit se po částech. Hlídač prodá rezervované kusy při dosažení cíle nebo spodní hranice při minutovém přecenění. Skutečná cena závisí na celé dávce.',
+  ],
+  [
+    'Co najdu na disku a v ústřednách?',
+    'Pod detaily serveru si po průniku zkopíruj program. Na disku vyber aktivní sestavu. Ve škole můžeš spojit dvě verze nebo studovat specializaci. Ústředny mají vlastní napájení. Rozlož výkon mezi BTC, pronájem a podporu svých procesů. V průběhu směny se může objevit zvláštní nabídka.',
+  ],
+  [
+    'Jak dražit?',
+    'Strop nabídky se zablokuje v peněžence. Zástupce přihazuje jen tolik, kolik je nutné. Rozdíl se po výhře vrátí. Hlídání série má vlastní rozpočet. Vystavený kus přidává reputaci a posiluje svou čtvrť, více kusů jedné série přidává další účinky.',
+  ],
   [
     'Kde začít?',
     'Stiskni /, napiš Nexus-01 a potvrď Enterem. Po průniku máš na serveru 90 sekund. Stáhni data, vyber trezor nebo spusť těžbu na dvě minuty. Pak smaž stopy. Přístup tím uzavřeš, těžba poběží dál.',

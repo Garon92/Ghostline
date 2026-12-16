@@ -1,3 +1,8 @@
+import { neighborhood, projects } from './renewal'
+import { EvidenceRow, Rotation } from './Contacts'
+import { residentPass } from './street'
+import { FindFile } from './Drive.tsx'
+import { ZoneTag } from './Clans.tsx'
 import { Select } from './Select'
 import { Glyph } from './Glyph'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -409,6 +414,7 @@ export function TargetDetails({
   const radio = broadcast(g)
   const guard = owner(g, t)
   const job = g.tasks.find((job) => job.targetId === id)
+  const building = neighborhood(g, t)
   const pinned = favorites.includes(id)
   const feature = categories.find((c) => c.id === t.specialty)!
   const locked = g.upgrades.decoder < t.level
@@ -448,9 +454,15 @@ export function TargetDetails({
               Hlídá {guard.name} · {guard.style}
             </b>
             <small>
-              {g.ally?.botId === guard.id
-                ? 'Dohoda aktivní · ' + left(g.ally.until, g.time)
-                : 'Uzavři dohodu nebo vyhraj souboj'}
+              {residentPass(g, t)
+                ? (t.invitedUntil ?? 0) > g.time
+                  ? 'Pozvánka · ' + left(t.invitedUntil!, g.time)
+                  : building === 1
+                    ? 'Místní azyl'
+                    : 'Tichá dohoda'
+                : g.ally?.botId === guard.id
+                  ? 'Dohoda aktivní · ' + left(g.ally.until, g.time)
+                  : 'Uzavři dohodu nebo vyhraj souboj'}
             </small>
           </span>
           <ArrowRight size={17} />
@@ -488,10 +500,21 @@ export function TargetDetails({
           <ArrowRight size={15} />
         </button>
       )}
-      {!job && !locked && (!guard || guard.id === g.ally?.botId) && options[0].disabled && !access && (
-        <p>{options[0].disabled}</p>
-      )}
+      {!job &&
+        !locked &&
+        (!guard || guard.id === g.ally?.botId || residentPass(g, t)) &&
+        options[0].disabled &&
+        !access && <p>{options[0].disabled}</p>}
       {job ? <ServerPlan job={job} t={t} /> : <Immediate t={t} options={options} locked={locked} />}
+      <Rotation />
+      {building !== undefined && (
+        <button className="text-button cash" onClick={() => go('city', 'dawn')}>
+          {projects[building].name} · {projects[building].effect}
+        </button>
+      )}
+      <ZoneTag t={t} />
+      <FindFile t={t} />
+      <EvidenceRow t={t} />
       <ServerLinks t={t} />
       {children}
     </Modal>

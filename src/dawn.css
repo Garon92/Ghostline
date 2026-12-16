@@ -1,0 +1,120 @@
+.dawn-link,
+.city-dawn .dawn-art {
+  background: linear-gradient(110deg, #0d181b, #0d1318 45%, #202127);
+  border: 1px solid #2a4045;
+}
+.dawn-link {
+  grid-column: 1/-1;
+  min-width: 0;
+  gap: 12px;
+  justify-content: space-between;
+  color: var(--green);
+  padding: 0 18px;
+  font: 600 14px var(--mono);
+}
+.dawn-link > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #b9d1d6;
+}
+.dawn-link small {
+  font-weight: 500;
+  color: var(--steel);
+}
+.dawn-link:hover {
+  border-color: var(--green);
+  box-shadow: inset 4px 0 var(--green);
+}
+.dawn-art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex: 1;
+  gap: 2px;
+  height: 53px;
+  overflow: hidden;
+}
+.dawn-art > span {
+  position: relative;
+  display: block;
+  width: 3%;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 2px, #0b1318 2px 4px),
+    repeating-linear-gradient(transparent 0 2px, #0b1318 2px 6px), currentColor;
+  border-top: 1px solid currentColor;
+}
+.dawn-art > span[data-lit] {
+  filter: drop-shadow(0 0 7px currentColor);
+}
+.dawn-art i {
+  position: absolute;
+  bottom: 100%;
+  left: 10%;
+  min-height: 3px;
+  background: #23333d;
+  border-top: 2px solid currentColor;
+}
+.city-dawn .dawn-art {
+  height: clamp(120px, 15vw, 190px);
+  margin-bottom: 20px;
+  background:
+    radial-gradient(ellipse at 70% 100%, #ad765a55, transparent 68%),
+    linear-gradient(163deg, #081013, #1c3038);
+}
+.city-dawn .street-buttons {
+  margin: 12px 0 16px;
+}
+.city-dawn .city-badges strong {
+  margin-top: auto;
+  font: 500 13px var(--mono);
+}
+.city-dawn .city-badges button:disabled[aria-pressed='false'] strong {
+  color: var(--amber);
+}
+.district-lights {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 4px;
+}
+.district-lights button {
+  justify-content: flex-start;
+  text-align: left;
+  border: 1px solid #22343b;
+  padding: 10px;
+  font: 500 12px var(--mono);
+  color: var(--dim);
+}
+.district-lights button:is(:hover, [aria-pressed='true']) {
+  border-color: currentColor;
+  background: #17262c;
+  color: #b8d7dc;
+}
+.dawn-ending {
+  padding: 18px;
+  border-left: 3px solid #f1b18c;
+  background: linear-gradient(125deg, #2c1e19, #161c21);
+  margin-bottom: 20px;
+}
+@media (max-width: 620px) {
+  .dawn-link {
+    padding: 10px;
+    display: grid;
+    grid-template-columns: 1fr 18px;
+    gap: 6px;
+  }
+  .dawn-link > span {
+    gap: 7px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .dawn-link .dawn-art {
+    grid-column: 1/-1;
+    grid-row: 2;
+    height: 32px;
+  }
+  .city-dawn .street-buttons > * {
+    max-width: 100%;
+  }
+}

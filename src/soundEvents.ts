@@ -12,6 +12,20 @@ export function listenTo(g: Game, page: string, target: string) {
   const threat = g.threat
   return {
     time: g.time,
+    light: g.renewal ? Object.values(g.renewal).join('.') : '',
+    rushed: g.rushed,
+    reaction: g.life?.serial ?? 0,
+    night: g.life?.round ?? 0,
+    awards: g.clans?.wins ?? 0,
+    files: g.drive?.files.length ?? 0,
+    sales: g.auction?.owned.reduce((a, b) => a + b, 0) ?? 0,
+    dispatch: g.dispatch?.enabled,
+    site: g.estate?.rooms.length ?? 0,
+    agent: g.echoes?.active?.agent,
+    role: g.role,
+    rooms: g.estate?.run?.start,
+    charter: g.charter?.join(','),
+    service: g.backbone?.service,
     page,
     target,
     serial: g.serial,
@@ -50,6 +64,17 @@ export function detect(a: Frame, b: Frame): Cue | undefined {
   if (a.trace < 75 && b.trace >= 75) return 'trace'
   if (b.duel && a.duel !== b.duel) return 'duel'
   if (b.rounds !== a.rounds && b.move) return b.move
+  if (b.rushed !== a.rushed && b.rushed) return a.tasks.find((t) => t.id === b.rushed)?.op ?? 'unlock'
+  if (b.light !== a.light) return 'unlock'
+  if (b.reaction > a.reaction) return 'send'
+  if (b.night > a.night && a.night) return 'tune'
+  if (b.sales > a.sales || b.awards > a.awards) return 'win'
+  if (b.files > a.files) return 'download'
+  if (b.agent && a.agent !== b.agent) return 'pact'
+  if (b.site > a.site || b.role !== a.role || b.service !== a.service || b.charter !== a.charter)
+    return 'install'
+  if (b.rooms !== a.rooms && b.rooms !== undefined && !a.rooms) return 'research'
+  if (b.dispatch !== a.dispatch) return 'choose'
   if (b.shield > a.shield) return 'shield'
   if (b.ally && a.ally !== b.ally) return 'pact'
   if (b.unlocked > a.unlocked) return 'unlock'

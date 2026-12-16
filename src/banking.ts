@@ -1,5 +1,5 @@
 import type { Game, LogEntry, Tone } from './game.ts'
-import { book, buySamples } from './exchange.ts'
+import { book, buySamples, instantQuote } from './exchange.ts'
 import { blueprints, resources } from './lab.ts'
 import { log } from './rivals.ts'
 
@@ -154,9 +154,11 @@ export function sampleQuote(g: Game, target: string) {
   const recipe = blueprints.find((b) => b.id === target)
   if (!recipe) return null
   const legs = resources(recipe).map((category) => {
-    const { ask, bid, askSize } = book(g, category)
+    const desk = book(g, category)
+    const ask = instantQuote(desk, category, 'buy', 1).amount
+    const bid = instantQuote(desk, category, 'sell', 1).amount
     const discount = Math.floor((ask - bid) / 2)
-    return { category, ask, discount, askSize }
+    return { category, ask, discount, askSize: desk.askSize }
   })
   const discount = legs.reduce((sum, item) => sum + item.discount, 0)
   const total = legs.reduce((sum, item) => sum + item.ask, 0)
@@ -186,8 +188,6 @@ export function requirement(g: Game, id: Service, target = ''): string | null {
   if (id === 'index') {
     const quote = sampleQuote(g, target)
     if (!quote) return 'Vyber modul.'
-    if (quote.legs.some((item) => item.askSize < 1))
-      return 'Vzorky došly. Zkus jinou dvojici nebo počkej na novou nabídku burzy.'
   }
   return null
 }
@@ -217,8 +217,8 @@ export function activate(g: Game, id: Service, target = '', price?: number) {
     // Settle both purchases off the wallet and publish them together,
     // so even a rejection of the second order leaves both ledgers untouched.
     const draft = { ...g, money: quote.total, logs: [...g.logs], exchange: structuredClone(g.exchange) }
-    for (const { category, ask } of quote.legs) {
-      const error = buySamples(draft, category, 1, ask)
+    for (const { category } of quote.legs) {
+      const error = buySamples(draft, category, 1, book(draft, category).ask)
       if (error) return error
     }
     g.exchange = draft.exchange

@@ -1,3 +1,5 @@
+import { Favors } from './Contacts'
+import { ClanTag } from './Clans.tsx'
 import { Select } from './Select'
 import { useState, useEffect, type ReactNode } from 'react'
 import {
@@ -168,6 +170,8 @@ function RivalOptions({ b }: { b: Bot }) {
       <p>
         {b.personality} {b.strategy}
       </p>
+      <ClanTag b={b} />
+      <Favors b={b} />
       <div className="r-stats">
         {(
           [

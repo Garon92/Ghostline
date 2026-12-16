@@ -22,6 +22,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Play through the production build
+        env:
+          UI_TIMEOUT: '20000'
+        run: |
+          if command -v google-chrome >/dev/null; then
+            export BROWSER_CHANNEL=chrome
+          else
+            npx playwright install --with-deps chromium
+          fi
+          node_modules/.bin/vite preview --host 127.0.0.1 --strictPort &
+          preview=$!
+          trap 'kill "$preview" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4173/ -o /dev/null
+          npm run test:ui
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

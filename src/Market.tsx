@@ -14,7 +14,12 @@ import {
   categories,
   exchange,
   marketTrade,
+  maxTrade,
+  depth,
   placeOrder,
+  placeBracket,
+  bracketProblem,
+  bracketRange,
   cancelOrder,
   portfolio,
   previewTrade,
@@ -34,6 +39,7 @@ const signed = (n: number, dollars = true) =>
   (n > 0 ? '+' : n < 0 ? '−' : '') + (dollars ? money : num)(Math.abs(n))
 const tone = (n: number) => (n < 0 ? 'rust' : n > 0 ? 'cash' : 'muted')
 const timestamp = (t: number) => (t < 0 ? '−' + time(-t).slice(3) : time(t))
+const average = (n: number) => '$' + n.toLocaleString('cs-CZ', { maximumFractionDigits: 2 })
 const label = (side: Side) => (side === 'buy' ? 'Nákup' : 'Prodej')
 
 // Each market keeps its own signal colour in the switcher, chart and quote readout.
@@ -94,8 +100,11 @@ function lastMove(b: Book, c: Category) {
   const { demand, shock, noise } = b.previous
   const influences = [
     {
-      weight: Math.sign(demand) * Math.min(25, 2 * Math.abs(demand)),
-      text: (demand > 0 ? 'Převaha nákupů' : 'Převaha prodejů') + ' o ' + Math.abs(demand) + ' ks',
+      weight: b.previous.flow ?? Math.sign(demand) * Math.min(25, 2 * Math.abs(demand)),
+      text:
+        b.previous.flow !== undefined
+          ? 'Tlak obchodů ' + signed(b.previous.flow, false) + ' %'
+          : (demand > 0 ? 'Převaha nákupů' : 'Převaha prodejů') + ' o ' + Math.abs(demand) + ' ks',
     },
     { weight: shock, text: 'Zprávy ' + signed(shock, false) + ' %' },
     { weight: noise, text: 'Kolísání trhu' },
@@ -314,22 +323,35 @@ function Ticket({ c }: { c: Category }) {
   const p = portfolio(g, c)
   const b = book(g, c)
   const [side, setSide] = useState<Side>(p.free ? 'sell' : 'buy')
-  const [limit, setLimit] = useState(false)
+  const [mode, setMode] = useState<'instant' | 'limit' | 'bracket'>('instant')
+  const limit = mode === 'limit'
+  const bracket = mode === 'bracket'
+  const [floor, setFloor] = useState('')
+  const [goal, setGoal] = useState('')
+  const stop = Number(floor),
+    target = Number(goal)
+  const { low, high } = bracketRange(c)
   const [qty, setQty] = useState('1')
   const [ask, setAsk] = useState('')
   const buying = side === 'buy'
   const unit = buying ? b.ask : b.bid
-  const depth = buying ? b.askSize : b.bidSize
+  const ladder = depth(b, c, side)
   const cost = limit ? Number(ask) : unit
   const n = Number(qty)
-  const max = Math.min(limit ? 9999 : depth, buying ? Math.floor(g.money / (cost || 1)) : p.free)
+  const max = bracket ? p.free : maxTrade(g, c, side, limit ? cost : undefined)
   const preview = previewTrade(g, c, side, n, limit ? cost : undefined)
-  const { reason } = preview
-  const spread = b.ask - b.bid
+  const reason = bracket ? bracketProblem(g, c, n, stop, target) : preview.reason
+  const currentBid = mode === 'instant' ? depth(b, c, 'sell')[0].unit : b.bid
+  const spread = (mode === 'instant' ? depth(b, c, 'buy')[0].unit : b.ask) - currentBid
   function submit() {
     if (reason) return
+    if (bracket) {
+      commit(placeBracket(g, c, n, stop, target), 'Hlídač nastaven · ' + num(n) + ' ks')
+      return
+    }
+    if (preview.reason !== null) return
     if (limit) commit(placeOrder(g, c, side, n, cost), 'Limitní pokyn přijat')
-    else commit(marketTrade(g, c, side, n, unit), label(side) + ' · ' + money(n * unit))
+    else commit(marketTrade(g, c, side, n, unit, preview.amount), label(side) + ' · ' + money(preview.amount))
   }
   return (
     <section className="panel mx-ticket">
@@ -343,24 +365,26 @@ function Ticket({ c }: { c: Category }) {
               aria-pressed={side === s}
               onClick={() => {
                 setSide(s)
+                if (buy && bracket) setMode('instant')
                 setAsk(String(buy ? b.ask : b.bid))
               }}
             >
               <span>
-                {label(s)} <small>{buy ? b.askSize : b.bidSize} ks</small>
+                {label(s)}{' '}
+                <small>{limit ? (buy ? b.askSize : b.bidSize) + ' ks' : bracket ? 'základ' : 'za kus'}</small>
               </span>
-              <b>{money(buy ? b.ask : b.bid)}</b>
+              <b>{money(limit || bracket ? (buy ? b.ask : b.bid) : depth(b, c, s)[0].unit)}</b>
               <small>{buy ? b.seller : b.buyer}</small>
             </button>
           )
         })}
       </div>
-      <div className="mx-line">
+      <div className="mx-line mx-options">
         <small className="mx-spread" title="O kolik musí stoupnout výkup, aby se vrátila cena nákupu">
-          Rozdíl {money(spread)} · {percent(spread, b.bid)}
+          Rozdíl {money(spread)} · {percent(spread, currentBid)}
         </small>
         <div className="mx-toggle">
-          <button aria-pressed={!limit} onClick={() => setLimit(false)}>
+          <button aria-pressed={mode === 'instant'} onClick={() => setMode('instant')}>
             Ihned
           </button>
           <button
@@ -368,14 +392,47 @@ function Ticket({ c }: { c: Category }) {
             aria-pressed={limit}
             onClick={() => {
               if (!limit) setAsk(String(unit))
-              setLimit(true)
+              setMode('limit')
             }}
           >
             Limit
           </button>
+          {!buying && (
+            <button
+              className="mx-bracket"
+              aria-pressed={bracket}
+              onClick={() => {
+                if (!floor) setFloor(String(Math.max(low, Math.floor(b.bid * 0.88))))
+                if (!goal) setGoal(String(Math.min(high, Math.ceil(b.bid * 1.12))))
+                setMode('bracket')
+              }}
+            >
+              Hlídač
+            </button>
+          )}
         </div>
       </div>
-      <div className="mx-line">
+      {bracket ? (
+        <p className="mx-delivery">
+          Jakmile základní výkup při minutovém přecenění dosáhne jedné z hranic nebo ji překročí, hlídač prodá
+          celou dávku přes aktuální cenová pásma. Konečná cena se může lišit.
+        </p>
+      ) : limit ? (
+        <p className="mx-delivery">
+          Za tvoji cenu nebo lépe, jen ze základní nabídky. Zbytek počká na další aukci.
+        </p>
+      ) : (
+        <details className="mx-depth">
+          <summary>Celá dávka ihned · cenová pásma</summary>
+          {ladder.map((tier, i) => (
+            <div className="mx-line" key={i}>
+              <span>{Number.isFinite(tier.size) ? num(tier.size) + ' ks' : 'Další kusy'}</span>
+              <b>{money(tier.unit)} / ks</b>
+            </div>
+          ))}
+        </details>
+      )}
+      <div className="mx-line mx-sizes">
         <label htmlFor="mx-qty">Kusy</label>
         <div>
           <input
@@ -383,9 +440,15 @@ function Ticket({ c }: { c: Category }) {
             className="mx-quantity"
             inputMode="numeric"
             value={qty}
-            maxLength={4}
             onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))}
           />
+          <button
+            title="Čtvrtina dostupného množství"
+            disabled={max < 4}
+            onClick={() => setQty(String(Math.floor(max / 4)))}
+          >
+            ¼
+          </button>
           <button
             title="Polovina dostupného množství"
             disabled={max < 2}
@@ -414,7 +477,57 @@ function Ticket({ c }: { c: Category }) {
           </div>
         </div>
       )}
-      {preview.reason === null && (
+      {bracket && (
+        <>
+          <div className="mx-line">
+            <label htmlFor="mx-stop" className="rust">
+              Stop při poklesu
+            </label>
+            <div>
+              <input
+                id="mx-stop"
+                inputMode="numeric"
+                maxLength={5}
+                value={floor}
+                onChange={(e) => setFloor(e.target.value.replace(/\D/g, ''))}
+              />
+              <span>$</span>
+            </div>
+          </div>
+          <div className="mx-line">
+            <label htmlFor="mx-goal" className="cash">
+              Cíl při růstu
+            </label>
+            <div>
+              <input
+                id="mx-goal"
+                inputMode="numeric"
+                maxLength={5}
+                value={goal}
+                onChange={(e) => setGoal(e.target.value.replace(/\D/g, ''))}
+              />
+              <span>$</span>
+            </div>
+          </div>
+          {!reason && (
+            <div className="mx-preview" aria-live="polite">
+              <div className="mx-line">
+                <span className="rust">≤ {money(stop)}</span>
+                <b>Výkup {money(b.bid)}</b>
+                <span className="cash">≥ {money(target)}</span>
+              </div>
+              <div className="mx-gauge" aria-hidden="true">
+                <i style={{ left: (100 * (b.bid - stop)) / (target - stop) + '%' }} />
+              </div>
+              <div className="mx-line">
+                <span>Blokace do prodeje či zrušení</span>
+                <b>{num(n)} ks</b>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {!bracket && preview.reason === null && (
         <div className="mx-preview" aria-live="polite">
           {limit && (
             <div className="mx-line">
@@ -428,10 +541,26 @@ function Ticket({ c }: { c: Category }) {
             <>
               <div className="mx-line">
                 <span>
-                  {buying ? 'Zaplatíš' : 'Dostaneš'} · {preview.filled} × {money(unit)}
+                  {buying ? 'Zaplatíš' : 'Dostaneš'} · {num(preview.filled)} ks
                 </span>
                 <strong>{money(preview.amount)}</strong>
               </div>
+              <div className="mx-line">
+                <span>Průměr obchodu</span>
+                <b>{average(preview.average)} / ks</b>
+              </div>
+              {preview.lots.length > 1 && (
+                <div className="mx-breakdown" aria-label="Rozpis plnění">
+                  {preview.lots.map((lot, i) => (
+                    <div className="mx-line" key={i}>
+                      <span>
+                        {num(lot.n)} × {money(lot.unit)}
+                      </span>
+                      <b>{money(lot.n * lot.unit)}</b>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="mx-line">
                 <span
                   title={
@@ -440,7 +569,7 @@ function Ticket({ c }: { c: Category }) {
                       : 'Výnos z prodeje po odečtení průměrných nákladů prodaných kusů.'
                   }
                 >
-                  {buying ? 'Proti výkupu' : 'Čistý výsledek'}
+                  {buying ? 'Při zpětném prodeji' : 'Čistý výsledek'}
                 </span>
                 <span className={tone(preview.result)}>
                   {signed(preview.result)}
@@ -448,7 +577,7 @@ function Ticket({ c }: { c: Category }) {
                 </span>
               </div>
               <div className="mx-line">
-                <span title="Minimální cena pro prodej obchodované dávky bez ztráty">Bez ztráty od</span>
+                <span title="Potřebný průměr výkupu za kus pro pokrytí nákladů">Průměr bez ztráty</span>
                 <span>{money(preview.breakEven!)} / ks</span>
               </div>
               <div className="mx-line">
@@ -476,7 +605,12 @@ function Ticket({ c }: { c: Category }) {
       )}
       <div className="sales">
         <button className="btn" disabled={!!reason} onClick={submit}>
-          {limit ? 'Zadat pokyn · ' + label(side) : (buying ? 'Koupit' : 'Prodat') + ' · ' + money(n * unit)}
+          {bracket
+            ? 'Nastavit hlídač'
+            : limit
+              ? 'Zadat pokyn · ' + label(side)
+              : (buying ? 'Koupit' : 'Prodat') +
+                (preview.reason === null ? ' · ' + money(preview.amount) : '')}
         </button>
         {reason && <p className="rust">{reason}</p>}
       </div>
@@ -517,12 +651,21 @@ function Ledger() {
                 #{o.id} · {o.category}
               </span>
               <span>
-                {label(o.side)} za {money(o.limit)}
+                {o.stop !== undefined ? 'Hlídač · prodej' : label(o.side) + ' za ' + money(o.limit)}
               </span>
+              {o.stop !== undefined ? (
+                <span>
+                  <span className="rust">≤ {money(o.stop)}</span> /{' '}
+                  <span className="cash">≥ {money(o.limit)}</span>
+                </span>
+              ) : (
+                <span>
+                  Plnění {o.amount - o.remaining}/{o.amount}
+                </span>
+              )}
               <span>
-                Plnění {o.amount - o.remaining}/{o.amount}
+                Blokace {o.side === 'buy' ? money(o.limit * o.remaining) : num(o.remaining) + ' ks'}
               </span>
-              <span>Blokace {o.side === 'buy' ? money(o.limit * o.remaining) : o.remaining + ' ks'}</span>
               <button
                 className="btn small subtle mx-order-cancel"
                 onClick={() => commit(cancelOrder(g, o.id), 'Pokyn zrušen')}
@@ -567,9 +710,10 @@ function Ledger() {
                   </small>
                   <span>{t.category}</span>
                   <span className={t.side === 'buy' ? 'steel' : 'cash'}>
-                    {label(t.side)} {t.amount} × {money(t.price)}
+                    {t.trigger === 'stop' ? 'Stop' : t.trigger === 'target' ? 'Cíl' : label(t.side)}{' '}
+                    {num(t.amount)} × {average(t.price)}
                   </span>
-                  <b>{money(t.amount * t.price)}</b>
+                  <b>{money(t.total ?? t.amount * t.price)}</b>
                   {t.profit !== undefined && (
                     <span className={tone(t.profit)}>Výsledek {signed(t.profit)}</span>
                   )}
@@ -615,7 +759,7 @@ export function Market({ initialCategory }: { initialCategory?: string } = {}) {
           <span>
             Blokace nákupů<b>{money(escrow)}</b>
           </span>
-          <span title="Při aktuální výkupní ceně, včetně blokovaných kusů">
+          <span title="Výkup ve všech cenových pásmech, včetně blokovaných kusů">
             Sbírka · {total('total')} ks<b>{money(total('value'))}</b>
           </span>
           <span title="Hodnota sbírky po odečtení pořizovací ceny">
@@ -635,7 +779,7 @@ export function Market({ initialCategory }: { initialCategory?: string } = {}) {
                 key={x.id}
                 style={channelStyle(x)}
                 data-wide={all[j].free >= 10 || undefined}
-                title={x.title + ' · výkup za kus, změna za minutu, volné vzorky'}
+                title={x.title + ' · základní výkup za kus, změna za minutu, volné vzorky'}
                 aria-pressed={x === c}
                 onClick={() => select(x)}
               >
@@ -663,15 +807,20 @@ export function Market({ initialCategory }: { initialCategory?: string } = {}) {
         <summary>Jak se mění cena a co riskuji?</summary>
         <p>
           Odhad vychází z právě známých obchodů a zpráv. Každou minutu se obnoví nabídky obchodníků. Každý
-          čistý nákup zvýší tlak na cenu o 2 % ze základu, každý prodej jej o tolik sníží. Vliv objemu má
-          strop ±25 %. Přičtou se zprávy a kolísání do ±4 %. Výsledný tlak nepřekročí ±38 %. Cena se zároveň
-          vrací o 24 % rozdílu k základu.
+          čistý nákup zvýší tlak na cenu o 2 % ze základu, každý prodej jej o tolik sníží. Tvé obchody ovlivní
+          cenu nejvýše o ±3 %, všichni účastníci společně o ±25 %. Přičtou se zprávy a kolísání do ±4 %.
+          Výsledný tlak nepřekročí ±38 %. Cena se zároveň vrací o 24 % rozdílu k základu.
         </p>
         <p>
-          Stažením dat ze serveru získáš vzorek pro výzkum nebo prodej. Limitní pokyny se plní i po částech.
-          Přebytek blokovaných peněz se vrací. Velký prodej může srazit cenu zbytku sbírky. Při okamžitém
-          zpětném prodeji tratíš rozdíl cen. Graf ukazuje výkup plnou čarou, nabídku přerušovaně a objem
-          sloupci. Záporný čas označuje obchody před připojením.
+          Stažením dat ze serveru získáš vzorek pro výzkum nebo prodej. Režim Ihned pokryje celou dávku. Po
+          vyčerpání základní nabídky automaticky využije další cenová pásma. Rozdělení nákupu ani prodeje
+          během jedné minuty výslednou cenu nezmění. Poslední pásmo má neomezený objem. Limitní pokyny se plní
+          po částech pouze ze základní nabídky. Hlídač v režimu Prodej porovnává základní výkup při každém
+          přecenění s hranicemi Stop a Cíl. Při zásahu jedné z nich prodá rezervovanou dávku po vypořádání
+          limitních pokynů za dostupné ceny. Obě hranice tím zaniknou. U nákupních pokynů se přebytek
+          blokovaných peněz vrací. Velký prodej může srazit cenu zbytku sbírky. Při okamžitém zpětném prodeji
+          tratíš rozdíl cen. Graf ukazuje výkup plnou čarou, nabídku přerušovaně a objem sloupci. Záporný čas
+          označuje obchody před připojením.
         </p>
       </details>
     </div>

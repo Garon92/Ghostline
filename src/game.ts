@@ -1,3 +1,24 @@
+import { type Renewal, payoff } from './renewal.ts'
+import { type Echoes, tickEcho, share } from './circle.ts'
+import { type BackboneState, tickBackbone, backboneMods } from './backbone.ts'
+import { type Charter, lawJob } from './charter.ts'
+import { type Role, roleMods } from './roles.ts'
+import {
+  type CityLife,
+  type Evidence,
+  accessSeconds,
+  nightMods,
+  residentPass,
+  tickLife,
+  traceVisit,
+} from './street.ts'
+import { type AuctionState, tickAuction, auctionMods } from './auctions.ts'
+import { type DispatchState, tickDispatch } from './dispatch.ts'
+import { type Underground, admit } from './depth.ts'
+import { type Receipt, receipt, demand } from './demand.ts'
+import { type DriveState, driveMods, tickDrive } from './drive.ts'
+import { type ClanState, clanMods, tickClans, clanJob, sameClan } from './clans.ts'
+import { type EstateState, estateMods, tickEstate } from './estate.ts'
 import { rigModifiers, tickRig, type RigState } from './rig.ts'
 import { modifiers } from './frequencies.ts'
 import { continueChain } from './chain.ts'
@@ -48,6 +69,10 @@ export interface LogEntry {
 }
 export type Specialty = 'Archiv' | 'Trezor' | 'Těžba' | 'Úkryt' | 'Prestiž' | 'Rozcestník'
 export interface Target {
+  lastVisit?: number
+  witness?: string
+  usedRecord?: Evidence
+  invitedUntil?: number
   freeUntil?: number
   district?: string
   trait?: string
@@ -63,12 +88,14 @@ export interface Target {
   accessUntil: number
   refillAt: number
   linkUntil: number
+  linkFactor?: number
   loot: number
   bot: boolean
   traced: boolean
   downloaded: boolean
 }
 export interface Bot {
+  truceUntil?: number
   id: string
   name: string
   style: Style
@@ -95,6 +122,7 @@ export interface Threat {
   power: number
 }
 export interface Task {
+  linkFactor?: number
   next?: Op[]
   id: number
   op: Op
@@ -107,6 +135,21 @@ export interface Task {
   trace: number
 }
 export interface Game {
+  rushed?: number
+  dawn?: { at: number; founder: string; final: string; votes: number[] }
+  renewal?: Renewal
+  echoes?: Echoes
+  charter?: Charter
+  backbone?: BackboneState
+  role?: Role
+  auction?: AuctionState
+  dispatch?: DispatchState
+  life?: CityLife
+  deep?: Underground
+  recentWork?: Receipt[]
+  drive?: DriveState
+  clans?: ClanState
+  estate?: EstateState
   rig?: RigState
   lastPlan?: Op[]
   frequency?: number
@@ -681,25 +724,61 @@ export const titles: Record<Op, string> = {
   erase: 'Smazat stopy',
   shield: 'Aktivovat štít',
 }
+const baseMods = { money: 1, duration: 1, heat: 1, rep: 1 }
+function additions(g: Game, t: Target, op: Op) {
+  if (
+    op === 'shield' ||
+    op === 'erase' ||
+    (!g.backbone &&
+      !g.role &&
+      !g.drive &&
+      !g.clans &&
+      !g.estate &&
+      !g.auction &&
+      g.life?.control === undefined)
+  )
+    return baseMods
+  const a = driveMods(g, t, op),
+    b = clanMods(g, t, op),
+    c = estateMods(g, t, op),
+    d = auctionMods(g, t, op),
+    e = nightMods(g, op),
+    f = roleMods(g, op),
+    h = backboneMods(g, t, op)
+  return {
+    money: a.money * b.money * c.money * d.money * e.money * f.money * h.money,
+    rep: a.rep * b.rep * c.rep * d.rep * e.rep * f.rep * h.rep,
+    duration: a.duration * b.duration * c.duration * d.duration * e.duration * f.duration * h.duration,
+    heat: a.heat * b.heat * c.heat * d.heat * e.heat * f.heat * h.heat,
+  }
+}
 export function downloadValue(t: Target, g?: Game) {
   if (t.bot) return 0
   const base = scale(t.id, 'data', 200 * t.level * (t.specialty === 'Archiv' ? 2 : 1))
   const boost = ally(g)?.style === 'Archivář' ? 1.5 : 1
-  return (
+  const price =
     Math.round(base * boost * (g && activeModule(g) === 'echo' ? 1.5 : 1)) * modifiers(g, t, 'download').money
-  )
+  return g ? Math.round(price * additions(g, t, 'download').money * demand(g, 'download')) : price
 }
 export function vaultValue(g: Game, t: Target) {
-  return Math.round(t.loot * (ally(g)?.style === 'Makléř' ? 1.25 : 1) * modifiers(g, t, 'drain').money)
+  return Math.round(
+    t.loot *
+      (ally(g)?.style === 'Makléř' ? 1.25 : 1) *
+      modifiers(g, t, 'drain').money *
+      additions(g, t, 'drain').money *
+      demand(g, 'drain'),
+  )
 }
-export function income(g: Game, t: Target) {
+export const miningFactor = (g: Game) => demand(g, 'link') * (g.role === 'Mechanik' ? 1.2 : 1)
+export function income(g: Game, t: Target, settling = false) {
   if (t.bot) return 0
   // The host and the GPU contribute independently. The pair still starts at $3/s.
   const base = Math.round(
     scale(t.id, 'mining', (g.upgrades.gpu + t.level + 1) * (t.specialty === 'Těžba' ? 2 : 1)),
   )
   const boost = ally(g)?.style === 'Těžař' ? 1.5 : 1
-  return Math.round(base * boost * (activeModule(g) === 'pulse' ? 1.5 : 1) * rigModifiers(g).income)
+  const rate = settling || t.linkUntil > g.time ? (t.linkFactor ?? 1) : miningFactor(g)
+  return Math.round(base * boost * rate * (activeModule(g) === 'pulse' ? 1.5 : 1) * rigModifiers(g).income)
 }
 const remaining = (g: Game, until: number) => Math.ceil(until - g.time) + ' s'
 const full = (g: Game) => (g.tasks.length >= slots(g) ? 'Není místo pro další proces.' : null)
@@ -734,14 +813,15 @@ export function actions(g: Game, targetId: string): Action[] {
   const open = !access ? 'Nejprve získej přístup.' : null
   const guard = owner(g, t)
   const blocked =
-    guard && g.ally?.botId !== guard.id
+    guard && g.ally?.botId !== guard.id && !residentPass(g, t)
       ? `Server hlídá ${guard.name}. Vyhraj souboj nebo uzavři dohodu.`
       : null
   const perk = ally(g)?.style
   const loot = vaultValue(g, t)
   const data = downloadValue(t, g)
   const accessMoney = Math.round(
-    scale(t.id, 'breach', (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)),
+    additions(g, t, 'breach').money *
+      scale(t.id, 'breach', (t.visits ? 20 : 250) * lv * (t.specialty === 'Rozcestník' ? 2 : 1)),
   )
   const rig = rigModifiers(g)
   const heatFactor =
@@ -761,19 +841,22 @@ export function actions(g: Game, targetId: string): Action[] {
     rep: number,
   ): Action {
     const radio = modifiers(g, t!, op)
+    const perks = additions(g, t!, op)
     const device = op === 'download' || op === 'link' ? 'network' : 'cpu'
     const transfer = device === 'network' && perk === 'Kurýr' ? 0.65 : 1
     const duration = Math.ceil(
       (scale(targetId, 'time', seconds * 100) *
         transfer *
         radio.duration *
+        perks.duration *
         (op === 'erase' ? 1 : rig.duration)) /
         speed(g.upgrades[device]),
     )
     const trace =
       heat < 0
         ? heat
-        : Math.ceil(scale(targetId, 'trace', heat * heatFactor * radio.heat * rig.heat)) + radio.extra
+        : Math.ceil(scale(targetId, 'trace', heat * heatFactor * radio.heat * rig.heat * perks.heat)) +
+          radio.extra
     return {
       op,
       targetId,
@@ -783,13 +866,13 @@ export function actions(g: Game, targetId: string): Action[] {
       trace,
       disabled: locked || busy || reason,
       money,
-      rep: Math.round(scale(targetId, 'rep', repFactor * rep)) * radio.rep,
+      rep: Math.round(scale(targetId, 'rep', repFactor * rep * perks.rep)) * radio.rep,
     }
   }
   return [
     action(
       'breach',
-      `Přístup na ${ACCESS} s. ${t.visits ? 'Odměna' : 'První návštěva'} +$${accessMoney}.`,
+      `Přístup na ${accessSeconds(g)} s. ${t.visits ? 'Odměna' : 'První návštěva'} +$${accessMoney}.`,
       3 + lv * 3,
       8 + lv,
       access ? 'Přístup je aktivní.' : blocked,
@@ -845,6 +928,7 @@ export function start(g: Game, op: Op, targetId = PLAYER): string | null {
   if (action.disabled) return action.disabled
   g.tasks.push({
     id: ++g.serial,
+    ...(op === 'link' ? { linkFactor: miningFactor(g) } : {}),
     op,
     targetId: action.targetId,
     title: action.title,
@@ -866,6 +950,18 @@ export function cancel(g: Game, taskId: number): string | null {
   return null
 }
 
+function complete(g: Game, task: Task) {
+  g.tasks.splice(g.tasks.indexOf(task), 1)
+  finish(g, task)
+  if (task.next?.length) continueChain(g, task)
+}
+export function rush(g: Game, taskId: number): string | null {
+  const task = g.tasks.find((j) => j.id === taskId)
+  if (!task || task.op === 'shield') return 'Proces už není dostupný.'
+  g.rushed = taskId
+  complete(g, task)
+  return null
+}
 function finish(g: Game, task: Task) {
   if (task.op === 'shield') {
     g.shieldUntil = timestamp(g.time + SHIELD)
@@ -876,6 +972,11 @@ function finish(g: Game, task: Task) {
   const before = g.trace
   g.trace = Math.max(0, g.trace + task.trace)
   t.traced = task.op !== 'erase'
+  receipt(g, task.op)
+  traceVisit(g, t, task.op)
+  lawJob(g, t, task.op)
+  payoff(g, t, task)
+  clanJob(g, t, task.op)
   g.money += task.money
   g.rep += task.rep
   const reward = [task.money ? '+$' + task.money : '', task.rep ? '+' + task.rep + ' REP' : '']
@@ -884,10 +985,11 @@ function finish(g: Game, task: Task) {
   switch (task.op) {
     case 'breach':
       g.breaches++
+      if (!t.visits) admit(g)
       t.visits++
-      t.accessUntil = timestamp(g.time + ACCESS)
+      t.accessUntil = timestamp(g.time + accessSeconds(g))
       t.downloaded = false
-      log(g, 'success', `${t.name} · přístup získán na ${ACCESS} s. ${reward}.`)
+      log(g, 'success', `${t.name} · přístup získán na ${accessSeconds(g)} s. ${reward}.`)
       break
     case 'download':
       t.downloads++
@@ -899,6 +1001,7 @@ function finish(g: Game, task: Task) {
       log(g, 'success', `${t.name} · trezor vybrán. ${reward}.`)
       break
     case 'link':
+      t.linkFactor = task.linkFactor ?? 1
       t.linkUntil = timestamp(g.time + LINK)
       log(g, 'success', `${t.name} · těžba +$${income(g, t)}/s na ${LINK} s. ${reward}.`)
       break
@@ -923,11 +1026,14 @@ function attackChance(g: Game, bot: Bot): number {
     g.threat ||
     (!g.breaches && !bot.grudge) ||
     g.safeUntil > g.time ||
+    (bot.truceUntil ?? 0) > g.time ||
+    g.echoes?.active?.agent === bot.id ||
     g.ally?.botId === bot.id ||
     g.duel?.botId === bot.id
   )
     return 0
   if (bot.style === 'Makléř' && g.money === 0) return 0
+  if (!bot.grudge && sameClan(g, bot)) return 0
   const personal = bot.grudge * 25
   // One careful job may stay invisible. Concurrent sessions draw attention
   // even when a cleanup from another server has just reset the trace.
@@ -968,6 +1074,7 @@ function raid(g: Game, bot: Bot) {
 function act(g: Game, bot: Bot) {
   bot.nextAt = g.time + 100 - 6 * bot.speed + roll(g, 45)
   operateHolding(g, bot)
+  share(g, bot)
   const profit = bot.style === 'Těžař' ? 320 : bot.style === 'Makléř' ? 250 : 155
   bot.money += (bot.power + 1) * profit
   const score = 9 + bot.power * 3 + roll(g, 20) + (bot.style === 'Kurýr' ? 14 : 0)
@@ -1027,14 +1134,12 @@ export function advance(g: Game, deltaSeconds: number): void {
       for (const target of g.targets) {
         if (target.linkUntil < next) continue
         links++
-        g.money += income(g, target)
+        g.money += income(g, target, true)
       }
       tickRig(g, links)
     }
     for (const task of g.tasks.filter((task) => task.end <= g.time)) {
-      g.tasks.splice(g.tasks.indexOf(task), 1)
-      finish(g, task)
-      if (task.next?.length) continueChain(g, task)
+      complete(g, task)
     }
     if (g.duel && g.duel.until <= next) settle(g, 'timeout')
     expirePact(g)
@@ -1046,6 +1151,14 @@ export function advance(g: Game, deltaSeconds: number): void {
       tickBanking(g)
       tickExchange(g)
       tickLab(g)
+      tickDrive(g)
+      tickEstate(g)
+      tickClans(g)
+      tickLife(g)
+      tickEcho(g)
+      tickBackbone(g)
+      tickAuction(g)
+      tickDispatch(g)
     }
   }
 }

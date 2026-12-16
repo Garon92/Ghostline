@@ -655,3 +655,85 @@
     width: 75px;
   }
 }
+.mx-ticket .mx-depth,
+.mx-ticket .mx-delivery,
+.mx-breakdown {
+  background: #061218;
+  border-left: 2px solid #337572;
+  padding: 7px 10px;
+  font: 500 11.5px/1.5 var(--mono);
+  color: var(--dim);
+}
+.mx-depth summary {
+  cursor: pointer;
+  color: var(--steel);
+}
+.mx-depth[open] summary {
+  margin-bottom: 7px;
+}
+.mx-depth .mx-line,
+.mx-breakdown .mx-line {
+  font-size: 11.5px;
+}
+.mx-breakdown .mx-line + .mx-line {
+  margin-top: 3px;
+}
+.mx-ticket .mx-sizes > div {
+  flex: 1;
+  min-width: 0;
+}
+.mx-ticket .mx-sizes input {
+  width: 0;
+  flex: 1;
+}
+.mx-ticket .mx-sizes div:not(.mx-toggle) button:nth-of-type(2) {
+  width: 38px;
+  font-size: 16px;
+}
+.mx-sizes button:disabled {
+  opacity: 0.5;
+}
+.mx-preview,
+.mx-mine,
+.mx-instruments,
+.mx-orders,
+.mx-outlook,
+.mx-metrics {
+  overflow-wrap: anywhere;
+}
+.mx-instruments button {
+  min-width: 0;
+}
+.mx-preview .mx-line > * {
+  min-width: 0;
+}
+.mx-ticket .mx-preview strong {
+  font-size: 15px;
+}
+.mx-ticket .mx-preview .mx-line {
+  row-gap: 2px;
+}
+.mx-ticket .sales button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mx-options {
+  flex-wrap: wrap;
+}
+.mx-options .mx-toggle {
+  margin-left: auto;
+}
+.mx-gauge {
+  height: 3px;
+  margin: 12px 3px;
+  background: linear-gradient(to right, #db856e, #354e5f 35%, #354e5f 65%, #4fe4ab);
+  position: relative;
+}
+.mx-gauge i {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 11px;
+  background: var(--light);
+  transform: translateX(-50%);
+}
