@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import {
   Activity,
   Archive,
+  FlaskConical,
+  Factory,
+  MapPin,
   ArrowRight,
   Check,
   ChevronRight,
@@ -21,6 +24,10 @@ import { slots, titles, type Op } from './game'
 import { capacity, families, fileName, findFile, used } from './drive'
 import {
   capacityLimit,
+  isObjective,
+  objectiveRule,
+  objectiveState,
+  type Objective,
   configure,
   defaults,
   previewDispatch,
@@ -29,12 +36,17 @@ import {
   ruleIssue,
   type Rule,
 } from './dispatch'
+import { blueprints } from './lab'
+import { recipes, products, formula } from './logistics'
+import { broadcast } from './frequencies'
+import { control } from './pulse'
+import { streets } from './renewal'
 import { money, time, useGame } from './ui'
 import { Select } from './Select'
 import './dispatch.css'
 
 const profiles: { name: string; settings: Partial<Rule> }[] = [
-  { name: 'Průzkum', settings: { route: 'survey', ceiling: 50 } },
+  { name: 'Průzkum', settings: { priority: 'fresh', route: 'survey', ceiling: 50 } },
   { name: 'Sběr programů', settings: { priority: 'files', route: 'data', collect: true } },
   { name: 'Výdělek', settings: { priority: 'profit', route: 'business', lanes: 2, ceiling: 80 } },
   { name: 'Podpora klanu', settings: { priority: 'fronts', route: 'survey', lanes: 2 } },
@@ -83,11 +95,162 @@ function Switch({
   )
 }
 
+function Goals({ rule, choose }: { rule: Rule; choose: (id: Objective) => void }) {
+  const { g } = useGame()
+  const radio = broadcast(g)
+  const count = g.targets.filter((t) => !t.bot && (t.invitedUntil ?? 0) > g.time).length
+  const p = g.pulse
+  const option = (id: Objective, title: string, state: string) => (
+    <button key={id} data-priority={id} onClick={() => choose(id)} aria-pressed={rule.priority === id}>
+      <b>{title}</b>
+      <small>{state}</small>
+    </button>
+  )
+  return (
+    <section className="panel pilot-goals">
+      <h3>
+        <Route size={17} /> Cíl automatiky
+      </h3>
+      <div>
+        <span>
+          <MapPin size={15} />
+          Město
+        </span>
+        {option('links', 'Spoje', p?.moves ? control(p) + ' vlastních' : 'Bez spoje')}
+        {option(
+          'invites',
+          'Pozvánky',
+          count ? 'Aktivní · ' + count : radio.tuned ? 'Naladěno' : 'Bez signálu',
+        )}
+        {option('pressure', 'Klany', g.clans ? g.clans.fronts.length + ' fronty' : 'Bez klanu')}
+      </div>
+      <div>
+        <span>
+          <FlaskConical size={15} />
+          Výzkum
+        </span>
+        {blueprints.map((b) => {
+          const state = objectiveState(g, { ...rule, priority: b.id })
+          return option(
+            b.id,
+            b.title,
+            g.lab?.unlocked.includes(b.id)
+              ? 'Hotovo'
+              : g.lab?.project?.id === b.id
+                ? 'Probíhá'
+                : 'Vzorky ' + (2 - state.missing.length) + '/2',
+          )
+        })}
+      </div>
+      <div>
+        <span>
+          <Factory size={15} />
+          Dílna
+        </span>
+        {products.map((id) => {
+          const found = objectiveState(g, { ...rule, priority: id }).found
+          return option(
+            id,
+            recipes[id].name,
+            found?.installed ? 'Zapojeno' : found?.archived ? 'V archivu' : found ? 'Na disku' : 'Chybí',
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function Purpose({ rule }: { rule: Rule }) {
+  const { g, go } = useGame()
+  const id = rule.priority
+  if (!isObjective(id)) return null
+  const { b, missing, product, complete } = objectiveState(g, rule)
+  const links = id === 'links'
+  return (
+    <div className="pilot-purpose" data-intent={id}>
+      <strong>{priorities[id]}</strong>
+      {b ? (
+        <>
+          <small>{b.effect}</small>
+          {!complete && (
+            <div>
+              {b.materials.map((m) => (
+                <span className={missing.includes(m) ? 'amber' : 'cash'} key={m}>
+                  {missing.includes(m) ? 'Chybí ' : '✓ '}
+                  {m}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
+      ) : product ? (
+        <small>
+          {recipes[product].effect} Recept odemkne zapojený program typu{' '}
+          {families.filter((f) => formula[f] === product).join(' nebo ')}.
+        </small>
+      ) : (
+        <small>
+          {links
+            ? 'Jen tvé spoje v aktuální čtvrti.'
+            : id === 'pressure'
+              ? 'Jen aktivní fronty. Přednost má remíza, pak nejmenší ztráta.'
+              : 'Nejdřív pozvánka s nejkratší platností, pak naladěné vysílání.'}
+        </small>
+      )}
+      {(b || product) && !complete && (
+        <small>
+          Po získání {b ? 'obou vzorků' : 'programu'} se automatika vypne. Spuštěné plány doběhnou.
+        </small>
+      )}
+      <div>
+        {b ? (
+          <>
+            <button className="text-button" onClick={() => go('software', 'lab')}>
+              Výzkum <ArrowRight size={13} />
+            </button>
+            {!!missing.length && !complete && (
+              <button className="text-button" onClick={() => go('market', missing[0])}>
+                Koupit · {missing[0]} <ArrowRight size={13} />
+              </button>
+            )}
+          </>
+        ) : product ? (
+          <>
+            <button className="text-button" onClick={() => go('city', 'drive')}>
+              Disk <ArrowRight size={13} />
+            </button>
+            <button className="text-button" onClick={() => go('city', 'backbone', 'workshop')}>
+              Dílna <ArrowRight size={13} />
+            </button>
+          </>
+        ) : links ? (
+          <button className="text-button" onClick={() => go('home')}>
+            Mapa · {streets[g.pulse?.zone ?? 0]} <ArrowRight size={13} />
+          </button>
+        ) : id === 'pressure' ? (
+          <button className="text-button" onClick={() => go('city', 'clans')}>
+            Klanové fronty <ArrowRight size={13} />
+          </button>
+        ) : (
+          <>
+            <button className="text-button" onClick={() => go('city', 'street')}>
+              Vysílání <ArrowRight size={13} />
+            </button>
+            <button className="text-button" onClick={() => go('network', 'signal')}>
+              Signál <ArrowRight size={13} />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Forecast({ rule, edited }: { rule: Rule; edited: boolean }) {
   const { g, open } = useGame()
   // The clock redraws the app several times per tick. Reuse an unchanged quote.
   const second = Math.floor(g.time)
-  const { reason, pick } = useMemo(() => previewDispatch(g, rule), [g, rule, second, g.serial])
+  const { reason, pick, done } = useMemo(() => previewDispatch(g, rule), [g, rule, second, g.serial])
   const ops: Op[] = ['breach', ...routes[rule.route].next]
   return (
     <section className="panel pilot-preview">
@@ -95,15 +258,18 @@ function Forecast({ rule, edited }: { rule: Rule; edited: boolean }) {
         <Route size={17} />
         {edited || !g.dispatch?.enabled ? 'Náhled plánu' : 'Další plán'}
       </h3>
-      <div className="pilot-path">
-        {ops.map((op, i) => (
-          <div key={op}>
-            <span>0{i + 1}</span>
-            {titles[op]}
-            {i < ops.length - 1 && <ChevronRight size={14} />}
-          </div>
-        ))}
-      </div>
+      <Purpose rule={rule} />
+      {!done && (
+        <div className="pilot-path">
+          {ops.map((op, i) => (
+            <div key={op}>
+              <span>0{i + 1}</span>
+              {titles[op]}
+              {i < ops.length - 1 && <ChevronRight size={14} />}
+            </div>
+          ))}
+        </div>
+      )}
       {pick ? (
         <div className="pilot-next">
           <button onClick={() => open(pick.target.id)} data-pilot="inspect">
@@ -113,6 +279,12 @@ function Forecast({ rule, edited }: { rule: Rule; edited: boolean }) {
             </span>
             <ArrowRight size={16} />
           </button>
+          {pick.why && (
+            <small className="pilot-why">
+              {pick.target.district ? pick.target.district + ' · ' : ''}
+              {pick.why}
+            </small>
+          )}
           <div className="pilot-numbers">
             <b className="cash">+{money(pick.money)}</b>
             <b>+{pick.rep} REP</b>
@@ -132,25 +304,28 @@ function Forecast({ rule, edited }: { rule: Rule; edited: boolean }) {
           <small>Odhad podle aktuálního stavu. Změny v síti mohou ovlivnit další kroky.</small>
         </div>
       ) : (
-        <p className="pilot-wait" role="status">
+        <p className="pilot-wait" data-complete={done} role="status">
           {reason}
         </p>
       )}
-      <small>
-        {rule.priority === 'fronts' && !g.clans
-          ? 'Zatím nemáš klan. Rozhoduje počet návštěv.'
-          : about[rule.priority]}
-      </small>
+      {!isObjective(rule.priority) && (
+        <small>
+          {rule.priority === 'fronts' && !g.clans
+            ? 'Zatím nemáš klan. Rozhoduje počet návštěv.'
+            : about[rule.priority]}
+        </small>
+      )}
     </section>
   )
 }
 
-export function Autopilot() {
+export function Autopilot({ initialPriority }: { initialPriority?: string } = {}) {
   const { g, commit } = useGame()
   const d = g.dispatch
-  const [rule, setRule] = useState<Rule>(() => d?.rule ?? defaults)
+  const [rule, setRule] = useState<Rule>(() => objectiveRule(g, initialPriority ?? ''))
   const active = !!d?.enabled
-  const issue = ruleIssue(rule)
+  const goal = objectiveState(g, rule)
+  const issue = ruleIssue(rule) || goal.issue
   const edited = JSON.stringify(rule) !== JSON.stringify(d?.rule ?? defaults)
   const change = (patch: Partial<Rule>) => setRule((r) => ({ ...r, ...patch }))
   const toggle = (enabled: boolean) =>
@@ -166,7 +341,7 @@ export function Autopilot() {
         <div>
           <h2>
             <Activity size={21} />
-            {active ? 'Automatika běží' : 'Automatika vypnutá'}
+            {active ? 'Automatika běží' : goal.complete ? 'Cíl splněn' : 'Automatika vypnutá'}
           </h2>
           <p>
             {active
@@ -176,15 +351,29 @@ export function Autopilot() {
                 ' · stopa do ' +
                 d!.rule.ceiling +
                 ' %'
-              : 'Po zapnutí každou sekundu prověřím, jestli můžu spustit plán.'}
+              : goal.complete ||
+                (isObjective(rule.priority)
+                  ? priorities[rule.priority] +
+                    ' · ' +
+                    routes[rule.route].title +
+                    ' · stopa do ' +
+                    rule.ceiling +
+                    ' %'
+                  : 'Po zapnutí každou sekundu prověřím, jestli můžu spustit plán.')}
           </p>
-          {active && <small>Po vypnutí dokončí už zadané plány.</small>}
+          {active && (
+            <small>
+              {edited
+                ? 'Běží původní pravidla. Nový výběr potvrď uložením.'
+                : 'Po vypnutí dokončí už zadané plány.'}
+            </small>
+          )}
         </div>
         <div className="pilot-head-actions">
           <button
             className={'btn ' + (active ? 'subtle' : '')}
             data-pilot="toggle"
-            disabled={!active && !!issue}
+            disabled={!active && !!(issue || goal.complete)}
             onClick={() => toggle(!active)}
           >
             {active ? <CirclePause size={16} /> : <Play size={16} />}
@@ -194,7 +383,7 @@ export function Autopilot() {
             <button
               className="btn small subtle"
               data-pilot="save"
-              disabled={!!issue}
+              disabled={!!issue || !!(active && goal.complete)}
               onClick={() => commit(configure(g, rule, active), 'Pravidla uložena.')}
             >
               <Save size={14} />
@@ -219,6 +408,7 @@ export function Autopilot() {
       </div>
       <div className="pilot-main">
         <div className="pilot-column">
+          <Goals rule={rule} choose={(id) => setRule(objectiveRule(g, id, rule))} />
           <section className="panel pilot-fields">
             <h3>
               <Layers size={17} />
@@ -247,7 +437,11 @@ export function Autopilot() {
                   label="Přednost"
                   value={rule.priority}
                   items={Object.entries(priorities).map(([value, label]) => ({ value, label }))}
-                  onChange={(v) => change({ priority: v as Rule['priority'] })}
+                  onChange={(v) =>
+                    isObjective(v)
+                      ? setRule(objectiveRule(g, v, rule))
+                      : change({ priority: v as Rule['priority'] })
+                  }
                 />
               </div>
             </div>
@@ -382,7 +576,7 @@ export function Autopilot() {
               <div className="pilot-head-actions">
                 <button
                   className="btn small"
-                  disabled={!!issue}
+                  disabled={!!issue || !!(active && goal.complete)}
                   onClick={() => commit(configure(g, rule, active), 'Pravidla uložena.')}
                 >
                   Uložit pravidla

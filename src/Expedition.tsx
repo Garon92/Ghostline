@@ -1,5 +1,11 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
+import { salvageLead, canReach, recover, type SearchCost, type SalvageLead } from './salvage'
+import { artifacts, series, pieces, groups } from './auctions'
+import { localBroadcast } from './street'
+import { letters } from './letters'
+import { outreach, projects } from './renewal'
 import {
+  Gem,
   BrickWall,
   Gauge,
   Crosshair,
@@ -74,6 +80,126 @@ const tiles = {
 function poly(line: number[]) {
   return line.map((n) => ((n % width) + 0.5) * 100 + ',' + (Math.floor(n / width) + 0.5) * 100).join(' ')
 }
+const signed = (n: number) => (n > 0 ? '+' : '') + n + ' %'
+function StoryLead({ lead }: { lead: SalvageLead }) {
+  const { go, g } = useGame()
+  const relevant = letters[g.life?.story ?? 0].place === lead.district || !!localBroadcast(g, lead.site)
+  return (
+    <section className="depth-relic" style={{ '--relic': lead.color } as CSSProperties}>
+      <strong>
+        <Gem size={16} /> {lead.name} · {lead.district}
+      </strong>
+      {!lead.available ? (
+        <button className="text-button" onClick={() => go('city', 'auction', 'collection')}>
+          {lead.missing ? 'Už jsi ho vynesl. Další kus se dá vydražit.' : 'Už máš ve sbírce · ' + lead.set}{' '}
+          <ArrowRight size={14} />
+        </button>
+      ) : (
+        <>
+          <p>{lead.lore}</p>
+          <p>
+            <b>{lead.depth}. patro</b> · Na označeném poli vyměň klíč nebo{' '}
+            {lead.steps === 1 ? '1 tah' : '2 tahy'}
+            {lead.charge ? ' či jedno použití výbavy' : ''} za předmět. Vynes ho v nákladu k východu.
+          </p>
+          <span>
+            {lead.set} · {lead.count}/{lead.size} · {lead.effect} {signed(lead.partial)} od 2 kusů,{' '}
+            {signed(lead.full)} za celou sadu.
+          </span>
+          {lead.story && (
+            <p>
+              <b>
+                {lead.story.title} · {lead.story.choice}
+              </b>{' '}
+              · {lead.story.effect}. {lead.story.text}
+            </p>
+          )}
+          {lead.building && (
+            <p>
+              <b>{lead.building.name}</b> · {lead.building.effect}.
+            </p>
+          )}
+          {lead.relay && (
+            <p>
+              {lead.partner} může vyzvednout předmět za tebe.{' '}
+              {lead.caller ? 'Zná místo z vašeho vysílání.' : 'Jste přátelé.'}
+            </p>
+          )}
+          {(!lead.story || !lead.building) && (
+            <div className="relic-links">
+              {!lead.story && (
+                <button className="text-button" onClick={() => go('city', 'street', lead.site)}>
+                  {relevant ? 'Místní příběh pomůže s nálezem' : 'Nejdřív dořeš současné vysílání'}{' '}
+                  <ArrowRight size={13} />
+                </button>
+              )}
+              {!lead.building && (
+                <button className="text-button" onClick={() => go('city', 'dawn', lead.district)}>
+                  Vylepšit podmínky ve čtvrti <ArrowRight size={13} />
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function RecoveryPanel({ lead, onTake }: { lead: SalvageLead; onTake: (method: SearchCost) => void }) {
+  const { g } = useGame()
+  const d = g.deep!.current!,
+    f = d.floor,
+    find = d.recovery
+  if (!find || !lead.available) return null
+  const here = f.depth === lead.depth
+  const ready = canReach(g)
+  const cell = find.cell === undefined ? '' : coordinate(find.cell)
+  const missed = !find.packed && (f.depth > lead.depth || (here && east(f.player)))
+  const location = here ? cell : lead.depth + '. patro'
+  return (
+    <section className="depth-relic" data-find={find.item} style={{ '--relic': lead.color } as CSSProperties}>
+      <strong>
+        <Gem size={15} />
+        {lead.name} · {find.packed ? 'v nákladu' : missed ? 'mimo dosah' : location}
+      </strong>
+      {find.packed ? (
+        <p>U výstupu vyber náklad a doplníš sadu {lead.set}. Při neúspěchu zůstane předmět v Propasti.</p>
+      ) : missed ? (
+        <p>V další výpravě ze čtvrti {lead.district} můžeš zkusit vyzvednutí znovu.</p>
+      ) : !here ? (
+        <p>
+          {lead.district} · V {lead.depth}. patře hledej značku na poli. Můžeš si schovat klíč na vyzvednutí.
+        </p>
+      ) : ready ? (
+        <>
+          <p>Přidej předmět do nákladu, nebo pokračuj dál. Při vyzvednutí soupeř stojí.</p>
+          <div className="find-pay">
+            <button data-find-pay="steps" disabled={f.steps <= lead.steps} onClick={() => onTake('steps')}>
+              Věnovat {lead.steps === 1 ? '1 tah' : '2 tahy'} · zbude {Math.max(0, f.steps - lead.steps)}
+            </button>
+            <button data-find-pay="key" disabled={!f.keys} onClick={() => onTake('key')}>
+              {f.keys ? 'Použít klíč' : 'Chybí klíč'}
+            </button>
+            {lead.charge && (
+              <button data-find-pay="charge" disabled={!f.charges} onClick={() => onTake('charge')}>
+                {kitText[d.kit]} −1
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <p>
+          {lead.relay ? 'Ty nebo ' + lead.partner + ' musíte na ' : 'Dojdi na '}
+          {cell}
+          {lead.radius ? ' nebo na sousední pole' : ''}. Cena je {lead.steps === 1 ? '1 tah' : '2 tahy'} nebo
+          klíč{lead.charge ? ' či použití výbavy' : ''}.
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function Expedition({ startSite }: { startSite?: string } = {}) {
   const { g, commit, open, go } = useGame()
   const choices = crews(g)
@@ -84,6 +210,9 @@ export function Expedition({ startSite }: { startSite?: string } = {}) {
   const s = g.deep,
     d = s?.current,
     last = s?.result
+  const lead = salvageLead(g, d?.escort?.site ?? withSite)
+  const stored = last?.artifact === undefined ? undefined : artifacts[last.artifact]
+  const local = stored && outreach(g, stored.district)
   function action(err: string | null) {
     if (!commit(err)) return
     setHold(false)
@@ -151,6 +280,25 @@ export function Expedition({ startSite }: { startSite?: string } = {}) {
           <div className="return-line" role="status">
             <b className={last.won ? 'cash' : 'amber'}>{last.reason}</b> {last.depth}. patro ·{' '}
             {money(last.money)} · +{last.rep} REP
+            {stored && g.auction && (
+              <button
+                className="text-button"
+                data-collection
+                onClick={() => go('city', 'auction', 'collection')}
+              >
+                {series[stored.set].name} · {pieces(g.auction, stored.set)}/{groups[stored.set].length} ·
+                Otevřít sbírku <ArrowRight size={14} />
+              </button>
+            )}
+            {local?.ready && (
+              <button
+                className="text-button"
+                data-restore-place
+                onClick={() => go('city', 'dawn', local.district)}
+              >
+                {local.caller.name} · {projects[local.type].name} za 1 laskavost <ArrowRight size={14} />
+              </button>
+            )}
           </div>
         )}
         <div className="under-team">
@@ -192,6 +340,7 @@ export function Expedition({ startSite }: { startSite?: string } = {}) {
             </button>
           )}
         </div>
+        {lead && <StoryLead lead={lead} />}
         <h3>Vyber výbavu a vstup</h3>
         <div className="loadouts">
           {(Object.keys(kits) as Kit[]).map((id, i) => (
@@ -219,6 +368,9 @@ export function Expedition({ startSite }: { startSite?: string } = {}) {
   const exits = f.tiles.flatMap((t, i) => (t === 'gate' ? [coordinate(i)] : []))
   const express = f.express
   const locked = escaped || !f.steps
+  const marked = lead?.available && !d.recovery?.packed ? d.recovery?.cell : undefined
+  const run = s.runs,
+    turn = f.turn
   function step(i: number) {
     action(walk(g, i, hold))
   }
@@ -271,6 +423,7 @@ export function Expedition({ startSite }: { startSite?: string } = {}) {
                   key={i}
                   data-cell={i}
                   data-tile={t}
+                  data-relic={marked === i || undefined}
                   data-self={here || undefined}
                   data-mate={e?.at === i || undefined}
                   data-aim={route === i || undefined}
@@ -278,19 +431,35 @@ export function Expedition({ startSite }: { startSite?: string } = {}) {
                   data-off={(t === 'cell' && (express || east(f.rival))) || undefined}
                   data-warn={(next === i && !hold) || undefined}
                   data-jump={jump || undefined}
-                  title={coordinate(i) + ' · ' + tiles[t] + ' · ' + label}
-                  aria-label={coordinate(i) + ' ' + tiles[t] + ' ' + label + (jump ? ' · přeskok' : '')}
+                  title={
+                    coordinate(i) +
+                    ' · ' +
+                    tiles[t] +
+                    ' · ' +
+                    label +
+                    (marked === i ? ' · ' + lead?.name : '')
+                  }
+                  aria-label={
+                    coordinate(i) +
+                    ' ' +
+                    tiles[t] +
+                    ' ' +
+                    label +
+                    (jump ? ' · přeskok' : '') +
+                    (marked === i ? ' · ' + lead?.name : '')
+                  }
                   disabled={!canMove(d, i)}
                   onClick={() => step(i)}
                 >
                   <small>{coordinate(i)}</small>
                   <Icon size={22} />
                   <span>{label}</span>
-                  {jump && <b>↠</b>}
+                  {marked === i ? <Gem className="relic-marker" size={14} aria-hidden /> : jump && <b>↠</b>}
                 </button>
               )
             })}
           </div>
+          {lead && <RecoveryPanel lead={lead} onTake={(method) => action(recover(g, method, run, turn))} />}
           {e && teammate && delivery && (
             <div className="under-team" data-team={e.id}>
               <b>
@@ -343,6 +512,7 @@ export function Expedition({ startSite }: { startSite?: string } = {}) {
               <button className="btn" data-cashout onClick={() => action(leave(g, 'cash'))}>
                 <ArrowDownToLine size={17} />
                 Vzít {money(value.money)} · {value.rep} REP
+                {d.recovery?.packed && lead?.available ? ' + předmět' : ''}
               </button>
               {ahead && (
                 <>

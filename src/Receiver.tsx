@@ -1,6 +1,9 @@
 import { type CSSProperties, useEffect, useState } from 'react'
 import { AudioLines, Check, ChevronRight, Radio, Headphones, Play, VolumeX, ArrowRight } from 'lucide-react'
 import { sideband, lockSignal, recordEcho, zones } from './frequencies'
+import { tune as tuneMap } from './pulse'
+import { letters } from './letters'
+import { mailReady } from './street'
 import { echoes } from './echoes'
 import { scan, silence, signature } from './sound'
 import { left, time, Modal, PanelTitle, useGame } from './ui'
@@ -43,6 +46,30 @@ function Recording({ district }: { district: string }) {
   )
 }
 
+function FollowRecording({ district }: { district: string }) {
+  const { g, go, commit } = useGame()
+  const zone = zones.indexOf(district)
+  if (g.life?.archive.some((h) => letters[h.story].place === district))
+    return (
+      <button className="text-button" onClick={() => go('city', 'dawn', district)}>
+        Použít nahrávku při obnově <ArrowRight size={14} />
+      </button>
+    )
+  if (!mailReady(g) || g.life?.path !== undefined)
+    return <small>Po dořešení současného vysílání můžeš nahrávkou otevřít místní příběh.</small>
+  const here = letters[g.life?.story ?? 0].place === district
+  return (
+    <button
+      className="text-button"
+      data-echo-story
+      onClick={() => {
+        if (here || commit(tuneMap(g, zone))) go('city', 'street', here ? undefined : 'radio')
+      }}
+    >
+      {here ? 'Pokračovat ve Vysílání' : 'Přeladit mapu a otevřít místní příběh'} <ArrowRight size={14} />
+    </button>
+  )
+}
 export function Recordings() {
   const { g } = useGame()
   const rows = g.radioArchive?.recordings
@@ -60,6 +87,7 @@ export function Recordings() {
             <time>{time(r.time)}</time>
           </summary>
           <Recording district={r.district} />
+          <FollowRecording district={r.district} />
         </details>
       ))}
     </section>
@@ -138,6 +166,7 @@ export function Receiver({ close }: { close: () => void }) {
             Uloženo do logu · +1 vzorek
           </strong>
           <Recording district={s.district} />
+          <FollowRecording district={s.district} />
           <p>
             {s.category.title} můžeš využít při výzkumu nebo prodat na burze. Další ozvěna přijde za{' '}
             {left(s.until, g.time)}.

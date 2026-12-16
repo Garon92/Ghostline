@@ -110,6 +110,31 @@ function Sidebar({ page, mobile, close }: { page: Page; mobile: boolean; close: 
     </>
   )
 }
+function MetroTitle() {
+  const [away, show] = useState(false)
+  useEffect(() => {
+    const map = document.querySelector('.metro-routes')
+    if (!map) return
+    const observer = new IntersectionObserver(([entry]) => show(entry.boundingClientRect.bottom < 65), {
+      rootMargin: '-63px 0px 0px 0px',
+    })
+    observer.observe(map)
+    return () => observer.disconnect()
+  }, [])
+  if (!away) return <>{pages.city}</>
+  return (
+    <button
+      className="top-metro"
+      onClick={() => {
+        window.scrollTo(0, 0)
+        document.querySelector<HTMLElement>('.metro-line [aria-current=page]')?.focus({ preventScroll: true })
+      }}
+    >
+      <ChevronDown size={14} />
+      Plán metra
+    </button>
+  )
+}
 function Header({ page, menu }: { page: Page; menu: () => void }) {
   const { g, go, paused, setPaused, sound, toggleSound } = useGame()
   return (
@@ -120,7 +145,7 @@ function Header({ page, menu }: { page: Page; menu: () => void }) {
       <button className="mast" onClick={() => go('home')}>
         GHOST<span>LINE</span>
       </button>
-      <h1>{pages[page]}</h1>
+      <h1>{page === 'city' ? <MetroTitle /> : pages[page]}</h1>
       <QuickBar page={page} />
       <div className="stats">
         <button onClick={() => go('bank')} className="cash" title="Peníze v peněžence">
@@ -518,8 +543,8 @@ export function App() {
           )}
           {!target && <Warning />}
           {g.duel && <DuelReminder />}
-          <Wayfinding page={page} section={route.section} />
-          <Content key={[page, route.section, route.item].join('/')} {...route} />
+          <Wayfinding page={page} />
+          <Content key={page === 'city' ? 'city' : [page, route.section, route.item].join('/')} {...route} />
         </div>
 
         <footer className="sysbar">

@@ -443,3 +443,87 @@
 .grid-field button[data-aim] {
   border-bottom: 4px solid #c5acff;
 }
+.plunge .depth-relic {
+  margin: 12px 0;
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--relic) 27%, #12222b);
+  border-left: 2px solid var(--relic);
+  background: linear-gradient(112deg, color-mix(in srgb, var(--relic) 8%, #06131a), #081319);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.depth-relic strong,
+.depth-relic b,
+.depth-relic > span {
+  color: var(--relic);
+  font: 550 12px/1.5 var(--mono);
+}
+.depth-relic strong,
+.find-pay,
+.depth-relic .relic-links {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.depth-relic strong {
+  font-size: 14px;
+}
+.plunge .depth-relic p {
+  margin: 0;
+  color: #ccdbdf;
+}
+.plunge .depth-relic button.text-button,
+.plunge .return-line button {
+  justify-content: flex-start;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  min-height: 30px;
+}
+.plunge .return-line button {
+  display: flex;
+  margin-top: 5px;
+}
+.find-pay button {
+  flex: 1 1 124px;
+  padding: 8px;
+  min-height: 40px;
+  border: 1px solid color-mix(in srgb, var(--relic) 42%, #06131a);
+  font: 550 12px/1.45 var(--mono);
+  color: var(--relic);
+  background: #06131a;
+}
+.find-pay button:enabled:hover {
+  background: var(--relic);
+  color: #061319;
+}
+.find-pay button:disabled {
+  color: #8aa2a9;
+  border-color: #263e47;
+}
+.grid-field button[data-relic] {
+  box-shadow: inset 0 0 0 2px #ffc166;
+}
+.grid-field button[data-relic] .relic-marker {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  color: #ffcf77;
+  width: clamp(11px, 3cqw, 17px);
+  height: auto;
+  fill: #3e2818;
+}
+@container dive (max-width:460px) {
+  .plunge .depth-relic {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .depth-relic strong {
+    font-size: 12px;
+  }
+}

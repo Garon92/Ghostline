@@ -1,7 +1,7 @@
 import type { Game, Target, Task } from './game.ts'
 import { city } from './catalog.ts'
 import { log } from './rivals.ts'
-import type { Bloc } from './letters.ts'
+import { letters, type Bloc } from './letters.ts'
 
 export const streets = [...new Set(city.map((t) => t.district))]
 export type Renewal = Record<string, Bloc>
@@ -30,14 +30,66 @@ export const buildPrice = (n: number) => 5000 * (n + 1) + 350 * n * n
 export function neighborhood(g: Game, t: Target) {
   return t.district ? g.renewal?.[t.district] : undefined
 }
+// The last answer determines which service the residents will sponsor.
+// Read evidence from its source, so a sale or a lost link invalidates a
+// stale offer. Never spend the recording, the relic or a map defense.
+export function outreach(g: Game, district: string) {
+  const life = g.life,
+    zone = streets.indexOf(district)
+  if (zone < 0 || !life || g.renewal?.[district] !== undefined) return
+  const chapter = life.archive.find((a) => letters[a.story]?.place === district)
+  if (!chapter) return
+  const caller = g.bots.find((b) => b.id === chapter.caller)
+  if (!caller) return
+  const local = g.pulse?.boards[zone]?.links.find((l) => l.partner === caller.id)
+  const record = g.targets.find(
+    (t) => t.district === district && t.witness === caller.id && t.usedRecord === 'tip',
+  )
+  const proof = local
+    ? 'Sdílený spoj · ' + g.targets.find((t) => t.id === local.site)?.name
+    : record
+      ? 'Utajený záznam · ' + record.name
+      : g.auction?.owned[zone]
+        ? 'Předmět ze čtvrti'
+        : g.radioArchive?.recordings.some((r) => r.district === district)
+          ? 'Místní nahrávka'
+          : undefined
+  const favors = life.favors[caller.id] ?? 0
+  return {
+    district,
+    caller,
+    favors,
+    proof,
+    story: letters[chapter.story],
+    type: chapter.ending,
+    ready: !!proof && favors > 0,
+  }
+}
+export function buildTogether(g: Game, district: string, id: string, type: Bloc) {
+  const backing = outreach(g, district)
+  if (!backing?.ready || backing.caller.id !== id || backing.type !== type) return 'Tato nabídka už neplatí.'
+  const err = build(g, district, type, 0, true)
+  if (err) return err
+  g.life!.favors[id]--
+  g.life!.used++
+  log(
+    g,
+    'success',
+    backing.caller.name + ' · ' + projects[type].name + ' pro ' + district + ' · −1 laskavost.',
+  )
+  return null
+}
 // Reconfiguring an existing investment is free. The first dawn is a permanent
 // snapshot, so changing a building later never rewrites the player's history.
 export function rebuildCity(g: Game, district: string, type: Bloc, quote: number) {
+  return build(g, district, type, quote, false)
+}
+function build(g: Game, district: string, type: Bloc, quote: number, funded: boolean) {
   const n = lit(g)
   if (!streets.includes(district) || ![0, 1, 2].includes(type)) return 'Neznámá čtvrť nebo projekt.'
   const previous = g.renewal?.[district]
   if (previous === type) return 'Tahle budova tu už stojí.'
-  const cost = previous === undefined ? buildPrice(n) : 0
+  const cost = !funded && previous === undefined ? buildPrice(n) : 0
   if (cost !== quote || g.money < cost) return 'Ověř cenu a zůstatek peněženky.'
   g.money -= cost
   const buildings = (g.renewal ??= {})

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Sunrise } from 'lucide-react'
-import { buildPrice, lit, projects, rebuildCity, streets } from './renewal'
-import { factions } from './letters'
+import { outreach, buildTogether, buildPrice, lit, projects, rebuildCity, streets } from './renewal'
+import { factions, letters } from './letters'
 import { sides } from './street'
 import { money, PanelTitle, time, useGame } from './ui'
 import { Select } from './Select'
@@ -46,11 +46,14 @@ export function DaybreakLink({ home = false }: { home?: boolean }) {
     </button>
   )
 }
-export function Dawn() {
-  const { g, commit, open } = useGame(),
+export function Dawn({ initialDistrict }: { initialDistrict?: string } = {}) {
+  const { g, commit, open, go } = useGame(),
     n = lit(g),
     d = g.dawn
-  const [district, select] = useState(streets.find((s) => g.renewal?.[s] === undefined) ?? streets[0])
+  const initial = streets.find((s, i) => s === initialDistrict || String(i) === initialDistrict)
+  const supported = g.life?.archive.map((a) => outreach(g, letters[a.story].place)).find((x) => x?.ready)
+  const [district, select] = useState(initial ?? supported?.district ?? streets[g.pulse?.zone ?? 0])
+  const sponsor = outreach(g, district)
   const current = g.renewal?.[district],
     cost = current === undefined ? buildPrice(n) : 0
   const win = d ? Math.max(...d.votes) : 0
@@ -93,6 +96,41 @@ export function Dawn() {
           {site.name} <ArrowRight size={14} />
         </button>
       </div>
+      {sponsor && (
+        <div className="street-funding" data-supported={sponsor.ready || undefined}>
+          <span>
+            <b>
+              {sponsor.story.name} · {sponsor.caller.name}
+            </b>
+            {sponsor.proof ??
+              'Propoj se s kontaktem ve čtvrti, utaj jeho místní záznam nebo získej místní předmět či nahrávku.'}
+            {sponsor.ready
+              ? ' Místní zaplatí stavbu, předměty i spoje ti zůstanou.'
+              : !sponsor.favors
+                ? ' Chybí laskavost od ' + sponsor.caller.name + '.'
+                : ''}
+          </span>
+          {sponsor.ready ? (
+            <button
+              className="btn small"
+              data-build-joint
+              onClick={() =>
+                commit(
+                  buildTogether(g, district, sponsor.caller.id, sponsor.type),
+                  projects[sponsor.type].name + ' · místní stavba otevřena',
+                )
+              }
+            >
+              {projects[sponsor.type].name} · 1 laskavost <ArrowRight size={15} />
+            </button>
+          ) : (
+            <button className="text-button" onClick={() => go('city', 'db', sponsor.caller.id)}>
+              Kontakt · {sponsor.caller.name}
+              <ArrowRight size={15} />
+            </button>
+          )}
+        </div>
+      )}
       <div className="city-badges">
         {sides.map((i) => (
           <button
@@ -110,7 +148,7 @@ export function Dawn() {
           </button>
         ))}
       </div>
-      {cost > g.money && <p>Na stavbu ti v peněžence chybí {money(cost - g.money)}.</p>}
+      {cost > g.money && <p>Na stavbu za vlastní peníze ti v peněžence chybí {money(cost - g.money)}.</p>}
       <div className="district-lights">
         {streets.map((s, i) => {
           const a = g.renewal?.[s]

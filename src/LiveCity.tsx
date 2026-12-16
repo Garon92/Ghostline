@@ -4,6 +4,8 @@ import { broadcast } from './frequencies'
 import { MapSupplies } from './Workshop.tsx'
 import { preferredCategory, stock } from './exchange'
 import { crews } from './depth'
+import { localBroadcast, mailReady } from './street'
+import { salvageLead } from './salvage'
 import { letters } from './letters'
 import { localSupport } from './clans'
 import { useEffect, useRef, useState } from 'react'
@@ -31,7 +33,7 @@ import {
 import { Avatar, left, money, useGame, time } from './ui'
 import { play } from './sound'
 import { Nightscape } from './Nightscape'
-import { streets } from './renewal'
+import { streets, outreach, projects } from './renewal'
 import { latest, relationText, sentiment } from './memories'
 import {
   accept,
@@ -466,6 +468,11 @@ function Crossroads({ p, i }: { p: Pulse; i: number }) {
     chosen?.partner || here.partner || (here.holder && here.holder !== you ? here.holder : b.plan.actor)
   const trade = ally && stock(g, ally.type) > 0 ? ally.type : preferredCategory(g, contact).id
   const chapter = g.life?.archive.find((h) => letters[h.story].place === district)
+  const local = chosen && localBroadcast(g, chosen.site)
+  const issue = local?.story ?? g.life?.story ?? 0
+  const onAir = letters[issue].place === district && mailReady(g)
+  const relic = ally ? salvageLead(g, ally.site) : null
+  const grant = outreach(g, district)
   const support = localSupport(g, district)
   const inFront = g.clans?.fronts.some((f) => f.district === district)
   const agreement = g.exchange?.agreements?.find((a) => a.dealer === contact)
@@ -505,7 +512,38 @@ function Crossroads({ p, i }: { p: Pulse; i: number }) {
           <button data-route="dive" onClick={() => go('city', 'grid', ally.site)}>
             <span>
               <b>Propast ve dvou</b>
-              <small>Získat vzorky · {ally.type}</small>
+              <small>
+                {relic?.available
+                  ? relic.name + ' · ' + relic.depth + '. patro'
+                  : 'Získat vzorky · ' + ally.type}
+              </small>
+            </span>
+            <ArrowRight size={14} />
+          </button>
+        )}
+        {onAir && (
+          <button data-route="story" onClick={() => go('city', 'street', local?.site)}>
+            <span>
+              <b>Vysílání · {local?.caller.name ?? title(g, g.life?.caller ?? 'bot-1')}</b>
+              <small>{letters[issue].name}</small>
+            </span>
+            <ArrowRight size={14} />
+          </button>
+        )}
+        {grant?.ready && (
+          <button data-route="build" onClick={() => go('city', 'dawn', district)}>
+            <span>
+              <b>Obnova · {grant.caller.name}</b>
+              <small>{projects[grant.type].name} · 1 laskavost</small>
+            </span>
+            <ArrowRight size={14} />
+          </button>
+        )}
+        {chosen && (
+          <button data-route="links" onClick={() => go('city', 'dispatch', 'links')}>
+            <span>
+              <b>Automatizace</b>
+              <small>Využít moje spoje</small>
             </span>
             <ArrowRight size={14} />
           </button>
@@ -602,7 +640,7 @@ export function LiveCity() {
     const joint = links?.find((l) => l.partner)?.partner
     const facts = [
       g.clans?.fronts.some((f) => f.district === label) ? 'Klan' : '',
-      radio.district === label ? 'Vysílání' : '',
+      radio.district === label ? 'Frekvence' : '',
       joint ? title(g, joint) : '',
       held ? held + '/7' : '',
     ]

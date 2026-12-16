@@ -8,6 +8,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { name:'illustrations',test:/[\\/]src[\\/](Nightscape|PlatformArt|EquipmentArt|Glyph|NetworkMap)\.tsx$/ },
             { name: 'districts', test: /[\\/]src[\\/](catalog|letters|echoes|memories)\.ts$/ },
             {
               name: 'soundscape',

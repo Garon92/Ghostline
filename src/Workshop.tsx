@@ -232,6 +232,13 @@ export function Workshop({ change }: { change: (tiles: Layout) => void }) {
                   (q.error !== null ? (
                     <div className="wk-row">
                       <span>{q.error}</span>
+                      <button
+                        className="text-button"
+                        data-source-program={draft.kind}
+                        onClick={() => go('city', 'dispatch', draft.kind)}
+                      >
+                        Najít program automaticky <ArrowRight size={14} />
+                      </button>
                       <button className="text-button" onClick={() => go('city', 'drive')}>
                         Disk <ArrowRight size={14} />
                       </button>

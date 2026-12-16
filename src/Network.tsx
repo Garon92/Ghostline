@@ -33,7 +33,7 @@ import { Immediate, ServerLinks, ServerPlan } from './ServerPlan'
 import { broadcast } from './frequencies'
 
 const pageSize = 24
-const filters = ['Vše', 'Volné', 'Hlídané', 'Těžba', 'Přístup', 'Moje stopy', 'Oblíbené', 'Vysílání']
+const filters = ['Vše', 'Volné', 'Hlídané', 'Těžba', 'Přístup', 'Moje stopy', 'Oblíbené', 'Frekvence']
 const shortcuts = ['all', 'free', 'guarded', 'mining', 'access', 'trace', 'fav', 'signal']
 export function Network({ initialFilter }: { initialFilter?: string }) {
   const { g, open, favorites, go } = useGame()
@@ -337,7 +337,7 @@ export function Network({ initialFilter }: { initialFilter?: string }) {
             </span>
             <span className="node-icons">
               {t.district === radio.district && (
-                <Radio size={16} aria-label="Vysílání" className={radio.tuned ? 'cash' : 'amber'} />
+                <Radio size={16} aria-label="Frekvence" className={radio.tuned ? 'cash' : 'amber'} />
               )}
               {favorites.includes(t.id) && (
                 <Star size={15} fill="currentColor" aria-label="Oblíbené" className="amber" />

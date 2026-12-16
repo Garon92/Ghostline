@@ -1,5 +1,5 @@
-import { board, connection, witness } from './pulse.ts'
-import { neighborhood } from './renewal.ts'
+import { board, connection, witness, you } from './pulse.ts'
+import { neighborhood, streets } from './renewal.ts'
 import type { Bot, Game, Op, Target } from './game.ts'
 import { letters, factions, type Bloc } from './letters.ts'
 import { log, owner } from './rivals.ts'
@@ -44,6 +44,7 @@ export type CityLife = {
   visits: number
   jobCount: number
   destination?: string
+  sender?: string
   support?: Bloc
   returned: number
 }
@@ -88,12 +89,55 @@ function favor(l: CityLife, id: string, n: number) {
   l.favors[id] = Math.min(5, (l.favors[id] ?? 0) + n)
 }
 export const invitationLength = (g: Game) => (g.role === 'Vyjednavač' ? 480 : 240)
-export function listen(g: Game, serial: number, side: Bloc) {
+// A shared link lets its actual contact put their district on air. It never
+// displaces a pending answer or reopens one of the 29 completed stories.
+export function localBroadcast(g: Game, site?: string) {
+  const p = g.pulse
+  if (!p || !mailReady(g) || g.life?.path !== undefined) return
+  const story = letters.findIndex((s) => s.place === streets[p.zone])
+  if (story < 0 || g.life?.archive.some((s) => s.story === story)) return
+  const b = board(p)
+  const shared = b.links.find((l) => l.partner && l.holder === you && (!site || l.site === site))
+  const recording = g.radioArchive?.recordings.some((r) => r.district === streets[p.zone])
+  if (!shared && (!recording || (site && site !== 'radio'))) return
+  const caller = g.bots.find((c) => c.id === (shared?.partner ?? b.crew[0]))
+  if (!caller || ((g.life?.story ?? 0) === story && caller.id === contact(g).id)) return
+  return { story, caller, site: shared?.site ?? 'radio' }
+}
+export function quickReply(g: Game, t: Target) {
+  const l = g.life
+  return (
+    !!l &&
+    l.path !== undefined &&
+    l.until > g.time &&
+    l.caller === t.witness &&
+    letters[l.story].place === t.district
+  )
+}
+export function listen(
+  g: Game,
+  serial: number,
+  side: Bloc,
+  local?: { story: number; caller: string; site: string },
+) {
   if (g.life && g.life.returned >= letters.length) return 'Všechny linky jsou uzavřené.'
   if (!sides.includes(side) || serial !== (g.life?.serial ?? 0) || !mailReady(g))
     return 'Tahle zpráva už není otevřená.'
-  const b = contact(g),
-    life = (g.life ??= blank(g))
+  const alternate = local && localBroadcast(g, local.site)
+  if (
+    local &&
+    (!alternate ||
+      alternate.story !== local.story ||
+      alternate.caller.id !== local.caller ||
+      alternate.site !== local.site)
+  )
+    return 'Místní spoj se změnil. Zkontroluj vysílání.'
+  const life = (g.life ??= blank(g))
+  if (alternate) {
+    life.story = alternate.story
+    life.caller = alternate.caller.id
+  }
+  const b = contact(g)
   const letter = letters[life.story]
   const returning = life.path !== undefined
   witness(g, b.id, 'air', letter.name)
@@ -102,7 +146,9 @@ export function listen(g: Game, serial: number, side: Bloc) {
   favor(life, b.id, 1)
   // The district featured in a story becomes a real place to explore, even if its owner changes.
   const field = g.targets.filter((t) => t.district === letter.place && t.level <= g.upgrades.decoder)
-  const destination = field.find((t) => !t.visits) ?? field[0]
+  const share = g.pulse?.boards[streets.indexOf(letter.place)]?.links.find((l) => l.partner === b.id)
+  const destination =
+    field.find((t) => t.id === share?.site && !t.visits) ?? field.find((t) => !t.visits) ?? field[0]
   if (side === 0) g.rep += 25 * bonus * g.upgrades.decoder
   if (side === 1) {
     g.shieldUntil = Math.max(g.shieldUntil, g.time) + 45 * bonus
@@ -110,6 +156,7 @@ export function listen(g: Game, serial: number, side: Bloc) {
   }
   if (side === 2) g.money += 250 * bonus * g.upgrades.decoder
   life.destination = destination?.id
+  life.sender = b.id
   if (destination)
     destination.invitedUntil = Math.max(g.time + invitationLength(g), destination.invitedUntil ?? 0)
   life.serial++
@@ -164,7 +211,9 @@ export function traceVisit(g: Game, t: Target, op: Op) {
       const holding = g.bots.find((b) => b.holding === t.id)
       const partner =
         g.pulse && connection(g, t) ? board(g.pulse).links.find((l) => l.site === t.id)?.partner : undefined
-      t.witness = partner ?? holding?.id ?? g.bots[(Number(t.id.split('-')[1]) * 37 + 17) % g.bots.length].id
+      const sender = l?.destination === t.id && (t.invitedUntil ?? 0) > g.time ? l?.sender : undefined
+      t.witness =
+        sender ?? partner ?? holding?.id ?? g.bots[(Number(t.id.split('-')[1]) * 37 + 17) % g.bots.length].id
     }
     if (l) l.visits++
   }
@@ -188,6 +237,7 @@ export function useRecord(g: Game, id: string, choice: Evidence) {
   if (choice === 'credit') g.money += 140 * t.level
   if (choice === 'print') g.rep += 30 * t.level
   if (choice === 'tip') {
+    if (quickReply(g, t)) l.until = g.time
     favor(l, b.id, 2)
     b.grudge = Math.max(0, b.grudge - 2)
   }

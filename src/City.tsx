@@ -1,4 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { Metro } from './Metro'
+import { stops, type Stop } from './Routes'
+import { outreach, projects } from './renewal'
 import { Dawn, DaybreakLink } from './Dawn'
 import { inviteEcho, gifts, back } from './circle'
 import {
@@ -27,7 +30,7 @@ import { Backbone } from './Backbone.tsx'
 import { Drive } from './Drive.tsx'
 import { Estate } from './Estate.tsx'
 import { Clans } from './Clans.tsx'
-import { contact, league, listen, mailReady, sides, sponsor, trust } from './street'
+import { contact, league, listen, localBroadcast, mailReady, sides, sponsor, trust } from './street'
 import { letters, factions } from './letters'
 import { laws, milestones, amend } from './charter'
 import { changeRole, roles } from './roles'
@@ -110,15 +113,19 @@ export function HomeCity() {
     </section>
   )
 }
-function Mail() {
+type Tuner = { site?: string; picked?: string; pick: (s?: string) => void }
+function Mail({ site, picked, pick }: Tuner) {
   const { g, open, go, commit } = useGame()
   const l = g.life,
     last = l?.archive[0],
     ready = mailReady(g),
     done = l?.returned === letters.length
   const closed = !ready && l?.path === undefined && last
-  const b = closed ? g.bots.find((b) => b.id === closed.caller)! : contact(g)
-  const story = letters[closed ? closed.story : (l?.story ?? 0)]
+  const alt = localBroadcast(g, site) ?? localBroadcast(g)
+  const local = alt && picked === alt.site ? alt : undefined
+  const b = local?.caller ?? (closed ? g.bots.find((b) => b.id === closed.caller)! : contact(g))
+  const story = letters[local?.story ?? (closed ? closed.story : (l?.story ?? 0))]
+  const sponsor = closed && outreach(g, story.place)
   const answer = l?.path
   const serial = l?.serial ?? 0
   const v = answer === undefined ? 1 : 2
@@ -127,7 +134,8 @@ function Mail() {
     'Štít +' + 45 * v + ' s · −' + 20 * v + ' % stopy',
     '+' + money(250 * v * g.upgrades.decoder),
   ]
-  const offered = g.targets.find((t) => t.id === l?.destination && (t.invitedUntil ?? 0) > g.time)
+  const offered =
+    l?.sender === b.id && g.targets.find((t) => t.id === l?.destination && (t.invitedUntil ?? 0) > g.time)
   return (
     <section className="panel inset city-mail">
       <div className="split">
@@ -138,6 +146,18 @@ function Mail() {
           {l?.returned ?? 0} / {letters.length}
         </span>
       </div>
+      {alt && (
+        <div className="street-switch">
+          <button aria-pressed={!local} data-channel="city" onClick={() => pick(undefined)}>
+            Městská linka · {contact(g).name}
+            <small>{letters[l?.story ?? 0].name}</small>
+          </button>
+          <button aria-pressed={!!local} data-channel="local" onClick={() => pick(alt.site)}>
+            {alt.site === 'radio' ? 'Ozvěna' : 'Tvůj spoj'} · {alt.caller.name}
+            <small>{letters[alt.story].name}</small>
+          </button>
+        </div>
+      )}
       <div className="voice-header">
         <button aria-label={'Otevřít profil ' + b.name} onClick={() => open(b.id)}>
           <Avatar id={b.id} />
@@ -171,20 +191,48 @@ function Mail() {
                 data-reply={i}
                 key={i}
                 onClick={() =>
-                  commit(listen(g, serial, i), 'Odesláno · ' + awards[i] + ' · ' + factions[i].name)
+                  commit(
+                    listen(
+                      g,
+                      serial,
+                      i,
+                      local ? { story: local.story, caller: local.caller.id, site: local.site } : undefined,
+                    ),
+                    'Odesláno · ' + awards[i] + ' · ' + factions[i].name,
+                  )
                 }
                 style={{ borderLeftColor: factions[i].color }}
               >
                 <span>
                   <small style={{ color: factions[i].color }}>{factions[i].name}</small>
                   {(answer === undefined ? story.lines : story.choices)[i]}
+                  {answer !== undefined && (
+                    <small className="voice-branch">
+                      {
+                        [
+                          'Vyzvednutí i ze sousedního pole',
+                          'K vyzvednutí stačí 1 tah',
+                          'Vyzvednutí za výbavu',
+                        ][i]
+                      }{' '}
+                      v Propasti
+                      {g.renewal?.[story.place] === undefined
+                        ? ' · Podpora stavby · ' + projects[i].name
+                        : ''}
+                    </small>
+                  )}
                 </span>
                 <strong>{awards[i]}</strong>
               </button>
             ))}
           </div>
           <small>
-            Odpovědí podpoříš jednu stranu. Kontakt ti nabídne laskavost a krátký přístup přes hlídku.
+            {answer === undefined
+              ? 'Odpovědí podpoříš jednu stranu ve volbách. ' + b.name + ' ti otevře místní server.'
+              : 'Tvá volba změní výpravy ve čtvrti ' + story.place + '.'}{' '}
+            {trust(g, b.id) < 5
+              ? '+1 laskavost od ' + b.name + '.'
+              : 'Už máš 5 laskavostí od ' + b.name + '.'}
           </small>
         </>
       ) : done ? (
@@ -198,12 +246,37 @@ function Mail() {
           serverech ({Math.min(3, l!.jobCount)} / 3)
         </div>
       )}
+      {sponsor && (
+        <div className="street-funding" data-supported={sponsor.ready || undefined}>
+          <span>
+            <b>
+              {projects[sponsor.type].name} · {story.place}
+            </b>
+            {sponsor.ready
+              ? sponsor.caller.name + ' zaplatí stavbu za 1 laskavost.'
+              : 'Za pomoc s obnovou můžeš využít místní kontakt.'}
+          </span>
+          <button className="text-button" data-restore onClick={() => go('city', 'dawn', story.place)}>
+            Obnova <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
+      {offered && !ready && !closed && !offered.witness && (
+        <small>
+          Na serveru {offered.name} můžeš utajit záznam o {b.name} a dostat odpověď hned.
+        </small>
+      )}
       {(offered || !!trust(g, b.id)) && (
         <div className="street-buttons">
           {offered && (
             <button className="btn small" data-invite onClick={() => open(offered.id)}>
               {offered.name} · {left(offered.invitedUntil!, g.time)}
               <ArrowRight size={14} />
+            </button>
+          )}
+          {offered && (
+            <button className="text-button" data-use-invite onClick={() => go('city', 'dispatch', 'invites')}>
+              Využít pozvánky v automatu <ArrowRight size={14} />
             </button>
           )}
           {!!trust(g, b.id) && (
@@ -489,11 +562,11 @@ function Circle() {
     </section>
   )
 }
-function Street() {
+function Street(props: Tuner) {
   return (
     <>
       <div className="street-main">
-        <Mail />
+        <Mail {...props} />
         <Election />
       </div>
       <DaybreakLink />
@@ -503,36 +576,36 @@ function Street() {
   )
 }
 export function City({ section, item }: { section?: string; item?: string }) {
+  const { g } = useGame()
+  const [picked, pick] = useState<string | undefined>(item)
+  useEffect(() => pick(item), [item, section])
+  const powered = !!g.backbone
   useEffect(() => {
+    if (section === 'backbone' && item === 'workshop')
+      document.getElementById('workshop')?.scrollIntoView({ block: 'center' })
     if (section === 'street' && item === 'circle')
       document.querySelector('.city-circle')?.scrollIntoView({ block: 'center' })
-  }, [section, item])
+  }, [section, item, powered])
+  const active: Stop = stops.find((id) => id === section) ?? 'street'
   const pages = {
-    dawn: Dawn,
-    street: Street,
-    grid: Expedition,
-    clans: Clans,
-    drive: Drive,
-    estate: Estate,
-    auction: Saleroom,
-    dispatch: Autopilot,
-    db: Records,
-    hall: Hall,
-    backbone: Backbone,
+    street: <Street site={item} picked={picked} pick={pick} />,
+    dawn: <Dawn initialDistrict={item} />,
+    grid: <Expedition startSite={item} />,
+    clans: <Clans contactId={item} />,
+    drive: <Drive />,
+    estate: <Estate />,
+    auction: <Saleroom collection={item === 'collection'} />,
+    dispatch: <Autopilot initialPriority={item} />,
+    db: <Records contactId={item} />,
+    hall: <Hall />,
+    backbone: <Backbone />,
   }
-  const active = section === 'dawn' ? 'dawn' : (tabs.find(([id]) => id === section)?.[0] ?? 'street')
-  const Page = pages[active]
   return (
-    <div className="stack">
-      {active === 'clans' ? (
-        <Clans contactId={item} />
-      ) : active === 'db' ? (
-        <Records contactId={item} />
-      ) : active === 'grid' ? (
-        <Expedition key={item} startSite={item} />
-      ) : (
-        <Page />
-      )}
+    <div className="underground">
+      <Metro active={active} item={active === 'street' ? picked : item} />
+      <div className="stack metro-floor" key={active + '/' + (item ?? '')}>
+        {pages[active]}
+      </div>
     </div>
   )
 }

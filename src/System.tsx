@@ -116,7 +116,19 @@ export function Store({ kind }: { kind: 'hardware' | 'software' }) {
 const guide = [
   [
     'Jak zjistím, k čemu něco je?',
-    'Pod mapou a nahoře na ostatních obrazovkách otevři Kde co je. Hledej podle činnosti nebo pojmu. Třeba u laskavosti uvidíš, kde ji získat, za co ji utratit a jak přejít do Databáze. V Podsvětí otevřeš nabídku všech míst kliknutím na název toho současného.',
+    'Pod mapou a nahoře na ostatních obrazovkách otevři Kde co je. Hledej podle činnosti nebo pojmu. Třeba u laskavosti uvidíš, kde ji získat, za co ji utratit a jak přejít do Databáze. V Podsvětí jsou všechna místa přímo na třech linkách metra. Kliknutím na stanici přejdeš rovnou k její činnosti. Šipka nahoře zmenší plán.',
+  ],
+  [
+    'Jak otevřu místní příběh?',
+    'Vysílání v Podsvětí spojuje lidi a jejich příběhy. Když sdílíš spoj v jiné čtvrti nebo tam máš uloženou ozvěnu, můžeš si před první odpovědí vybrat místní linku. Rozpracovaný příběh musíš nejdřív dořešit. Utajení místního záznamu volajícího ti zajistí okamžitou odpověď.',
+  ],
+  [
+    'Kdo zaplatí obnovu čtvrti?',
+    'Odpovědí na závěr příběhu vybereš projekt. Paměť podporuje archiv, Azyl úkryt a Trh družstvo. V Obnově můžeš na první stavbu použít jednu laskavost od volajícího. Potřebuješ s ním sdílený spoj nebo jeho utajený záznam v té čtvrti. Stačí i místní nahrávka nebo předmět. Vše kromě laskavosti ti zůstane.',
+  ],
+  [
+    'Jak vynesu předmět do sbírky?',
+    'Vyber parťáka ze společného spoje. V Propasti na vyznačeném patře dojdi k diamantu. Vyzvednutí vyžaduje dva tahy nebo klíč. Archiv umožní dosáhnout na sousední pole, azyl ušetří tah a družstvo dovolí použít výbavu. Stejně působí místní příběh. Kamarád nebo volající tě může zastoupit. Po výstupu najdeš předmět v Dražbách, z každé čtvrti takto získáš jeden.',
   ],
   [
     'Jak si získám parťáka?',
@@ -160,7 +172,7 @@ const guide = [
   ],
   [
     'Co nemusím dělat ručně?',
-    'Automatizaci v Podsvětí můžeš nechat vybírat cíle, ukládat soubory a přesouvat volné dolary do banky. Můžeš si ponechat volný proces pro vlastní práci. U běžící akce na serveru můžeš rozsvítit všechny signálky a tím ji ihned dokončit.',
+    'V Automatizaci na lince B vyber vlastní spoje, pozvánky, klan nebo sběr pro konkrétní modul či výrobek. Zkontroluj náhled a potvrď výběr. Sběr pro výzkum a dílnu se po splnění sám zastaví. Můžeš také nechat automat vybírat cíle, ukládat soubory a přesouvat volné dolary do banky. Můžeš si ponechat volný proces pro vlastní práci. U běžící akce na serveru můžeš rozsvítit všechny signálky a tím ji ihned dokončit.',
   ],
   [
     'Co získám střídáním operací?',
@@ -191,7 +203,7 @@ const guide = [
     'Každý krok se znovu ověří těsně před spuštěním. Když přístup vyprší nebo hrozí 100 % stopy, další riziková akce se nespustí. Důvod najdeš v logu. Stopy maž jako poslední, smazáním přístup uzavřeš. U ručně spuštěné akce můžeš riziko potvrdit.',
   ],
   [
-    'Jak využít vysílání?',
+    'Jak fungují frekvence na serverech?',
     'Každé dvě minuty zachytíš signál z jiné čtvrti. V sekci Servery nebo na serveru v dané čtvrti si vysílání můžeš zdarma naladit. Změna platí jen tam. Třeba Pirátské vysílání zdvojnásobí odměnu za data, stahování ale zabere o polovinu víc času. Rozběhnutou akci změna vysílání neovlivní. U dalších kroků fronty rozhoduje čas zahájení každého z nich.',
   ],
   [

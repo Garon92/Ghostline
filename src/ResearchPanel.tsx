@@ -100,6 +100,15 @@ export function Lab() {
                     )
                   })}
                   {missing && (
+                    <button
+                      className="lab-jump"
+                      data-gather={b.id}
+                      onClick={() => go('city', 'dispatch', b.id)}
+                    >
+                      Automaticky získat chybějící vzorky <ArrowRight size={13} />
+                    </button>
+                  )}
+                  {missing && (
                     <button className="lab-jump" onClick={() => go('bank', 'index', b.id)}>
                       Index · Koupit oba vzorky <ArrowRight size={13} />
                     </button>

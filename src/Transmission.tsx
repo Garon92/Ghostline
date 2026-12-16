@@ -23,7 +23,7 @@ export function Transmission({ compact = false, inspect }: { compact?: boolean; 
       </div>
       <div className="wave-actions">
         <button className="listen" aria-pressed={radio.tuned} onClick={() => commit(tune(g, radio.slot))}>
-          <Radio size={15} /> {radio.tuned ? 'Odpojit vysílání' : 'Naladit zdarma'}
+          <Radio size={15} /> {radio.tuned ? 'Odpojit frekvenci' : 'Naladit zdarma'}
         </button>
         <button className="echo-open" onClick={() => setDecoding(true)}>
           <AudioLines size={15} />

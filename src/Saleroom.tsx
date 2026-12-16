@@ -1,3 +1,6 @@
+import { crews } from './depth'
+import { salvageLead } from './salvage'
+import { tune } from './pulse'
 import { Select } from './Select'
 import { useId, useState, type CSSProperties } from 'react'
 import { Gavel, Trophy, Clock3, Boxes, RadioTower, History, Check, Plus, ChevronRight } from 'lucide-react'
@@ -332,10 +335,10 @@ function Agent() {
   )
 }
 
-function Collection() {
-  const { g, commit, open } = useGame()
+function Collection({ recovered }: { recovered?: number }) {
+  const { g, commit, open, go } = useGame()
   const a = g.auction!
-  const [current, select] = useState<number>()
+  const [current, select] = useState<number | undefined>(recovered)
   const item =
     current ??
     (a.equipped >= 0
@@ -346,6 +349,9 @@ function Collection() {
         ))
   const x = artifacts[item]
   const n = a.owned[item]
+  const joint = crews(g)[0]
+  const expedition = joint && salvageLead(g, joint.site)
+  const lost = g.deep?.recovered?.includes(item)
   const active = artifacts[a.equipped]
   const nearby = g.targets.find(
     (t) =>
@@ -431,6 +437,30 @@ function Collection() {
                   Server ve čtvrti · {nearby.name}
                 </button>
               )}
+              {!n &&
+                !lost &&
+                (expedition?.item === item ? (
+                  <button
+                    className="text-button"
+                    data-collect-expedition
+                    onClick={() => go('city', 'grid', expedition.site)}
+                  >
+                    Vyrazit s {expedition.partner} · {expedition.depth}. patro <ChevronRight size={14} />
+                  </button>
+                ) : (
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      if (commit(tune(g, item))) go('home')
+                    }}
+                  >
+                    Přeladit na {x.district} · Získej společný spoj pro výpravu <ChevronRight size={14} />
+                  </button>
+                ))}
+              <button className="text-button" onClick={() => go('city', 'dawn', x.district)}>
+                Obnova · {x.district}
+                <ChevronRight size={14} />
+              </button>
               {active && active.id !== item && (
                 <button className="text-button" onClick={() => select(active.id)}>
                   Vystaveno · {active.name}
@@ -571,7 +601,7 @@ function Collectors() {
   )
 }
 
-export function Saleroom() {
+export function Saleroom({ collection = false }: { collection?: boolean } = {}) {
   const { g, commit } = useGame()
   const a = g.auction
   if (!a)
@@ -603,6 +633,7 @@ export function Saleroom() {
     )
   return (
     <div className="saleroom stack">
+      {collection && <Collection recovered={g.deep?.result?.artifact} />}
       <section className="panel">
         <PanelTitle icon={Gavel}>Živé dražby</PanelTitle>
         <div className="sr-inset">
@@ -622,7 +653,7 @@ export function Saleroom() {
         ))}
       </div>
       <Agent />
-      <Collection />
+      {!collection && <Collection />}
       <Collectors />
       <Results />
     </div>

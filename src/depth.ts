@@ -1,3 +1,5 @@
+import { bankFind, salvageLead, type Recovery } from './salvage.ts'
+import { artifacts } from './auctions.ts'
 import { actorOf, board, siteOf, witness, you } from './pulse.ts'
 import { sentiment } from './memories.ts'
 import { lawExit } from './charter.ts'
@@ -41,6 +43,7 @@ export type Floor = {
   memo: string
 }
 export type Dive = {
+  recovery?: Recovery
   escort?: Escort
   seed: number
   unit: number
@@ -48,8 +51,9 @@ export type Dive = {
   floor: Floor
   rescued?: boolean
 }
-type Result = { money: number; rep: number; depth: number; reason: string; won: boolean }
+type Result = { artifact?: number; money: number; rep: number; depth: number; reason: string; won: boolean }
 export interface Underground {
+  recovered?: number[]
   tokens: number
   runs: number
   wins: number
@@ -280,6 +284,31 @@ function relay(g: Game, f: Floor, e: Escort, to: number) {
   if (t === 'cache') salvage(f, e)
 }
 
+// Pick one interior point on a shortest safe route. The optional time cost
+// still competes with the exit clock, especially in express mode.
+function locate(d: Dive) {
+  const find = d.recovery
+  if (!find || find.packed) return
+  delete find.cell
+  const f = d.floor
+  if (artifacts[find.item].grade + 1 !== f.depth) return
+  const queue = [[origin]],
+    seen = new Set([origin])
+  for (const path of queue) {
+    const at = path[path.length - 1]
+    if (east(at)) {
+      const range = path.slice(2, -1)
+      find.cell = range[(find.item + d.seed) % range.length]
+      return
+    }
+    for (const n of adjacent(at)) {
+      if (seen.has(n) || f.tiles[n] === 'wall' || f.tiles[n] === 'noise') continue
+      seen.add(n)
+      queue.push([...path, n])
+    }
+  }
+}
+
 export function dive(g: Game, kit: Kit, site = '') {
   const match = crews(g).find((c) => c.site === site)
   if (site && !match) return 'Spojení s parťákem se změnilo. Vyber znovu.'
@@ -297,6 +326,11 @@ export function dive(g: Game, kit: Kit, site = '') {
     const escort: Escort = { id: match.id, site, at, path: [at], samples: 0 }
     if (g.lab?.installed) escort.module = g.lab.installed
     s.current.escort = escort
+    const lead = salvageLead(g, site)
+    if (lead?.available) {
+      s.current.recovery = { item: lead.item }
+      locate(s.current)
+    }
     avoidSelf(g, s.current.floor, escort)
     s.current.floor.memo = match.name + ' sbírá po tvém kroku. Pošli ho na velký balík pro vzorek.'
   }
@@ -390,6 +424,7 @@ function settle(g: Game, reason: string, won: boolean) {
   const { money, rep } = won ? prize(d) : { money: 0, rep: 0 }
   const foe = g.bots.find((b) => b.id === f.foe)!
   foe.money += f.stolen * d.unit
+  const artifact = won ? bankFind(g) : undefined
   if (won) {
     s.wins++
     s.earned += money
@@ -402,14 +437,25 @@ function settle(g: Game, reason: string, won: boolean) {
       const b = actorOf(g, e.id)
       b.money += split(d)
       source.downloads += e.samples
-      if (money > 0 || e.samples > 0) witness(g, e.id, 'dive', source.name)
+      if (money > 0 || e.samples > 0 || artifact !== undefined) witness(g, e.id, 'dive', source.name)
       reason +=
         ' ' + b.name + ' dostává $' + split(d) + '. ' + source.specialty + ' · vzorky +' + e.samples + '.'
     }
     lawExit(g, f.depth, money)
     g.rep += rep
   } else foe.rep += 10 * f.depth
-  s.result = { reason, won, depth: f.depth, money, rep }
+  if (d.recovery?.packed) {
+    const name = artifacts[d.recovery.item].name
+    reason +=
+      ' ' +
+      name +
+      (artifact !== undefined
+        ? ' · nový kus ve sbírce.'
+        : won
+          ? ' · už máš ve sbírce.'
+          : ' zůstává v Propasti.')
+  }
+  s.result = { reason, won, depth: f.depth, money, rep, ...(artifact !== undefined ? { artifact } : {}) }
   delete s.current
   log(
     g,
@@ -525,6 +571,7 @@ export function leave(g: Game, choice: 'cash' | 'lower' | 'express' | 'quit') {
     e.at = entrance(d.floor)
     e.path = [e.at]
     delete e.order
+    locate(d)
     avoidSelf(g, d.floor, e)
   }
   return null

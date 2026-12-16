@@ -12,7 +12,8 @@ import {
 } from 'lucide-react'
 import type { Target, Bot } from './game.ts'
 import { Avatar, left, money, normalize, PanelTitle, time, useGame } from './ui'
-import { callFavor, invitationLength, trust, useRecord, type Evidence } from './street.ts'
+import { outreach, projects, streets } from './renewal'
+import { quickReply, callFavor, invitationLength, trust, useRecord, type Evidence } from './street.ts'
 import { board, you } from './pulse'
 import { sentiment } from './memories'
 import { rivalsOf } from './clans'
@@ -29,6 +30,12 @@ export function Rotation() {
 export function Favors({ b, compact }: { b: Bot; compact?: boolean }) {
   const { g, commit, open, go } = useGame()
   const n = trust(g, b.id)
+  const grant =
+    n &&
+    g.life?.archive
+      .filter((a) => a.caller === b.id)
+      .map((a) => outreach(g, letters[a.story].place))
+      .find((q) => q?.ready)
   const peace = (b.truceUntil ?? 0) > g.time
   const t = g.targets.find((t) => t.id === b.holding)
   const cover = g.pulse?.debts[b.id] ?? 0
@@ -93,6 +100,12 @@ export function Favors({ b, compact }: { b: Bot; compact?: boolean }) {
                       : 'Ukončí zášť i útoky od ' + b.name}
                   </span>
                 </button>
+                {!!grant && (
+                  <button onClick={() => go('city', 'dawn', String(streets.indexOf(grant.district)))}>
+                    <b>{projects[grant.type].name}</b>
+                    <span>{grant.district} · místo platby v dolarech</span>
+                  </button>
+                )}
                 {t && (
                   <button
                     data-help="access"
@@ -162,13 +175,14 @@ export function EvidenceRow({ t }: { t: Target }) {
         <>
           <p>V záznamu je {b.name}. Můžeš ho využít jen jednou.</p>
           <div className="contact-actions">
-            <button data-record="tip" disabled={trust(g, b.id) >= 5} onClick={() => use('tip')}>
+            <button data-record="tip" onClick={() => use('tip')}>
               <b>
                 {trust(g, b.id) >= 5
-                  ? 'Máš už 5 laskavostí'
+                  ? 'Utajit · bez další laskavosti'
                   : 'Utajit · +' + (trust(g, b.id) === 4 ? '1 laskavost' : '2 laskavosti')}
               </b>
               <span>
+                {quickReply(g, t) && 'Ihned získáš odpověď ve Vysílání · '}
                 {outcome(1)}
                 {b.grudge > 0 ? ' · zášť −' + Math.min(2, b.grudge) : ''} · {factions[1].name} + vliv
               </span>

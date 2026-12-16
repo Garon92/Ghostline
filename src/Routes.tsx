@@ -1,4 +1,3 @@
-import { Select } from './Select'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -29,13 +28,11 @@ import {
 } from 'lucide-react'
 import { Modal, normalize, useGame, type Page } from './ui'
 import { stock } from './exchange'
-import { sources } from './logistics'
-import { crews } from './depth'
 import { streets } from './renewal'
 import type { Game } from './game'
 import './routes.css'
 
-const places = {
+export const places = {
   home: ['Mapa spojů', 'Dohodni se s hackery o příjmu a přístupu k serverům.', Map],
   network: ['Servery', 'Otevři server, získej přístup a stáhni data nebo spusť těžbu.', Server],
   market: ['Burza dat', 'Prodej vzorky za dolary nebo je vyměň za jiné.', Layers],
@@ -62,7 +59,7 @@ const places = {
   hardware: ['Hardware', 'Vylepši výkon, chlazení a počet souběžných úkonů.', Cpu],
   software: ['Software a výzkum', 'Vylepši dekodér nebo ze vzorků vyrob modul do počítače.', Layers],
   hall: ['Síň slávy', 'Vyber herní identitu a sleduj výsledky jednotlivých nocí.', Trophy],
-  dawn: ['Rozsviť město', 'Investuj do místních služeb a změň podmínky ve čtvrtích.', Sunrise],
+  dawn: ['Obnova města', 'Investuj do místních služeb a změň podmínky ve čtvrtích.', Sunrise],
   ranking: ['Žebříček', 'Porovnej svoji reputaci s ostatními hackery.', Trophy],
   log: ['Log a nahrávky', 'Najdi výsledek starší akce nebo si pusť uloženou ozvěnu města.', BookOpen],
   guide: ['Nápověda', 'Pravidla, odměny a ovládání jednotlivých částí hry.', BookOpen],
@@ -75,7 +72,7 @@ const groups: [string, Place[]][] = [
   ['Vylepšit provoz', ['hardware', 'software', 'drive', 'processes', 'dispatch', 'backbone', 'estate']],
   ['Můj profil a historie', ['ranking', 'log', 'guide', 'settings']],
 ]
-const city: Place[] = [
+export const stops = [
   'street',
   'grid',
   'db',
@@ -87,12 +84,29 @@ const city: Place[] = [
   'auction',
   'hall',
   'dawn',
-]
+] as const
+export type Stop = (typeof stops)[number]
+const city: Place[] = [...stops]
 const terms: [string, string, Place][] = [
   [
     'Spoj',
     'V aktivní čtvrti dostaneš každých 5 s $10, při sdílení každý $5. Spoj tě pustí přes hlídku. Pro vstup ještě potřebuješ dekodér.',
     'home',
+  ],
+  [
+    'Místní podpora',
+    'Dokonči příběh ve Vysílání. Místní ti za 1 laskavost zaplatí první stavbu určenou koncem příběhu. Potřebuješ společný spoj s volajícím, jeho utajený záznam nebo nahrávku či předmět z téže čtvrti.',
+    'dawn',
+  ],
+  [
+    'Frekvence a ozvěna',
+    'Frekvence na serverech mění výnosy a čas úkonů. Uložená ozvěna ti dovolí otevřít místní příběh ve Vysílání a pomůže při obnově čtvrti.',
+    'network',
+  ],
+  [
+    'Předmět ze čtvrti',
+    'S parťákem ho najdeš v Propasti na poli s diamantem. Dostaneš ho až po návratu. Vystavit nebo vyměnit ho můžeš v Dražbách.',
+    'auction',
   ],
   [
     'Hlídka',
@@ -156,30 +170,9 @@ function destination(go: ReturnType<typeof useGame>['go'], id: Place) {
 }
 function next(g: Game, here: Place): [Place, string] {
   const samples = stock(g)
-  const shared = crews(g)[0]
   switch (here) {
     case 'network':
       return samples ? ['market', 'Prodat vzorky · ' + samples] : ['software', 'Vylepšit dekodér']
-    case 'db':
-      return g.targets.some((t) => t.witness && !t.usedRecord)
-        ? ['hackers', 'Vztahy s kontakty']
-        : ['network', 'Získat záznam']
-    case 'grid':
-      return g.deep?.current
-        ? ['home', 'Moje spoje']
-        : samples
-          ? ['market', 'Nabídnout vzorky · ' + samples]
-          : shared
-            ? ['software', 'Moduly na výpravu']
-            : ['home', 'Najít parťáka']
-    case 'street':
-      return g.life ? ['db', 'Moje laskavosti'] : ['hall', 'Identity a noční liga']
-    case 'clans':
-      return ['home', 'Posílit čtvrť spojem']
-    case 'drive':
-      return ['network', 'Najít program']
-    case 'auction':
-      return ['log', 'Prohlédnout nahrávky']
     case 'market':
       return g.exchange?.agreements?.length
         ? ['bank', 'Spravovat úschovy']
@@ -188,21 +181,12 @@ function next(g: Game, here: Place): [Place, string] {
           : ['network', 'Získat data']
     case 'bank':
       return ['market', 'Vyjednat obchod']
-    case 'backbone':
-      return sources(g).length ? ['estate', 'Rozvoz z dílny'] : ['home', 'Získat výrobní spoj']
-    case 'estate':
-      return ['backbone', 'Vyrobit vybavení']
     case 'processes':
       return ['dispatch', g.dispatch?.enabled ? 'Upravit automatizaci' : 'Zapnout automatizaci']
-    case 'dispatch':
-      return ['processes', 'Běžící úkony']
     case 'hardware':
       return ['processes', 'Vytížení počítače']
     case 'software':
       return ['market', 'Dokoupit vzorky']
-    case 'hall':
-    case 'dawn':
-      return ['street', 'Ovlivnit volby']
     case 'ranking':
       return ['hall', 'Noční liga']
     case 'hackers':
@@ -220,6 +204,22 @@ export function Directory({ here = 'home' }: { here?: Place }) {
     [glossary, explain] = useState(false)
   const q = normalize(query.trim())
   const found = (text: string) => normalize(text).includes(q)
+  // Direct name matches first, then destinations, then incidental mentions.
+  function definitions(first: boolean) {
+    if (!glossary && !q) return null
+    return terms
+      .filter(([name, desc]) => (first ? !!q && found(name) : !q || (!found(name) && found(desc))))
+      .sort(([x], [y]) => Number(normalize(y) === q) - Number(normalize(x) === q))
+      .map(([name, desc, id]) => (
+        <button className="index-term" key={name} onClick={() => visit(id)}>
+          <span>
+            <b>{name}</b>
+            <small>{desc}</small>
+            <em>{places[id][0]} →</em>
+          </span>
+        </button>
+      ))
+  }
   function close() {
     toggle(false)
     explain(false)
@@ -271,6 +271,7 @@ export function Directory({ here = 'home' }: { here?: Place }) {
               </div>
             </div>
             <div className="index-items">
+              {definitions(true)}
               {(!glossary || q) &&
                 groups.map(([group, ids]) => {
                   const choices = ids.filter((id) =>
@@ -303,18 +304,7 @@ export function Directory({ here = 'home' }: { here?: Place }) {
                     </section>
                   ) : null
                 })}
-              {(glossary || q) &&
-                terms
-                  .filter(([name, desc]) => found(name + ' ' + desc))
-                  .map(([name, desc, id]) => (
-                    <button className="index-term" key={name} onClick={() => visit(id)}>
-                      <span>
-                        <b>{name}</b>
-                        <small>{desc}</small>
-                        <em>{places[id][0]} →</em>
-                      </span>
-                    </button>
-                  ))}
+              {definitions(false)}
               <div className="index-empty">Nic nenalezeno. Zkus kratší výraz nebo jiný název.</div>
             </div>
           </Modal>,
@@ -323,26 +313,12 @@ export function Directory({ here = 'home' }: { here?: Place }) {
     </>
   )
 }
-export function Wayfinding({ page, section }: { page: Page; section?: string }) {
+export function Wayfinding({ page }: { page: Page }) {
   const { g, go } = useGame()
-  if (page === 'home') return null
-  const here: Place =
-    page === 'city' ? (city.includes(section as Place) ? (section as Place) : 'street') : page
+  if (page === 'home' || page === 'city') return null
+  const here = page
   const [label, why, Icon] = places[here],
     [target, action] = next(g, here)
-  const hints = [
-    'Městské volby',
-    'Kořist a vzorky',
-    'Záznamy a laskavosti',
-    'Boj o čtvrti',
-    'Výroba na mapu',
-    'Programy',
-    'Těžba a rozvoz',
-    'Plány na pozadí',
-    'Sbírky',
-    'Liga a identity',
-    'Služby ve čtvrtích',
-  ]
   return (
     <div className="pathline">
       <button className="path-back" onClick={() => go('home')} title={streets[g.pulse?.zone ?? 0]}>
@@ -351,24 +327,10 @@ export function Wayfinding({ page, section }: { page: Page; section?: string }) 
       </button>
       <Directory here={here} />
       <div className="path-purpose">
-        {page === 'city' ? (
-          <Select
-            label="Místo v Podsvětí"
-            items={city.map((v, i) => ({
-              value: v,
-              label: places[v][0],
-              detail: hints[i],
-              searchText: hints[i],
-            }))}
-            value={here}
-            onChange={(v) => go('city', v)}
-          />
-        ) : (
-          <b>
-            <Icon size={15} />
-            {label}
-          </b>
-        )}
+        <b>
+          <Icon size={15} />
+          {label}
+        </b>
         <span>{why}</span>
       </div>
       <button

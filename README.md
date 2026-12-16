@@ -8,11 +8,11 @@ Ghostline je česká hackerská strategie pro jednoho hráče. V síti je **512 
 
 [![Terminál Ghostline](docs/preview.webp)](https://garon92.github.io/Ghostline/)
 
-## Živá síť v Ghostline 5.0
+## Živá síť
 
 Na mapě v [Terminálu](https://garon92.github.io/Ghostline/#home) má každá z 29 čtvrtí sedm spojů na skutečné servery ve hře. Vyber bod na mapě, zasáhni do probíhajícího sporu nebo nech místní jednat. Čára ukazuje plánovaný tah. Proběhne po 32 herních sekundách i během práce jinde. Každým vlastním tahem ho vyhodnotíš hned. Přeladění pozastaví odpočet, příjem i průchod přes hlídku v předchozí čtvrti. Dílna využije spoje ze všech čtvrtí. Kliknutím na název čtvrti otevřeš hledání.
 
-Tlačítkem **Kde co je** pod mapou nebo nahoře na dalších obrazovkách otevřeš rozcestník. Hledej podle činnosti nebo pojmu. Zkus třeba „laskavost“ a kliknutím na vysvětlení přejdeš do Databáze. V Podsvětí otevírá název právě vybraného místa seznam všech částí s popisy.
+Tlačítkem **Kde co je** pod mapou nebo nahoře na dalších obrazovkách otevřeš rozcestník. Hledej podle činnosti nebo pojmu. Zkus třeba „laskavost“ a kliknutím na vysvětlení přejdeš do Databáze. V Podsvětí vybíráš místo přímo na plánu metra.
 
 **Bránit spoj s Koi** znamená rozdělit si Endstop napůl. Server tě pustí přes hlídku, pokud máš dost silný dekodér. Koi ti dluží krytí. Může získat další spoj, zachránit tvoji linku nebo ochránit peněženku při selhání obrany. Když se v souboji utkáš s jeho rivalem, umí ti za stejné krytí jednou prozradit jeho tah. Vybírej, kde jeho pomoc využiješ.
 
@@ -26,7 +26,22 @@ Tlačítkem **Kde co je** pod mapou nebo nahoře na dalších obrazovkách otev�
 - **[Klany](https://garon92.github.io/Ghostline/#city/clans)** přičítají za místní spoje vliv při každé vlně. Nasazený přítel se společným spojem má ve své čtvrti větší sílu. Za krytí či laskavost můžeš jednou za kolo vyslat konkrétního člověka. Může změnit stranu, usmířit se s rivalem nebo podpořit svou stranu ve volbách. Za dřívější pomoc mu můžeš svěřit zastupování přímo za $180. Při výhře se vrací s dalším krytím.
 - **[Směny sbírek](https://garon92.github.io/Ghostline/#city/auction)** převádějí předměty mezi tvou vitrínou a sbírkami hackerů. Pro lepší nabídku pomůže společný spoj, přátelství, záznam z rádia či dořešený příběh dané čtvrti.
 
-## Podsvětí
+## Podsvětí v Ghostline 5.1
+
+[![Plán nočního metra v Podsvětí](docs/metro.webp)](https://garon92.github.io/Ghostline/#city)
+
+V [Podsvětí](https://garon92.github.io/Ghostline/#city) vyber stanici na jedné ze tří linek. **Kontakty** spojují lidi a politiku, **Provoz** počítače a výrobu, **Město** výpravy, sbírky a obnovu čtvrtí. Pruh pod plánem nabízí další krok podle dění ve hře. Dvojitá šipka nahoře plán zmenší. Při čtení delší stránky tě tlačítko **Plán metra** v záhlaví vrátí ke stanicím.
+
+### Jedna čtvrť, několik cest
+
+1. Na mapě se rozděl o spoj. Zkus třeba Sídliště Jasan. Z detailu spoje otevři **Vysílání**. Jestli už někdo čeká na tvoji druhou odpověď, nejdřív dořeš jeho příběh. Místní příběh můžeš otevřít i přes uloženou ozvěnu v Logu.
+2. Vyber odpověď. Kontakt ti otevře místní server. Jestli na něm utajíš jeho záznam, uslyšíš pokračování hned. Závěrečná volba určí, s čím ti místní pomohou v Propasti a jakou stavbu podpoří.
+3. V [Propasti](https://garon92.github.io/Ghostline/#city/grid) vyraz s parťákem pro předmět čtvrti. Patro určuje jeho vzácnost. U diamantu obětuješ klíč nebo dva tahy. Paměť umožní dosáhnout na sousední pole, Azyl ušetří tah a Trh dovolí použít výbavu. Stejné možnosti přidávají odpovídající místní budovy. Předmět musíš vynést k východu a vybrat kořist. Pak jej můžeš vystavit v [Dražbách](https://garon92.github.io/Ghostline/#city/auction/collection).
+4. Na stanici [Obnova](https://garon92.github.io/Ghostline/#city/dawn) si můžeš místo dolarů nechat zaplatit první stavbu ve čtvrti za jednu laskavost od volajícího. Potřebuješ s ním sdílený spoj nebo jeho utajený záznam ve čtvrti. Stejně poslouží místní předmět nebo nahrávka. O ty nepřijdeš.
+
+[Automatizaci](https://garon92.github.io/Ghostline/#city/dispatch) můžeš nasměrovat na vlastní spoje, pozvánky a naladěné frekvence nebo na pomoc klanu. Ze stránky výzkumu a z dílny lze přímo zadat sběr chybějících vzorků či programu pro konkrétní recept. Odkaz připraví plán. Prohlédni si důvod výběru příštího serveru a rozhodni, jestli ho spustíš. Po získání potřebných materiálů se sběr zastaví.
+
+### Další možnosti
 
 Začni u [Vozu bez čísla](https://garon92.github.io/Ghostline/#city). Na tvoji jízdenku jel autobus přes zastávky, které už devět let neexistují. Koi nabízí záznam. Co s ním uděláš?
 
@@ -41,7 +56,7 @@ Začni u [Vozu bez čísla](https://garon92.github.io/Ghostline/#city). Na tvoji
 - **[Automatizace](https://garon92.github.io/Ghostline/#city/dispatch).** Nastav plán, prioritu, druhy serverů a rezervu na stopu. Můžeš nechat volný proces pro vlastní práci, sbírat soubory a ukládat přebytky do banky. Pokud chceš zasáhnout ručně, v detailu běžící akce rozsvěť přepínači A, S a D všech pět signálek. Akce se ihned dokončí a fronta pokračuje. Jinak proces doběhne normálně.
 - **[Burza](https://garon92.github.io/Ghostline/#market).** Režim Ihned zobchoduje celou dostupnou dávku bez minutového stropu. Předem vidíš cenu v každém pásmu, průměr i součet. Limit čeká na tvoji cenu a může se plnit po částech. Prodejní Hlídač porovnává každou minutu nový základní výkup se spodní a horní hranicí. Při dosažení jedné z nich prodá rezervované kusy přes aktuální pásma. Proto se výsledná cena může lišit od spouštěcí hranice.
 - **[Noční liga](https://garon92.github.io/Ghostline/#city/hall).** O pořadí rozhoduje přírůstek REP během poslední noci. Po osmi minutách začne další a celkové pořadí zůstává. Volby určí, zda pravidla příští noci ovlivní Paměť, Azyl nebo Trh. Do výsledku vstupují i hlasy lidí v ulicích. Po první, třetí a šesté noci si můžeš vybrat další pravidlo města. Podle svého stylu hry získáš až deset přepínatelných identit.
-- **[Rozsviť město](https://garon92.github.io/Ghostline/#city/dawn).** První stavba stojí $5 000. Ve čtvrti s archivem za stažení získáš dva vzorky. V azylu tě místní hlídky pustí přes kontrolu. Družstvo přidá do Centrálu pětinu výběru z trezoru. Přestavba je zdarma. Rozložení všech 29 čtvrtí ovlivní první úsvit. Příběh úsvitu zůstane zaznamenaný i po dalších přestavbách.
+- **[Rozsviť město](https://garon92.github.io/Ghostline/#city/dawn).** První stavba z vlastní kapsy stojí $5 000. Ve čtvrti s archivem za stažení získáš dva vzorky. V azylu tě místní hlídky pustí přes kontrolu. Družstvo přidá do Centrálu pětinu výběru z trezoru. Přestavba je zdarma. Rozložení všech 29 čtvrtí ovlivní první úsvit. Příběh úsvitu zůstane zaznamenaný i po dalších přestavbách.
 
 [Osm hodinových simulací verze 4.0](docs/night.md) ukazuje, které strategie nejrychleji vydělávají nebo přinášejí vliv. Výsledky vycházejí ze stejného počátečního stavu.
 
@@ -57,7 +72,7 @@ Začni u [Vozu bez čísla](https://garon92.github.io/Ghostline/#city). Na tvoji
 ## Plány a vysílání
 
 - **Fronta akcí** umožní přidat k průniku až tři další kroky. Na serveru `Nexus-01` vyber třeba stažení dat, těžbu a smazání stop. Uvidíš celkový čas, odměnu a horní odhad stopy. Po spuštění můžeš panel zavřít. Odpočet v dolní liště tě vrátí na server. Přes **Minulý plán** si stejný postup připravíš na jiném serveru.
-- **Vysílání** se po dvou minutách přesouvá do jiné z 29 čtvrtí. Naladíš ho zdarma. Pirátské vysílání zdvojnásobí příjem za stažení dat za cenu delšího přenosu. Noční zúčtování zvýší obsah trezorů i stopu. Vypnuté kamery pomohou se stopou za cenu pomalejších akcí. Nouzový okruh zrychlí práci a Živý přenos přinese víc reputace. Obojí zvyšuje stopu. Podmínky platí při zahájení každého kroku v dané čtvrti.
+- **Frekvence na serverech** se po dvou minutách přesouvá do jiné z 29 čtvrtí. Naladíš ho zdarma. Pirátské vysílání zdvojnásobí příjem za stažení dat za cenu delšího přenosu. Noční zúčtování zvýší obsah trezorů i stopu. Vypnuté kamery pomohou se stopou za cenu pomalejších akcí. Nouzový okruh zrychlí práci a Živý přenos přinese víc reputace. Obojí zvyšuje stopu. Podmínky platí při zahájení každého kroku v dané čtvrti.
 - **Riziko** se kontroluje i za běhu. Pokud se před začátkem dalšího kroku změní situace, plán se zastaví při ztrátě přístupu nebo hrozbě 100 % stopy. Právě běžící akce může pořád vyvolat pokutu. Při útoku jde přímo z varování uložit hotovost nebo aktivovat štít.
 - **Burza** ukáže směr trhu, poslední zprávu, převahu kupujících či prodávajících a odhad další ceny. Odhad se mění s příchozími obchody. Před potvrzením vidíš i částku, za kterou musíš nakoupené vzorky prodat, aby ses vyhnul ztrátě.
 
@@ -117,7 +132,7 @@ Všechny adresy, finanční převody a operace jsou herní simulace. Aplikace b�
 
 Hra se ukládá do `localStorage` prohlížeče. Přepnutí na jinou kartu hru pozastaví. Hraj v jedné kartě. Mezi zařízeními se postup nepřenáší a smazáním dat webu o něj přijdeš.
 
-Ghostline 5.0 navazuje na uloženou partii z verzí 3.x a 4.x. Nové záznamy ve starší partii získáš při další návštěvě serveru. Pozice z verzí 1 a 2 zůstávají oddělené.
+Ghostline 5.1 navazuje na uloženou partii z verzí 3.x, 4.x i 5.0. Nové záznamy ve starší partii získáš při další návštěvě serveru. Pozice z verzí 1 a 2 zůstávají oddělené.
 
 ## Vývoj
 
