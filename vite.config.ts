@@ -1,10 +1,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { offline } from './tools/offline/seal.ts'
 
 export default defineConfig({
   // Relative paths: the published game lives in a subfolder.
   base: './',
-  plugins: [react()],
+  plugins: [react(), offline()],
   build: {
     // three.js alone is bigger than the default limit. It loads on demand, after the first screen.
     chunkSizeWarningLimit: 900,

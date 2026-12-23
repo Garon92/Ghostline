@@ -1,7 +1,7 @@
 import { count } from '../core/index.ts'
 import { begin, dailyRide, people } from '../core/meta.ts'
 import { waiting } from '../core/platform.ts'
-import { COLS } from '../core/run.ts'
+import { COLS, plunge } from '../core/run.ts'
 import { cue } from '../audio/sound.ts'
 import { PAINTING, panes } from '../gfx/windows.ts'
 import { districts, lineOf } from '../world/districts.ts'
@@ -9,8 +9,17 @@ import { cityReady } from './City'
 import { faceStyle } from './bits'
 import { Icon } from './icons'
 import { useGlass } from './Stops'
-import { bump, game, go, open, useGame } from './store.ts'
+import { bump, game, go, open, play, useGame } from './store.ts'
 
+/** Nobody new wants to read menus first: the train comes, the doors open and somebody is already talking. */
+function board() {
+  const run = begin(game.save.meta, 'zero', 0, Math.floor(Math.random() * 2 ** 32))
+  plunge(run)
+  game.save.run = run
+  bump()
+  go('ride')
+  play({ k: 'arrive', act: 1, first: true })
+}
 export const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -61,7 +70,7 @@ export function Hub() {
               <Icon name="ArrowRight" />
             </button>
           ) : (
-            <button className="btn primary big" data-go="gate" onClick={press(() => go('gate'))}>
+            <button className="btn primary big" data-go={meta.rides ? 'gate' : 'board'} onClick={press(() => (meta.rides ? go('gate') : board()))}>
               <Icon name="TrainFront" size={24} />
               <span>
                 Nastoupit
@@ -148,8 +157,7 @@ function Clock({ morning }: { morning: boolean }) {
         <line x1="60" y1="66" x2="60" y2="32" transform={`rotate(${morning ? 90.5 : 90} 60 60)`} className="hand-h" />
         <line x1="60" y1="70" x2="60" y2="16" transform={`rotate(${morning ? 6 : 0} 60 60)`} className="hand-m" />
         <g className="hand-s">
-          <line x1="60" y1="74" x2="60" y2="22" />
-          <circle cx="60" cy="24" r="4.5" />
+          <path d="M58.4 77h3.2l-.6-17-.4-46h-1.2l-.4 46z" />
         </g>
         <circle cx="60" cy="60" r="3.4" className="pin-c" />
       </svg>

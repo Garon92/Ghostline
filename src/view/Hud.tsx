@@ -196,6 +196,33 @@ function Pocket({ run }: { run: Run }) {
     </div>
   )
 }
+/** The same promises in a few words, for the answers themselves. */
+const perks = [
+  ['po ponoru o\u00a01 program víc na výběr', 'o\u00a01 vzpomínku víc od hackerů a\u00a0bossů'],
+  ['spánek v\u00a0útočišti smaže o\u00a06\u00a0% stopy víc', '5 krytí na začátku každého ponoru'],
+  ['na trhu sleva 15\u00a0%', '+10\u00a0$ za každý splněný ponor'],
+]
+export const LawPips = ({ run, side, plus = 0 }: { run: Run; side: number; plus?: number }) => (
+  <>
+    {Array.from({ length: 4 }, (_, n) => (
+      <i key={n} className={(n < run.law[side as 0] ? 'on ' : n < run.law[side as 0] + plus ? 'next ' : '') + (n % 2 ? 'mark' : '')} />
+    ))}
+  </>
+)
+/** What this side of the night gives for an answer, said before the answer. */
+export function LawHint({ run, side }: { run: Run; side: number }) {
+  const have = run.law[side as 0]
+  if (have >= 4) return null
+  const left = have % 2 ? 1 : 2
+  return (
+    <span className={'answer-law' + (left === 1 ? ' now' : '')}>
+      <LawPips run={run} side={side} plus={1} />
+      <em>
+        {left === 1 ? 'Tímhle získáš' : 'Za dvě takové'}: {perks[side][have < 2 ? 0 : 1]}
+      </em>
+    </span>
+  )
+}
 export function LawMeter({ run }: { run: Run }) {
   if (!run.law.some(Boolean)) return null
   return (
@@ -221,9 +248,7 @@ export function LawMeter({ run }: { run: Run }) {
             )}
           >
             <Icon name={f.icon} size={14} />
-            {Array.from({ length: 4 }, (_, n) => (
-              <i key={n} className={(n < run.law[side] ? 'on ' : '') + (n % 2 ? 'mark' : '')} />
-            ))}
+            <LawPips run={run} side={side} />
           </span>
         )
       })}

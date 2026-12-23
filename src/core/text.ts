@@ -1,7 +1,7 @@
 import { CARDS } from './registry.ts'
-import { damage, iceBy, reach } from './dive.ts'
+import { coins, damage, iceBy, reach, spare } from './dive.ts'
 import { halfAt } from './fuse.ts'
-import type { Card, Dive } from './types.ts'
+import type { Card, Dive, NodeKind } from './types.ts'
 
 // Card texts carry small tokens: {z0} is a strike, {k0} a cover, {0} any other number,
 // {0:takt|takty|taktů} the Czech plural for it and *word* a term from the glossary.
@@ -190,6 +190,8 @@ export const nodeName = {
   zaznam: 'Záznam',
   cistic: 'Čistič stop',
   spac: 'Uložený člověk',
+  klic: 'Klíč',
+  vychod: 'Východ',
 } as const
 export const nodeText = {
   vstup: 'Tudy se do sítě vchází. Nic zvláštního tu není.',
@@ -202,11 +204,25 @@ export const nodeText = {
   zaznam: 'Stáhni ho za 1 takt. Drží vzpomínku.',
   cistic: 'Stáhni ho za 1 takt a stopa ti klesne.',
   spac: 'Někdo tu leží jako záznam. Za 1 takt ho probudíš a půjde za tebou.',
+  klic: 'Seber ho za 1 takt. Bez obou klíčů se jádro neotevře.',
+  vychod: 'Sem míří posel. Když doběhne, poplach stoupne o 2 a vstupem přijde další.',
 } as const
+/** What a cleaner is worth to somebody with this trace. */
+export const washed = (stopa: number, n: number) => [Math.min(stopa, n) && `−${Math.min(stopa, n)} %`, spare(stopa, n) && `${stopa ? '+' : ''}${spare(stopa, n)} $`].filter(Boolean).join(' ')
+/** Things picked up in an empty network, in a few words. */
+export function haulText(d: Dive, to: number[]): string {
+  const all = (k: NodeKind) => to.map((id) => d.nodes[id]).filter((n) => n.k === k)
+  const money = all('data').reduce((s, n) => s + coins(d, n), 0)
+  const wash = all('cistic').reduce((s, n) => s + n.value, 0)
+  const some = (k: NodeKind, one: string, few: string, many: string) => all(k).length && count(all(k).length, one, few, many)
+  return [some('klic', 'klíč', 'klíče', 'klíčů'), some('jadro', 'část jádra', 'části jádra', 'částí jádra'), some('spac', 'cestující', 'cestující', 'cestujících'), some('zaznam', 'záznam', 'záznamy', 'záznamů'), money && `${money} $`, wash && washed(d.stopa, wash)].filter(Boolean).join(', ')
+}
 export const goalText = {
-  jadro: { name: 'Vytěž jádro', text: 'Dostaň se k jádru a stáhni z něj 4 části. Každá stojí takt.' },
+  jadro: { name: 'Vytěž jádro', text: 'Dostaň se k jádru a stáhni z něj všechny části. Každá stojí takt.' },
+  klice: { name: 'Odemkni jádro', text: 'Jádro je zamčené. Seber v síti dva klíče, pak z něj stáhni všechny části. Každý kousek stojí takt.' },
   vymaz: { name: 'Seber záznamy', text: 'Tři záznamy jsou rozházené po síti. Stáhni je všechny.' },
   prenos: { name: 'Udrž přenos', text: 'Skonči tři tahy na jádře nebo hned vedle něj. Po každém si síť zavolá posilu.' },
   pasazer: { name: 'Vyveď cestujícího', text: 'Na konci sítě leží uložený člověk. Probuď ho za 1 takt a doveď ke vstupu. Jde vždycky o uzel za tebou a ICE po něm půjde taky.' },
+  posel: { name: 'Zadrž posly', text: 'Dva poslové nesou balík k východu, druhý vyrazí až po prvním. Znič oba. Vždycky vidíš, kam posel popojde, takže mu můžeš zastoupit cestu nebo nastražit past. Když doběhne, poplach stoupne o 2 a přijde další.' },
   boss: { name: 'Konečná', text: 'Odsud se nedá odpojit. Zbývá jen porazit toho, komu linka patří.' },
 } as const

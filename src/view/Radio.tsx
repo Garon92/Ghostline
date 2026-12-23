@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { complete, forecast, minutes, redLine, source, trapped, type Dive } from '../core/index.ts'
+import { complete, forecast, locked, minutes, redLine, source, trapped, type Dive } from '../core/index.ts'
 import type { Run } from '../core/run.ts'
 import { lessons } from '../world/story.ts'
 import { Face } from './bits'
@@ -21,12 +21,15 @@ const fits: Record<string, (d: Dive) => boolean> = {
 /** Rules which show up later. Each of them is explained once, when it matters for the first time. */
 const later: [string, (d: Dive) => boolean][] = [
   ['clovek', (d) => d.goal.k === 'pasazer' && !d.goal.done],
+  ['klice', (d) => locked(d)],
+  ['posel', (d) => d.goal.k === 'posel' && !complete(d)],
   ['posila', (d) => d.next.length > 0],
   ['minuty', (d) => complete(d) && minutes(d) > 0],
   ['cara', (d) => d.turn > 2 && redLine(d) - d.poplach === 1 && !complete(d)],
   ['utek', (d) => !d.boss && !complete(d) && !trapped(d) && d.stopa + forecast(d).n > 74],
   ['hodiny', (d) => !d.boss && d.turn === 1],
   ['sazka', (d) => !!d.bet && d.turn < 4],
+  ['zpet', (d) => d.sum.skoky + d.sum.programy > 1],
 ]
 const key = (k: string) => 'lekce:' + k
 /** Some steps can be only read, the others wait for the deed. */

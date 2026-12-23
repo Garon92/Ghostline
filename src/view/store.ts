@@ -1,15 +1,15 @@
 import { useSyncExternalStore } from 'react'
 import { remember, type Outcome } from '../core/meta.ts'
 import type { Run } from '../core/run.ts'
-import { KEY, freshSave, parse, type Save, type Settings } from './save.ts'
+import { BEFORE, KEY, freshSave, parse, type Save, type Settings } from './save.ts'
 
 export { KEY, freshSave, type Save, type Settings } from './save.ts'
 
 export type Screen = 'hub' | 'gate' | 'ride' | 'city' | 'book' | 'end' | 'platform'
-export type Panel = '' | 'settings' | 'deck' | 'mods' | 'draw' | 'used' | 'gone' | 'quit' | 'reset' | 'help' | 'route'
+export type Panel = '' | 'settings' | 'deck' | 'mods' | 'draw' | 'used' | 'gone' | 'quit' | 'reset' | 'help' | 'route' | 'carry'
 
 /** A short scene which plays over the change of screens. */
-export type Film = { act: number } & ({ k: 'arrive' } | { k: 'ride'; place: string; who: string; text: string } | { k: 'boss'; key: string } | { k: 'change'; from: number; foe: string; trace: [number, number]; luggage: string })
+export type Film = { act: number } & ({ k: 'arrive'; first?: boolean } | { k: 'ride'; place: string; who: string; text: string } | { k: 'boss'; key: string } | { k: 'change'; from: number; foe: string; trace: [number, number]; luggage: string })
 
 let raw: string | null = null
 let broken = false
@@ -45,6 +45,8 @@ export const game = {
   ended: undefined as Run | undefined,
   day: undefined as string | undefined,
   film: undefined as Film | undefined,
+  /** Progress from another device which came in the address, see parcel.ts. */
+  parcel: '',
   /** Grows with every change, handy for caching what was computed from the game. */
   rev: 0,
 }
@@ -102,7 +104,39 @@ export function takeOver() {
   game.screen = 'hub'
   announce()
 }
+/** Another game takes the place of this one, which waits aside in case it was a mistake. */
+export function replace(other: Save) {
+  flush()
+  if (game.stale) return
+  const { settings } = game.save
+  try {
+    localStorage.setItem(BEFORE, JSON.stringify(game.save))
+  } catch {
+    // Then there is no way back, but the new one still has to start.
+  }
+  game.save = { ...other, settings }
+  game.ended = game.outcome = undefined
+  bump()
+  flush()
+  go('hub')
+}
+export function former(): Save | undefined {
+  try {
+    const text = localStorage.getItem(BEFORE)
+    return text ? parse(text) : undefined
+  } catch {
+    return
+  }
+}
+/** A link with the progress of another device opens the game at once with the question what to do with it. */
+function unwrap() {
+  if (!location.hash.includes('GL6.')) return
+  game.parcel = location.hash.slice(1)
+  history.replaceState(null, '', location.pathname + location.search)
+  open('carry')
+}
 export function listen() {
+  unwrap()
   const other = (e: StorageEvent) => {
     if (e.key !== KEY || game.stale || e.newValue === raw) return
     clearTimeout(timer)
@@ -113,10 +147,12 @@ export function listen() {
   const hide = () => {
     if (timer) flush()
   }
+  window.addEventListener('hashchange', unwrap)
   window.addEventListener('storage', other)
   window.addEventListener('pagehide', hide)
   document.addEventListener('visibilitychange', hide)
   return () => {
+    window.removeEventListener('hashchange', unwrap)
     window.removeEventListener('storage', other)
     window.removeEventListener('pagehide', hide)
     document.removeEventListener('visibilitychange', hide)

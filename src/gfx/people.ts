@@ -56,6 +56,7 @@ export const hues: Record<string, string> = {
   vez: '#ff6a4a',
   vypravci: '#ffd98a',
   cestujici: '#a9c4cf',
+  posel: '#ffc95c',
 }
 
 const cardVertex = `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
@@ -107,7 +108,7 @@ const bustShader = `
 const beamShader = `
   uniform vec3 hue; uniform float alpha; uniform float time; uniform float grey; varying vec2 vU;
   void main(){
-    float w = mix(0.1, 0.5, pow(vU.y, 0.8));
+    float w = mix(0.1, 0.5, pow(max(vU.y, 0.0), 0.8));
     float x = abs(vU.x - 0.5) / w;
     float edge = smoothstep(1.0, 0.86, x);
     float ray = 0.5 + 0.5 * sin(vU.x / max(w, 0.05) * 17.0 + time * 0.7) * sin(vU.x * 41.0 - time * 0.4);

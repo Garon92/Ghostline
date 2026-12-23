@@ -40,6 +40,7 @@ export const BETS: Record<string, BetDef> = {
     name: 'Holubičí povaha',
     text: (n) => (n ? `Znič nejvýš ${n} ICE.` : 'Neznič žádné ICE.'),
     n: [0, 1, 1],
+    fits: (g) => g !== 'posel',
     lost: (d, n) => d.sum.zabito > n,
     won: () => true,
     now: (d, n) => (n ? `zničeno ${d.sum.zabito} z ${n}` : 'zatím žádné'),

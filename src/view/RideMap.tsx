@@ -25,7 +25,7 @@ export const kinds: Record<Station['k'], { name: string; icon: string; color: st
   boss: { name: 'Konečná', icon: 'Crown', color: '#ff5a4f', text: 'Poslední ponor na lince.' },
 }
 /** The thing which waits at the stop, as a picture. */
-const looks: Record<string, string> = { trh: 'set/trh', utociste: 'set/utociste', nalez: 'set/nalez', vysilani: 'set/vysilani', depo: 'set/depo', jadro: 'net/jadro', vymaz: 'net/zaznam', prenos: 'net/rele', pasazer: 'net/spac' }
+const looks: Record<string, string> = { trh: 'set/trh', utociste: 'set/utociste', nalez: 'set/nalez', vysilani: 'set/vysilani', depo: 'set/depo', jadro: 'net/jadro', vymaz: 'net/zaznam', prenos: 'net/rele', pasazer: 'net/spac', klice: 'net/sejf', posel: 'net/posel' }
 /** What a won bet pays, readable from the map. */
 const prize = (code: string) =>
   [
@@ -123,7 +123,9 @@ export function RideMap({ run }: { run: Run }) {
   }, [city, portrait, spread])
   useEffect(() => {
     if (!city) return
-    city.park(here)
+    // The first stop of every line is reached from the turnstile, a stop reached on foot has no track behind it.
+    const before = run.path.length > 1 ? run.path.at(-2)! : start
+    city.park(here, run.at < 0 || !plan.rails.some((r) => r.a === before && r.b === here) ? null : before)
     plan.rails.forEach((r, i) => {
       const step = run.path.indexOf(r.b)
       const went = step >= 0 && (step === 0 ? r.a === start : run.path[step - 1] === r.a)
@@ -291,7 +293,7 @@ function StopCard({ s, run, open, aside, onGo }: { s: Station; run: Run; open: b
             <li className="sazka">
               <Icon name="Dices" size={15} />
               <span>
-                <b>Sázka {BETS[s.bet.k].name}.</b> {BETS[s.bet.k].text(s.bet.n)} <em>{describe(s.bet.pay)}</em>
+                <b>Sázka {BETS[s.bet.k].name}.</b> {BETS[s.bet.k].text(s.bet.n)} <em>{describe(s.bet.pay, run.stopa)}</em>
               </span>
             </li>
           )}

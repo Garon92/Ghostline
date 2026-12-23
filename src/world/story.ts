@@ -54,8 +54,17 @@ export const talks: Talk[] = [
     ],
   },
   {
+    id: 'koi-sama',
+    when: (m, who) => who === 'koi' && !m.told.includes('koi'),
+    lines: [
+      'Ty budeš Koi. Poznala jsem tě po té aviváži.',
+      'Kdo jel minule, nechal ti ve voze volné místo. Klidně se střídejte, já to nikomu neřeknu.',
+      'Nastupte. Je tři hodiny. Ano, minule byly taky.',
+    ],
+  },
+  {
     id: 'koi',
-    when: (m) => m.rides >= 1 && m.chars.includes('koi'),
+    when: (m, who) => m.rides >= 1 && m.chars.includes('koi') && who !== 'koi' && !m.told.includes('koi-sama'),
     lines: [
       'Nastupte. Je tři hodiny. Ano, minule byly taky.',
       'Ptala se tu po tobě jedna v masce. Říká si Koi a voní po aviváži.',
@@ -63,16 +72,33 @@ export const talks: Talk[] = [
     ],
   },
   {
+    id: 'pantherka-sama',
+    when: (m, who) => who === 'panther' && !m.told.includes('pantherka'),
+    lines: [
+      'Panther. Zblízka působíš menší než na konečné linky A.',
+      'Takže teď jedeš s námi a na konci chvíli nikdo nečeká. Dobře. Ale turniketem se prochází skrz, ne vrchem.',
+    ],
+  },
+  {
     id: 'pantherka',
-    when: (m) => m.chars.includes('panther'),
+    when: (m, who) => m.chars.includes('panther') && who !== 'panther' && !m.told.includes('pantherka-sama'),
     lines: [
       'Ze střech slezla Panther. Tvrdí, že konečná linky A teď chvíli nikomu nepatří.',
       'Prý s tebou radši pojede, než aby na tebe čekala. Prošla mi turniketem vrchem.',
     ],
   },
   {
+    id: 'echo-samo',
+    when: (m, who) => who === 'echo' && !m.told.includes('echo'),
+    lines: [
+      'Kazeťák, co si koupil lístek. To tu ještě nebylo.',
+      'Říkáš si Echo, viď. Máš v sobě každého, kdo tu noc zavolal o pomoc.',
+      'Přetoč to na 2:59. Slyšíš? Jeden hlas tam chybí. Zrovna ten, se kterým se ve voze střídáš.',
+    ],
+  },
+  {
     id: 'echo',
-    when: (m) => m.chars.includes('echo'),
+    when: (m, who) => m.chars.includes('echo') && who !== 'echo' && !m.told.includes('echo-samo'),
     lines: [
       'Na lavičce zůstal kazeťák. Mluví.',
       'Říká si Echo. Pamatuje si každého, kdo tu noc zavolal o pomoc. A tebe zná po hlase.',
@@ -323,6 +349,30 @@ export const chatter: string[][] = [
   ['Jedna paní tu hledala vlak na letiště. Poslala jsem ji domů. Řekla, že doma je právě to letiště.'],
 ]
 
+/** The same, but only for whoever stands in front of her. */
+export const chatterFor: Record<Who, string[][]> = {
+  zero: [
+    ['Kamera tě zase nevidí. Já ano, tak nic nezkoušej.'],
+    ['Pod kapucí nikdo. Aspoň podle papírů. Jedna jízda pro nikoho, prosím.'],
+    ['Ta tvoje vrátka mi drnčí celou noc. Zavírej je za sebou.'],
+  ],
+  koi: [
+    ['Co máš v té lahvi? Vlastně neříkej. Hlavně ať to neteče na sedačky.'],
+    ['Po tvojí minulé jízdě kýchal celý vůz. I ten prázdný.'],
+    ['Voní to po aviváži. Takže bude zase pršet něco, co se nemá pít.'],
+  ],
+  panther: [
+    ['Boty máš zase od střešní krytiny. Tady se nezametá každý den.'],
+    ['Kam spěcháš? Jsou tři. Tři stihneš vždycky.'],
+    ['Dneska spodem? Děkuju. Turniket si toho váží.'],
+  ],
+  echo: [
+    ['Slyšela jsem tě už minule. A pak ještě jednou, o vteřinu později.'],
+    ['Nahráváš si mě? Tak ať je slyšet i ten vlak.'],
+    ['Mluv potichu. Vzadu spí někdo, koho máš na pásce.'],
+  ],
+}
+
 export interface Line {
   who: string
   text: string
@@ -346,7 +396,8 @@ export function greet(m: Meta, who: Who, styleOf: (name: string) => Style | unde
       return out
     }
   }
-  return chatter[(m.rides + m.told.length) % chatter.length]
+  const list = m.rides % 2 ? chatterFor[who] : chatter
+  return list[((m.rides >> 1) + m.told.length) % list.length]
 }
 
 // ---------------------------------------------------------------- announcements
@@ -397,6 +448,9 @@ export const falls: Record<Style, string[]> = {
   Archivář: ['Tuhle stránku vytrhnu.', 'Záznam opraven. Prohrál jsem.', 'Zajímavé. Tohle v kartotéce nebylo.'],
   Duelant: ['Zásah. Uznávám.', 'Krásný rytmus. Od koho ho máš?', 'Sundám si jednu fotku ze stěny.'],
 }
+
+/** The same words in the network and on the platform after it. */
+export const lastWords = (run: { seed: number; at: number }, style: Style) => falls[style][(run.seed + run.at) % 3]
 
 // ---------------------------------------------------------------- end stations
 
@@ -593,6 +647,21 @@ export const lessons: Record<string, { title: string; text: string; short: strin
     title: 'Někdo tu spí',
     text: 'Dojdi k němu, za takt ho probuď a doveď ho ke vstupu. Půjde uzel za tebou, tak ho nenechej ICE napospas.',
     short: 'Dojdi k němu, za takt ho probuď a doveď ho ke vstupu.',
+  },
+  klice: {
+    title: 'Jádro je zamčené',
+    text: 'Nejdřív najdi dva klíče. Každý sebereš za takt. Pak se klec otevře a jádro vytěžíš jako jindy.',
+    short: 'Seber dva klíče, každý za takt. Pak se klec kolem jádra otevře.',
+  },
+  posel: {
+    title: 'Ten s krabicí utíká',
+    text: 'Na tebe nesáhne, ale každý tah popoběhne o uzel k východu. Zastav dva. Když ti jeden uteče, síť zpozorní a pošle dalšího.',
+    short: 'Každý tah popoběhne o uzel k východu. Zastav dva, než utečou.',
+  },
+  zpet: {
+    title: 'Přehmat jde vrátit',
+    text: 'Dokud krok neukázal nic nového, vezmeš ho zpátky tlačítkem u zásobníku. Skoky, krytí, skoro všechno. Jakmile si něco lízneš, platí.',
+    short: 'Krok, který neukázal nic nového, vezmeš zpátky tlačítkem u zásobníku.',
   },
   minuty: {
     title: 'Odejdi včas',

@@ -74,14 +74,14 @@ const moved = (s: Spot, b: Box): Box => ({ left: s.x + b.left, right: s.x + b.ri
 const top = (s: Spot): Box => ({ left: s.x - 13, right: s.x + 13, top: s.y - 9, bottom: s.y + 9 })
 /** Small labels stay where the style sheet put them. Where they would cover another node or its labels, they move
     to another side of their own one. `hold` leaves everybody on the side where he is. */
-export function settle(spots: Spot[], { width, floor, walls = [] }: Room, hold = false) {
+export function settle(spots: Spot[], { width, roof = 0, floor, walls = [] }: Room, hold = false) {
   const mine = spots.filter((s) => s.home && s.home.right > s.home.left)
   const at = (s: Spot, side = ''): Box => {
     const { left, right, top, bottom } = s.home!
     if (!side) return s.home!
     const [wide, high] = [right - left, bottom - top]
-    const x = side.endsWith('right') ? 21 : side.endsWith('left') ? -21 - wide : -wide / 2
-    const y = side === 'under' ? 13 : side.startsWith('low') ? 5 : -high / 2
+    const x = side.endsWith('right') ? 21 : side.endsWith('left') ? -21 - wide : Math.max(4 - s.x, Math.min(width - 4 - wide - s.x, -wide / 2))
+    const y = side === 'under' ? 13 : side === 'over' ? -13 - high : side.startsWith('low') ? 5 : -high / 2
     return { left: x, right: x + wide, top: y, bottom: y + high }
   }
   for (const s of spots) s.tags = mine.includes(s) ? at(s, s.side) : undefined
@@ -89,14 +89,14 @@ export function settle(spots: Spot[], { width, floor, walls = [] }: Room, hold =
   const cost = (s: Spot, side: string) => {
     const b = moved(s, at(s, side))
     // Home is the best place and moving to and fro is worse than staying.
-    let n = (side ? 40 : 0) - (side === (s.side ?? '') ? 30 : 0) + (Math.max(0, 4 - b.left, b.right + 4 - width) + Math.max(0, b.bottom - floor)) * 50
+    let n = (side ? 40 : 0) - (side === (s.side ?? '') ? 30 : 0) + (Math.max(0, 4 - b.left, b.right + 4 - width) + Math.max(0, b.bottom - floor, roof - b.top)) * 50
     for (const o of spots) if (o !== s) n += common(b, top(o)) * (o.near ? 4 : 2) + (o.tags ? common(b, moved(o, o.tags)) : 0)
     for (const w of walls) n += common(b, w) * 3
     return n
   }
   for (let pass = 0; pass < 3; pass++)
     for (const s of mine) {
-      const list = ['', 'under', 'right', 'left', 'low right', 'low left'].map((side) => ({ side, n: cost(s, side) }))
+      const list = ['', 'under', 'right', 'left', 'low right', 'low left', 'over'].map((side) => ({ side, n: cost(s, side) }))
       s.side = list.reduce((a, b) => (b.n < a.n ? b : a)).side
       s.tags = at(s, s.side)
     }

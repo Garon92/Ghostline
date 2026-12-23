@@ -1,6 +1,8 @@
 import { CARDS } from './registry.ts'
 import { RECIPES, halves } from './fuse.ts'
-import type { Meta } from './meta.ts'
+import { WHO, milestones, people, type Meta } from './meta.ts'
+import type { Who } from './types.ts'
+import { districts } from '../world/districts.ts'
 import { guestBy, guests, overheard } from '../world/guests.ts'
 import type { Guest } from '../world/guests.ts'
 
@@ -30,6 +32,39 @@ export function sit(m: Meta, id: string) {
 
 export const wishNow = (m: Meta, g: Guest) => Math.min(g.wish.need, g.wish.now(m))
 export const granted = (m: Meta, g: Guest) => wishNow(m, g) >= g.wish.need
+
+/** Something within reach. It is the best reason for one more ride. */
+export type Ahead =
+  | { k: 'svetlo'; id: string; have: number; need: number; for?: string }
+  | { k: 'postava'; id: Who }
+  | { k: 'prani'; id: string; have: number; need: number }
+  | { k: 'dar'; at: number; have: number; need: number }
+/** Somebody on the platform wishes for a light in this district. */
+const wishedBy = (m: Meta, id: string) =>
+  Object.keys(m.people).find((p) => {
+    const g = guestBy(p)
+    return g && !m.people[p].wish && g.wish.now({ ...m, lit: [...m.lit, id] }) > g.wish.now(m)
+  })
+export function ahead(m: Meta): Ahead[] {
+  const out: Ahead[] = []
+  // A light which can be paid comes first, one somebody waits for before the others.
+  const light = districts
+    .filter((d) => m.seen.includes(d.id) && !m.lit.includes(d.id))
+    .map((d) => ({ d, far: Math.max(0, d.cost - m.memories), by: wishedBy(m, d.id) }))
+    .sort((a, b) => a.far - b.far || Number(!!b.by) - Number(!!a.by) || a.d.cost - b.d.cost)[0]
+  if (light) out.push({ k: 'svetlo', id: light.d.id, have: Math.min(m.memories, light.d.cost), need: light.d.cost, for: light.by })
+  const who = WHO.find((w) => !m.chars.includes(w) && people[w].unlock)
+  if (who) out.push({ k: 'postava', id: who })
+  const wish = Object.keys(m.people)
+    .map((id) => guestBy(id)!)
+    .filter((g) => g && m.people[g.id].heard > 1 && !m.people[g.id].wish && g.wish.need > 1)
+    .map((g) => ({ g, have: wishNow(m, g) }))
+    .sort((a, b) => b.have / b.g.wish.need - a.have / a.g.wish.need)[0]
+  if (wish) out.push({ k: 'prani', id: wish.g.id, have: wish.have, need: wish.g.wish.need })
+  const gift = milestones.find((x) => x.at > m.lit.length)
+  if (gift) out.push({ k: 'dar', at: gift.at, have: m.lit.length, need: gift.at })
+  return out.slice(0, 3)
+}
 
 export type News = 'intro' | 'done' | 'end' | 'talk' | 'hint' | ''
 /** What this person would like to say right now. */

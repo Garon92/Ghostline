@@ -7,6 +7,7 @@ import * as P from '../../src/core/platform.ts'
 import { KEY, base, check, core, decide, done, launch, load, press, read, run as R, save, spills } from './kit.mjs'
 import { districts } from '../../src/world/districts.ts'
 import { at, begun, crowd, holding, veteran } from './scenes.mjs'
+import { pack } from '../../src/view/parcel.ts'
 
 const { browser, window } = await launch()
 const screen = (page, name) => page.waitForFunction((n) => document.querySelector('.app').dataset.screen === n, name)
@@ -17,22 +18,16 @@ for (const size of sizes)
   await check(`The first evening, ${size.join('×')}`, async () => {
     const touch = size[0] < 900
     const { page, errors, context } = await window({ size, touch, query: '?gfx=0' })
-    await press(page, '[data-go=gate]')
-    await screen(page, 'gate')
-    assert.equal(await page.locator('[data-who]').count(), 4)
-    // The gate throws a die for the line, this one always falls the same way.
+    // The game throws a die for the line, this one always falls the same way.
+    await page.locator('[data-go=board]').waitFor()
     await page.evaluate((n) => ([Math.random, window.chance] = [() => n, Math.random]), Number(process.env.SEED ?? 5) / 2 ** 32)
-    await press(page, '[data-go=ride]')
-    await press(page, '[data-gift="0"]')
+    // One press and a new player stands inside the first network. No menu, no gate, no gifts yet.
+    await press(page, '[data-go=board]')
+    await page.locator('[data-go=end]').waitFor()
     await page.evaluate(() => (Math.random = window.chance))
     let state = await read(page)
-    while (state.run.picks.length) {
-      await decide(page, '[data-choose]')
-      state = await read(page)
-    }
-    assert.equal(state.run.stage, 'mapa')
-    await decide(page, `[data-stop="${R.ways(state.run)[0]}"]`)
-    await page.locator('[data-go=end]').waitFor()
+    assert.equal(state.run.path.length, 1)
+    assert.ok(state.run.gifts.length)
 
     // Koi explains the first dive one step at a time and never covers what has to be pressed.
     await page.locator('.radio').waitFor()
@@ -88,6 +83,19 @@ for (const size of sizes)
     assert.ok(heard.size >= 5, `Koi said only: ${[...heard].join(', ')}`)
     await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key)).run?.stage !== 'ponor', KEY)
 
+    // Only now the conductor comes through the train with her gifts, and behind her the map opens.
+    state = await read(page)
+    if (state.run.stage === 'odmena') await press(page, '[data-go=depart]')
+    await page.locator('.turnstile.aboard').waitFor()
+    await press(page, '[data-gift="0"]')
+    state = await read(page)
+    while (state.run.picks.length) {
+      await decide(page, '[data-choose]')
+      state = await read(page)
+    }
+    assert.equal(state.run.stage, 'mapa')
+    await page.locator(`[data-stop="${R.ways(state.run)[0]}"]`).waitFor()
+
     // The ride can be left for home and ended there. Koi joins after the first one.
     await page.keyboard.press('Escape')
     await page.locator('.modal button', { hasText: 'domů' }).click()
@@ -99,8 +107,16 @@ for (const size of sizes)
     assert.equal(state.meta.rides, 1)
     assert.ok(state.meta.chars.includes('koi'))
     assert.equal(state.run, undefined)
+    // The ticket tells the whole ride and something is always within reach.
+    assert.equal(await page.locator('.tale-stop:not(.ahead)').count(), 1)
+    assert.ok(await page.locator('.reach li').count())
+    if (!touch) {
+      await press(page, '[data-go=share]')
+      await page.locator('.toast').waitFor()
+    }
     await press(page, '[data-go=again]')
     await screen(page, 'gate')
+    assert.equal(await page.locator('[data-who]').count(), 4)
     assert.deepEqual(errors, [])
     await context.close()
   })
@@ -278,6 +294,47 @@ await check('Running away tells its price, a late one is refused', async () => {
   assert.deepEqual(errors, [])
   await context.close()
 })
+await check('A step can be taken back until something new turns up', async () => {
+  const run = holding(Object.assign(at('server', { who: 'koi' }), { scripts: ['pancir', 'kopirka', 'adrenalin'], min: 8 }), 'klam')
+  const { page, errors, context } = await window({ state: save({ run }), query: '?gfx=0' })
+  await press(page, '[data-go=resume]')
+  const back = page.locator('[data-go=back]')
+  const kept = async (then) => {
+    const now = (await read(page)).run
+    for (const x of [now, then]) x.dive.out = null
+    assert.deepEqual([now.dive, now.scripts, now.min], [then.dive, then.scripts, then.min])
+  }
+  const start = (await read(page)).run
+  assert.equal(await back.count(), 0, 'there is nothing to take back yet')
+  await press(page, '.spot.near')
+  const moved = (await read(page)).run
+  assert.notEqual(moved.dive.pos, start.dive.pos)
+  await press(page, `[data-card="${run.dive.hand[0].id}"]`, true)
+  await press(page, '.spot.target')
+  assert.ok((await read(page)).run.dive.decoys.length)
+  await press(page, '[data-go=back]')
+  await kept(moved)
+  await page.keyboard.press('z')
+  await kept(start)
+  assert.equal(await back.count(), 0)
+  // Out of a question, and the script goes back to the belt.
+  for (let i = 0; i < 2; i++) await press(page, '[data-slot="1"]')
+  await press(page, '[data-go=unplay]')
+  await kept(start)
+  // Minutes come back as well.
+  await press(page, '[data-go=halt]')
+  assert.equal((await read(page)).run.min, start.min - 3)
+  await page.keyboard.press('Control+z')
+  await kept(start)
+  // Three programs have come from the pile, what has been seen cannot be unseen.
+  await press(page, '.spot.near')
+  for (let i = 0; i < 2; i++) await press(page, '[data-slot="2"]')
+  assert.equal(await back.count(), 0)
+  await page.keyboard.press('z')
+  assert.equal((await read(page)).run.dive.hand.length, start.dive.hand.length + 3)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
 await check('Enter hits what the keys aim at, whatever was clicked before', async () => {
   const run = holding(at('server'), 'strih')
   const [one, , two] = run.dive.hand
@@ -396,13 +453,53 @@ await check('Two windows do not overwrite each other', async () => {
   assert.deepEqual(errors, [])
   await context.close()
 })
+await check('The whole progress moves to another device in one link and the way back stays open', async () => {
+  const mine = save({ meta: crowd() })
+  const { page, errors, context } = await window({ query: '?gfx=0', state: mine })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {})
+  const carry = async (p) => {
+    await p.locator('.hub-small .link', { hasText: 'Nastavení' }).click()
+    await press(p, '[data-go=carry]')
+    await p.locator('.modal .paste').waitFor()
+  }
+  await carry(page)
+  await press(page, '[data-go=copy-save]')
+  await page.locator('.toast').waitFor()
+  // Not every browser lets a test read the clipboard, the link is always made the same way.
+  const link = (await page.evaluate(() => navigator.clipboard.readText().catch(() => ''))) || `${base}#${await pack(mine)}`
+  assert.match(link, /#GL6\./)
+
+  // The other device already has a ride of its own.
+  const other = await window({ query: '?gfx=0', state: save({ meta: { rides: 1, chars: ['zero', 'koi'] } }) })
+  await carry(other.page)
+  await other.page.locator('.modal .paste textarea').fill('nesmysl')
+  await other.page.locator('.modal .wrong').waitFor()
+  await other.page.locator('.modal .paste textarea').fill(link)
+  await press(other.page, '[data-go=take-save]')
+  await other.page.waitForFunction(([key, n]) => JSON.parse(localStorage.getItem(key)).meta.rides === n, [KEY, mine.meta.rides])
+  const taken = (await read(other.page)).meta
+  assert.deepEqual(taken.lit, mine.meta.lit)
+  assert.deepEqual(taken.people, mine.meta.people)
+  // What was there before can be put back.
+  await other.page.locator('.modal').waitFor({ state: 'detached' })
+  await carry(other.page)
+  await press(other.page, '[data-go=former-save]')
+  await other.page.waitForFunction((key) => JSON.parse(localStorage.getItem(key)).meta.rides === 1, KEY)
+  // Whoever opens the link finds the progress ready to be taken.
+  await other.page.evaluate((hash) => void (location.hash = hash), link.split('#')[1])
+  await press(other.page, '[data-go=take-save]')
+  await other.page.waitForFunction(([key, n]) => JSON.parse(localStorage.getItem(key)).meta.rides === n, [KEY, mine.meta.rides])
+  assert.equal(new URL(other.page.url()).hash, '')
+  assert.deepEqual([...errors, ...other.errors], [])
+  await other.context.close()
+  await context.close()
+})
 await check('A broken or old save does not stop the game', async () => {
   const { page, errors, context } = await window({ query: '?gfx=0' })
   for (const text of ['{', 'null', '{"v":5,"cash":12}', JSON.stringify({ v: 6, meta: { rides: 'x' }, run: { stage: '?' } })]) {
     await load(page, text)
-    await press(page, '[data-go=gate]')
-    await press(page, '[data-go=ride]')
-    await page.locator('[data-gift="0"]').waitFor()
+    await press(page, '[data-go=board]')
+    await page.locator('[data-go=end]').waitFor()
     assert.deepEqual(await spills(page), [])
     assert.deepEqual(errors, [], text)
   }

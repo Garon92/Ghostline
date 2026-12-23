@@ -213,6 +213,17 @@ q {
 .btn.danger {
   --c: var(--danger);
 }
+/* A way back next to the real choices. It never competes with them. */
+.btn.quiet {
+  --c: var(--mute);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--soft);
+}
+.btn.quiet::before {
+  opacity: 0;
+}
 .btn small {
   display: block;
   font: 500 12px/1.3 var(--text);
@@ -1227,6 +1238,18 @@ kbd {
   background: var(--line);
   box-shadow: 0 0 9px var(--line);
 }
+/* Two round keys first, the parts of the core after them. */
+.pips i.key {
+  border-color: #ffc95c;
+  border-radius: 50%;
+}
+.pips i.key.on {
+  background: #ffc95c;
+  box-shadow: 0 0 9px #ffc95c;
+}
+.pips i.key + i:not(.key) {
+  margin-left: 5px;
+}
 .bet {
   gap: 6px;
   color: #ffdf9c;
@@ -1397,6 +1420,13 @@ kbd {
   background: #47300b;
   box-shadow: 0 0 0 1px #ffcf6b;
   color: #ffe7ad;
+}
+.tag.guest em {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-style: normal;
+  color: #ffb3a4;
 }
 .tag.soon {
   box-shadow: 0 0 0 1px #a83a2a;
@@ -1582,6 +1612,16 @@ kbd {
   border-radius: 3px;
   background: linear-gradient(180deg, #c4392c, #7e1b13);
   transition: width 0.25s;
+}
+/* The one who carries the letter does not attack, he is the goal. */
+.foe.parcel .foe-name {
+  color: #ffd76a;
+}
+.foe.parcel .hp {
+  box-shadow: 0 0 0 1px rgba(255, 215, 106, 0.6);
+}
+.foe.parcel .hp > i:not(.loss) {
+  background: linear-gradient(180deg, #b8791c, #6f440b);
 }
 .hp > i.loss {
   border-radius: 0;
@@ -2054,6 +2094,33 @@ kbd {
   font-size: 11px;
   color: var(--mute);
 }
+/* What the last step cost comes back, so it stands above the pile and beside the energy. */
+.tapes {
+  display: grid;
+  gap: 8px;
+}
+.pile.back {
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 1px 6px;
+  padding: 7px 9px 6px;
+  border-color: color-mix(in srgb, #8fd8ff 50%, transparent);
+  color: #bfe6ff;
+  animation: back-in 0.18s backwards;
+}
+@keyframes back-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.pile.back kbd {
+  margin: 0;
+}
+.pile.back small {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
 .pile.small {
   display: inline-flex;
   align-items: center;
@@ -2079,7 +2146,7 @@ kbd {
 .dive-right :is(.slots, .under) {
   pointer-events: none;
 }
-.dive-left > *,
+.dive-left :is(.energy, .pile),
 .dive-right :is(.btn, .script, .slot-note, .under > *) {
   pointer-events: auto;
 }
@@ -2148,6 +2215,25 @@ kbd {
 .btn.unplug {
   --c: var(--heal);
 }
+/* What a walk through an empty network brings stands under the name of the button. */
+.btn.gather {
+  flex-wrap: wrap;
+  max-width: 236px;
+  gap: 1px 9px;
+}
+.btn.gather .gain {
+  color: #ffe2a6;
+}
+.btn.gather small {
+  order: 3;
+  width: 100%;
+  overflow: hidden;
+  font: 600 13px/1.25 var(--text);
+  color: #ffe9bd;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dive-right .under {
   display: flex;
   align-items: center;
@@ -2160,6 +2246,7 @@ kbd {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
+  white-space: nowrap;
 }
 .link.flee small {
   font: 600 12.5px/1 var(--mono);
@@ -2775,6 +2862,37 @@ kbd {
 }
 
 /* The way through the tunnel. */
+/* The first words of the whole game. */
+.film-first {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(9vh + var(--safe-b));
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 24px;
+  text-align: center;
+  font: 600 clamp(23px, 2.7vw, 38px)/1.2 var(--sign);
+  color: #fff;
+  text-shadow:
+    0 2px 14px #000,
+    0 0 40px #000;
+}
+.film-first p {
+  animation: say-in 0.9s 0.5s both;
+}
+.film-first p + p {
+  animation-delay: 2.7s;
+  color: var(--line);
+}
+@keyframes say-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(6px);
+  }
+}
 .film-out {
   position: absolute;
   inset: 0;
@@ -3325,11 +3443,7 @@ kbd {
   transform-origin: 60px 60px;
   animation: second 60s infinite linear;
 }
-.hand-s line {
-  stroke: #e23b2e;
-  stroke-width: 1.8;
-}
-.hand-s circle,
+.hand-s path,
 .pin-c {
   fill: #e23b2e;
 }
@@ -3612,6 +3726,16 @@ kbd {
   gap: clamp(20px, 4vh, 40px);
   padding: 30px 22px;
   overflow: auto;
+}
+/* The conductor walks through the moving train. */
+.carriage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+.carriage .film-dark {
+  background: linear-gradient(180deg, rgba(3, 7, 10, 0.62), rgba(2, 4, 6, 0.86));
+  animation: flash calc(var(--t) * 0.46) infinite linear;
 }
 .gate-thing {
   position: absolute;
@@ -4115,18 +4239,25 @@ kbd {
 .law-side svg {
   margin-right: 3px;
 }
-.law-side i {
+.law-side i,
+.answer-law i {
+  flex: none;
   width: 13px;
   height: 6px;
   border-radius: 1px;
   background: color-mix(in srgb, var(--c) 18%, #131d22);
 }
-.law-side i.on {
+.law-side i.on,
+.answer-law i.on {
   background: var(--c);
   box-shadow: 0 0 9px var(--c);
 }
-.law-side i.mark {
+.law-side i.mark,
+.answer-law i.mark {
   height: 10px;
+}
+.answer-law i.next {
+  background: color-mix(in srgb, var(--c) 55%, #131d22);
 }
 
 /* ------------------------------------------------ the platform */
@@ -4966,6 +5097,61 @@ kbd {
 .odmena .stop-main {
   --side: 27vw;
 }
+.spoils {
+  position: relative;
+  display: grid;
+  gap: 18px;
+}
+.spoils .block h2 {
+  margin-bottom: 9px;
+}
+@media (min-width: 1161px) {
+  .spoils .modules {
+    grid-template-columns: 1fr;
+  }
+  .odmena .stop-side:has(.spoils) .scene {
+    --tall: 40vh;
+  }
+  .odmena.rich .tickets.offer .ticket {
+    --tw: clamp(118px, 11.6vw, 166px);
+  }
+  /* Spoils of a fallen hacker fill the whole side. */
+  .odmena.rich .scene {
+    display: none;
+  }
+  .odmena.rich .stop-main {
+    --side: 33vw;
+    align-items: start;
+  }
+  .odmena.rich .stop-side {
+    justify-content: flex-start;
+  }
+}
+@media (min-width: 1161px) and (max-height: 800px) {
+  .spoils {
+    gap: 12px;
+  }
+  .spoils .module-body q {
+    display: none;
+  }
+}
+/* A finger and a small window need to know that there is more to take. */
+.below {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 15px 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-radius: 7px;
+  text-align: left;
+  background: #0d161b;
+  font: 600 17px/1 var(--sign);
+  color: color-mix(in srgb, var(--line) 70%, #fff);
+}
+.below svg {
+  flex: none;
+  transform: rotate(90deg);
+}
 .vysilani .stop-main {
   --side: 26vw;
 }
@@ -5194,6 +5380,25 @@ kbd {
   opacity: 0.32;
   cursor: default;
 }
+/* Lies in the press, its place in the deck waits. */
+.pickable.away .ticket {
+  opacity: 0.1;
+}
+.pickable.away::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px dashed rgba(170, 205, 220, 0.35);
+  border-radius: 7px;
+}
+.pickable.away > i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 500 16px/1 var(--sign);
+  color: var(--soft);
+}
 .spent {
   opacity: 0.6;
 }
@@ -5385,9 +5590,27 @@ button.choice-card:hover:not(:disabled) {
   font: 600 16px/1 var(--sign);
 }
 .answer-gain {
-  font-size: 13.5px;
-  color: var(--soft);
+  max-width: 200px;
+  font: 600 18px/1.15 var(--sign);
+  color: color-mix(in srgb, var(--c) 45%, #fff);
   text-align: right;
+}
+/* Where the answer leads in the long run. */
+.answer-law {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--soft);
+}
+.answer-law em {
+  margin-left: 6px;
+  font-style: normal;
+}
+.answer-law.now em {
+  color: color-mix(in srgb, var(--c) 60%, #fff);
 }
 .veil.picks {
   background: radial-gradient(ellipse at 50% 45%, rgba(4, 9, 12, 0.96), rgba(4, 9, 12, 0.8));
@@ -5508,29 +5731,35 @@ button.choice-card:hover:not(:disabled) {
 .summary {
   display: grid;
   place-items: center;
-  padding: 24px 18px;
-  overflow: auto;
+  padding: calc(20px + var(--safe-t)) calc(18px + var(--safe-r)) calc(20px + var(--safe-b)) calc(18px + var(--safe-l));
 }
+/* A ticket. What happened is above the tear line, the next ride is the part to tear off and it never leaves the window. */
 .stub {
   --notch: 13px;
+  --tear: 98px;
+  --side: 32px;
   position: relative;
-  width: min(620px, 100%);
-  padding: 26px 32px 18px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) var(--tear);
+  width: min(1020px, 100%);
+  max-height: calc(100dvh - 40px - var(--safe-t) - var(--safe-b));
+  padding-top: 24px;
   background: linear-gradient(180deg, #17232a, #0c1318);
   border-top: 6px solid var(--line);
   border-radius: 9px;
   -webkit-mask:
-    radial-gradient(circle at 0 252px, #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 0 0 / 51% 100% no-repeat,
-    radial-gradient(circle at 100% 252px, #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 100% 0 / 51% 100% no-repeat;
+    radial-gradient(circle at 0 calc(100% - var(--tear)), #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle at 100% calc(100% - var(--tear)), #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 100% 0 / 51% 100% no-repeat;
   mask:
-    radial-gradient(circle at 0 252px, #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 0 0 / 51% 100% no-repeat,
-    radial-gradient(circle at 100% 252px, #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 100% 0 / 51% 100% no-repeat;
+    radial-gradient(circle at 0 calc(100% - var(--tear)), #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle at 100% calc(100% - var(--tear)), #0000 var(--notch), #000 calc(var(--notch) + 0.6px)) 100% 0 / 51% 100% no-repeat;
 }
 .stub header {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 16px;
+  padding: 0 var(--side) 14px;
 }
 .stub h1 {
   font-size: 48px;
@@ -5540,42 +5769,60 @@ button.choice-card:hover:not(:disabled) {
   font-size: 14px;
 }
 .stub-face {
-  width: 88px;
-  height: 88px;
+  width: 76px;
+  height: 76px;
   border-radius: 6px;
 }
+.stub-body {
+  display: grid;
+  grid-template:
+    'quote next' auto
+    'tale next' auto
+    'total next' auto
+    'rows next' 1fr / minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  gap: 0 38px;
+  overflow: auto;
+  padding: 0 var(--side) 20px;
+  -webkit-mask: linear-gradient(#000 calc(100% - 20px), #0000);
+  mask: linear-gradient(#000 calc(100% - 20px), #0000);
+}
 .stub-quote {
+  grid-area: quote;
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 60px;
-  margin: 18px 0 40px;
+  min-height: 56px;
+  margin-bottom: 14px;
 }
 .stub-quote q {
   font: 500 21px/1.25 var(--sign);
   color: var(--soft);
 }
 .stub-rows {
+  grid-area: rows;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px 34px;
+  align-content: start;
+  gap: 2px 26px;
 }
 .stub-rows div {
   display: flex;
   justify-content: space-between;
-  padding: 4px 0;
+  padding: 3px 0;
   border-bottom: 1px solid rgba(170, 205, 220, 0.12);
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--soft);
 }
 .stub-rows dd {
-  font: 700 14px/1.5 var(--mono);
+  font: 700 13.5px/1.5 var(--mono);
   color: var(--ink);
 }
 .stub-total {
+  grid-area: total;
   display: flex;
   gap: 44px;
-  margin: 18px 0 6px;
+  margin: 12px 0 8px;
 }
 .stub-total small {
   color: var(--mute);
@@ -5589,50 +5836,177 @@ button.choice-card:hover:not(:disabled) {
 .stub-total .mem b {
   color: var(--mem);
 }
-.news {
+.stub-total .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-end;
+  margin: 0 0 8px auto;
+}
+.stub-next {
+  grid-area: next;
+}
+.stub-next h2 {
+  margin-bottom: 8px;
+  font: 600 17px/1.1 var(--sign);
+  color: var(--soft);
+}
+/* The whole ride in a row: the height of a column is the trace with which the train left. */
+.tale-line {
   display: grid;
-  gap: 8px;
-  margin: 12px 0;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  height: 84px;
+}
+.tale-stop {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 19px;
+  justify-items: center;
+  height: 100%;
+}
+.tale-stop + .tale-stop::before {
+  content: '';
+  position: absolute;
+  right: 50%;
+  bottom: 8px;
+  width: 100%;
+  height: 3px;
+  background: var(--c, rgba(170, 205, 220, 0.16));
+}
+.tale-stop > i {
+  align-self: end;
+  width: 62%;
+  height: calc(var(--h) * 1%);
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, var(--c), rgba(12, 19, 24, 0.4));
+}
+.tale-stop > em {
+  position: relative;
+  grid-row: 2;
+  place-self: center;
+  display: grid;
+  place-items: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--c);
+  color: #0a1216;
+}
+.tale-stop > em:has(svg) {
+  width: 17px;
+  height: 17px;
+}
+.tale-stop.ahead > em {
+  width: 7px;
+  height: 7px;
+  background: #33434b;
+}
+.tale-stop.worst > i {
+  background: linear-gradient(180deg, #ff5a4f, rgba(12, 19, 24, 0.4));
+}
+.tale-stop.end > em {
+  background: #ff3524;
+  color: #fff;
+  box-shadow: 0 0 12px #ff3524;
+}
+.tale {
+  grid-area: tale;
+}
+.tale p {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.tale p b {
+  color: var(--ink);
+}
+.news,
+.reach {
+  display: grid;
+  gap: 7px;
+}
+.news {
+  margin-bottom: 14px;
 }
 .news:empty {
   display: none;
 }
-.news li {
+.news li,
+.reach li {
+  position: relative;
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 40px 1fr;
   align-items: center;
   gap: 12px;
+  min-height: 46px;
   padding: 7px 12px 7px 8px;
   border-radius: 6px;
   background: rgba(255, 207, 107, 0.09);
   font-size: 13.5px;
+  line-height: 1.35;
   color: var(--soft);
+  overflow: hidden;
 }
-.news li > svg {
+.reach li {
+  background: rgba(170, 205, 220, 0.07);
+}
+.reach li.ready {
+  background: rgba(255, 207, 107, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(255, 207, 107, 0.45);
+}
+.news li > svg,
+.reach li > svg {
   justify-self: center;
   color: var(--gold);
 }
-.news b {
+.reach li > svg {
+  color: var(--c);
+}
+.news b,
+.reach b {
   color: var(--ink);
 }
+.reach b {
+  display: block;
+  font: 600 16px/1.2 var(--sign);
+}
+.reach em {
+  font: 700 12.5px/1 var(--mono);
+  color: var(--c);
+}
+.reach li > i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--n);
+  height: 3px;
+  background: var(--c);
+}
 .news-face {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 5px;
   box-shadow: 0 0 0 2px var(--c);
 }
+.news-face.dark {
+  filter: brightness(0.4) saturate(0.3);
+}
 .stub footer {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  margin-top: 18px;
+  padding: 16px var(--side) 0;
+  border-top: 2px dashed rgba(170, 205, 220, 0.22);
 }
 .stub footer .link {
-  margin-left: auto;
+  margin: 12px 0 0 auto;
 }
 .stub-code {
-  margin-top: 16px;
+  position: absolute;
+  left: var(--side);
+  bottom: 13px;
   font: 500 11px/1 var(--mono);
   color: var(--dim);
 }
@@ -6261,6 +6635,70 @@ button.choice-card:hover:not(:disabled) {
   font: 600 13px/1 var(--mono);
   text-align: right;
 }
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.set-row small,
+.carry .dim {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--mute);
+}
+.set-row .btn {
+  flex: none;
+}
+.carry p {
+  font-size: 14.5px;
+  color: var(--soft);
+}
+.carry .row {
+  gap: 18px;
+}
+.gist {
+  padding: 10px 14px;
+  border-left: 3px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+.carry .gist {
+  color: var(--ink);
+}
+.gist small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.paste span {
+  display: block;
+  margin-bottom: 7px;
+  font: 600 18px/1.2 var(--sign);
+}
+.paste textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: rgba(2, 6, 9, 0.7);
+  color: var(--ink);
+  font: 500 16px/1.4 var(--mono);
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.paste textarea:focus {
+  outline: 2px solid var(--line);
+  outline-offset: 1px;
+}
+.tip-mod .wrong {
+  color: #ffb3a4;
+}
+.carry .wrong {
+  color: #ff9a90;
+}
 input[type='range'] {
   appearance: none;
   -webkit-appearance: none;
@@ -6626,6 +7064,30 @@ input[type='range']::-moz-range-thumb {
   .pile small {
     display: none;
   }
+  .tapes {
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 7px;
+  }
+  /* There is no room for it beside the pile until nobody can run away any more. */
+  .pile.back {
+    position: fixed;
+    left: 8px;
+    bottom: calc(62px + var(--hw) * 1.45 + 18px + var(--safe-b));
+    display: grid;
+    place-content: center;
+    width: 46px;
+    height: 46px;
+    margin: 0;
+    padding: 0;
+  }
+  .pile.back.free {
+    position: static;
+    width: 36px;
+  }
+  .pile.back kbd {
+    display: none;
+  }
   .dive-right {
     right: 8px;
     bottom: calc(8px + var(--safe-b));
@@ -6659,6 +7121,17 @@ input[type='range']::-moz-range-thumb {
   .dive-right .btn.unplug {
     right: auto;
     left: 8px;
+    flex-wrap: wrap;
+    align-content: center;
+    width: 126px;
+    gap: 0 8px;
+  }
+  /* The way in lies right beside it, so the minutes go under the word. */
+  .btn.unplug .gain {
+    width: 100%;
+    padding-left: 32px;
+    font-size: 12.5px;
+    text-align: left;
   }
   /* The way in lies above the programs, so the warning goes up to the one who gives it. */
   .heed {
@@ -6700,7 +7173,9 @@ input[type='range']::-moz-range-thumb {
   }
   .pile.halt {
     min-height: 30px;
-    padding: 3px 9px;
+    margin: 0;
+    padding: 3px 6px;
+    gap: 4px;
   }
   .under .link {
     margin: 0;
@@ -6964,6 +7439,23 @@ input[type='range']::-moz-range-thumb {
     margin: 22px 0 calc(var(--tall) - 116px);
     padding: 7px 15px 8px 13px;
   }
+  .stop-foot:has(.below) {
+    left: calc(12px + var(--safe-l));
+    right: calc(12px + var(--safe-r));
+    gap: 8px;
+  }
+  .stop-foot:has(.below) > * {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 52px;
+    padding: 4px 12px;
+    font-size: 16.5px;
+    line-height: 1.15;
+  }
+  .stop-foot > .below {
+    flex: 1 1 0;
+    min-width: 128px;
+  }
   .stop-title h1 {
     font-size: 31px;
   }
@@ -7056,26 +7548,99 @@ input[type='range']::-moz-range-thumb {
     min-height: 150px;
     padding: 18px;
   }
+  /* The wave sits next to the speaker, so all three answers fit under the words. */
+  .call {
+    gap: 14px;
+  }
+  .call .wave {
+    width: 66%;
+    height: 34px;
+    margin-top: -52px;
+  }
+  .call .spoken {
+    font-size: 17px;
+  }
+  .answers {
+    gap: 8px;
+  }
   .answer {
-    grid-template-columns: 1fr;
-    gap: 5px;
-    padding: 11px 14px;
+    grid-template: 'side gain' 'text text' / auto 1fr;
+    gap: 5px 12px;
+    padding: 10px 13px;
+  }
+  .answer-side {
+    grid-area: side;
+  }
+  .answer-text {
+    grid-area: text;
   }
   .answer-gain {
-    text-align: left;
+    grid-area: gain;
+    max-width: none;
+    font-size: 17px;
+  }
+  .summary {
+    padding: calc(8px + var(--safe-t)) 8px calc(8px + var(--safe-b));
   }
   .stub {
-    padding: 20px 18px 14px;
+    --side: 16px;
+    --tear: 146px;
+    max-height: calc(100dvh - 16px - var(--safe-t) - var(--safe-b));
+    padding-top: 14px;
+  }
+  .stub header {
+    gap: 11px;
+    padding-bottom: 10px;
   }
   .stub h1 {
-    font-size: 36px;
+    font-size: 34px;
+  }
+  .stub header p {
+    font-size: 13px;
+    line-height: 1.35;
   }
   .stub-face {
-    width: 62px;
-    height: 62px;
+    width: 58px;
+    height: 58px;
+  }
+  .stub-body {
+    grid-template: 'quote' 'tale' 'total' 'next' 'rows' / minmax(0, 1fr);
+  }
+  .stub-quote {
+    min-height: 48px;
+    margin-bottom: 10px;
+  }
+  .stub-quote q {
+    font-size: 18px;
   }
   .stub-rows {
-    grid-template-columns: 1fr;
+    margin-top: 14px;
+  }
+  .stub footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    gap: 8px;
+    padding-top: 12px;
+  }
+  .stub footer .btn {
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 5px 8px;
+    font-size: 17px;
+  }
+  .stub footer [data-go='again'] {
+    grid-column: 1 / -1;
+  }
+  .stub footer .btn:nth-child(2):nth-last-child(2) {
+    grid-column: 1 / -1;
+  }
+  .stub footer .link {
+    position: absolute;
+    right: var(--side);
+    bottom: 8px;
+    margin: 0;
   }
   .district {
     left: 8px;
@@ -7472,6 +8037,24 @@ input[type='range']::-moz-range-thumb {
     gap: 10px;
     align-items: center;
   }
+  .tapes {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+  }
+  .pile.back,
+  .pile.back.free {
+    position: relative;
+    inset: auto;
+    display: grid;
+    place-content: center;
+    width: 44px;
+    height: 46px;
+    padding: 0;
+  }
+  .pile.back kbd {
+    display: none;
+  }
   .takty {
     width: 54px;
     height: 54px;
@@ -7720,11 +8303,18 @@ input[type='range']::-moz-range-thumb {
     margin-top: -42px;
     padding-bottom: 60px;
   }
-  /* The market has its services in there, they need the whole height. */
-  .trh .stop-side {
+  /* The market has its services in there and a fallen hacker his things, they need the whole height. */
+  .trh .stop-side,
+  .stop-side:has(.spoils) {
     position: static;
     height: auto;
     margin-top: 0;
+  }
+  .odmena.rich .stop-main {
+    grid-template-columns: minmax(0, 1fr) 42vw;
+  }
+  .stop-side:has(.spoils) .scene {
+    display: none;
   }
   .scene {
     position: relative;

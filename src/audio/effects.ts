@@ -39,6 +39,7 @@ const events = [
   'miss',
   'decoy',
   'step',
+  'rewind',
   'spawn',
   'repair',
   'freeze',
@@ -200,6 +201,12 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
         air(t, 520, vary(2100, 0.1), 0.13, 0.2, -0.16, 0.8, 0.05)
         tone(t + 0.02, vary(196), 0.07, 0.17, 'triangle', 0.1, 0.004, 330, 0.11)
         tone(t + 0.15, 98, 0.12, 0.13, 'sine', 0, 0.003, 60)
+        break
+      case 'rewind':
+        // A tape pulled back with a finger.
+        for (let j = 0; j < 8; j++) pluck(t + j * 0.019, vary(190 * Math.pow(1.19, j)), 0.055, 0.05, 1900 + j * 420, 'square', 0.4 - j / 9, 3, 0.002)
+        air(t, 800, 5200, 0.08, 0.2, 0, 1.5, 0.12)
+        latch(300, 0.5)
         break
       case 'door':
         air(t, 3400, 300, 0.15, 0.3, -0.4, 1.2, 0.09)

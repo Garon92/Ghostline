@@ -1,4 +1,4 @@
-import { HALT, clone, complete, endTurn, forecast, halt, jump, jumps, play, reach, source, targets, why, work, choose, leave } from './dive.ts'
+import { HALT, clone, complete, endTurn, forecast, halt, jump, jumps, locked, play, reach, redLine, source, targets, why, work, choose, leave } from './dive.ts'
 import { betState } from './bets.ts'
 import { RECIPES, isFused, pairOf, weld } from './fuse.ts'
 import { CARDS, ICE, MODS, TUNE } from './registry.ts'
@@ -35,7 +35,22 @@ function value(d: Dive): number {
     }
   } else {
     let goal = 0
-    if (d.goal.k === 'jadro' && core) {
+    if (locked(d)) {
+      const map = reach(d, d.pos, true)
+      const rest = d.nodes.filter((n) => n.k === 'klic' && !n.done).map((n) => (map[n.id] < 0 ? 9 : map[n.id]))
+      goal = Math.min(...rest) * 9 + rest.length * 14
+      v += d.goal.done * 40
+    } else if (d.goal.k === 'posel') {
+      const map = reach(d, d.pos, true)
+      const exit = d.nodes.find((n) => n.k === 'vychod')!
+      const him = d.ice.find((i) => i.k === 'posel')
+      v += d.goal.done * 90
+      if (him) {
+        const left = reach(d, him.node)[exit.id]
+        const at = him.intent.t === 'run' ? him.intent.to : him.node
+        goal = Math.min(map[him.node], map[at] + 0.4) * 8 + him.hp * 1.6 + Math.max(0, 3 - left) * 6
+      } else goal = Math.max(0, map[0] - 1) * 5
+    } else if ((d.goal.k === 'jadro' || d.goal.k === 'klice') && core) {
       const far = reach(d, d.pos, true)[core.id]
       goal = (far < 0 ? 9 : far) * 9
       v += d.goal.done * 40
@@ -53,14 +68,16 @@ function value(d: Dive): number {
       const g = d.decoys.find((x) => x.guest)
       if (g) {
         goal = (map[0] < 0 ? 9 : map[0]) * 11
-        v += 70 + Math.min(g.hp, 30) * 1.1
+        // Whoever would not live through the turn is better left asleep.
+        v += f.guest ? 70 + Math.min(f.guest, 30) * 1.1 : -12
       } else {
         const bed = d.nodes.find((n) => n.k === 'spac')!
         goal = (map[bed.id] < 0 ? 9 : map[bed.id]) * 9
       }
     }
     if (complete(d)) v += 90
-    else v -= goal
+    // Nobody waits in the shadow for ever.
+    else v -= goal * (1 + Math.max(0, d.turn - 5) * 0.14)
     if (d.bet) {
       const at = betState(d)
       v += at === 'won' ? 12 : at === 'lost' ? -12 : 0
@@ -197,7 +214,9 @@ export function solve(d: Dive, limit = 40, trace?: Trace, scripts: string[] = []
       const f = forecast(d)
       // The door closes sooner than the net: whoever waits one turn too long cannot get out any more.
       const late = d.stopa + f.n + TUNE.flee * (d.poplach + 1) >= 100
-      if ((f.caught || late) && !leave(d)) break
+      // A search with nothing to show for it only gets worse, so there is a moment to give up.
+      const lost = d.poplach > redLine(d) + 2 + d.goal.done * 2
+      if ((f.caught || late || lost) && !leave(d)) break
     } else if (forecast(d).caught && !d.boss && !leave(d)) break
     endTurn(d)
     if (trace) trace.turns++
@@ -276,6 +295,7 @@ function settle(run: Run, r: ReturnType<typeof rng>) {
 }
 export interface Log {
   act: number
+  col: number
   k: string
   stopa: number
   before: number
@@ -323,6 +343,7 @@ export function ride(run: Run, seed = run.seed, until: (run: Run) => boolean = (
         solve(d, 40, undefined, run.scripts, run)
         log.push({
           act: run.act,
+          col: R.station(run)!.col,
           k: R.station(run)!.k,
           stopa: d.stopa,
           before,

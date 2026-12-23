@@ -1,4 +1,4 @@
-import { afflict, cool, cover, draw, extract, free, gain, iceAt, iceBy, land, near, raise, reach, ask, skim, status, wound } from './dive.ts'
+import { afflict, cool, cover, draw, extract, free, gain, iceAt, iceBy, land, near, raise, reach, ready, ask, skim, status, wound } from './dive.ts'
 import { decoy } from './cards.ts'
 import type { Dive } from './types.ts'
 
@@ -52,7 +52,7 @@ export const SCRIPTS: Record<string, ScriptDef> = {
     name: 'Zlatý klíč',
     text: 'Dokonči stahování na uzlu, kde stojíš. I jádro.',
     icon: 'KeyRound',
-    ok: (d) => !d.nodes[d.pos].done && d.nodes[d.pos].need > 0 && !(d.nodes[d.pos].k === 'jadro' && d.goal.k !== 'jadro'),
+    ok: (d) => ready(d, d.nodes[d.pos]),
     use: (d) => {
       const n = d.nodes[d.pos]
       while (n.need > 0 && !n.done) extract(d, n)

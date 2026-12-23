@@ -60,7 +60,13 @@ async function play(page, first) {
     }
     const move = think(d, run.scripts)
     const copy = core.clone(d)
-    if (move) {
+    // In an empty network the page offers to pick up everything within reach instead of a single piece.
+    const { to } = core.haul(d)
+    const gather = move?.tag === 'work' && (to.length > 1 || (to.length > 0 && to[0] !== d.pos))
+    if (gather) {
+      core.collect(copy)
+      await press(page, '[data-go=collect]')
+    } else if (move) {
       move.do(copy)
       if (move.id !== undefined) {
         const { target } = core.CARDS[d.hand.find((c) => c.id === move.id).k]

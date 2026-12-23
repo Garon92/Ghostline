@@ -57,6 +57,8 @@ export function badge(d: Dive, i: Ice, it: Intent): Badge {
       return { icon: 'Lock', n: '', text: 'Na tah zavře linku, po které chceš jít.', tone: 'help' }
     case 'grab':
       return { icon: 'Hand', n: '', text: 'Běží pro data. Co sebere, vrátí, až když padne.', tone: 'help' }
+    case 'run':
+      return { icon: 'MoveRight', n: '', text: d.nodes[it.to].k === 'vychod' ? 'Příští krok ho dovede k východu.' : 'Popojde na uzel, kam míří šipka. Když tam bude někdo stát, počká.', tone: 'help' }
     case 'buff':
       return { icon: 'ChevronsUp', n: '+' + it.n, text: `Trvale zesílí o ${it.n}.${it.armor ? ` A přidá si ${it.armor} pancíře.` : ''}`, tone: 'help' }
     case 'charge':
@@ -75,6 +77,7 @@ export function badges(d: Dive, i: Ice): Badge[] {
 }
 /** Whom this ICE goes after, in words. */
 export function quarry(d: Dive, i: Ice): string {
+  if (i.k === 'posel') return 'Nesleduje tě, má svoji cestu.'
   const a = aim(d, i)
   if (!a) return 'Nikoho nevidí.'
   if (a.me) return a.far === 1 ? 'Jde po tobě. Stojí hned vedle.' : `Jde po tobě. Je daleko ${nodes(a.far)}.`

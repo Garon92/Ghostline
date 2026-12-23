@@ -5,8 +5,9 @@ import { NOISE, SWEEP, type Run } from '../core/run.ts'
 import { channels } from '../audio/mix.ts'
 import { cue } from '../audio/sound.ts'
 import { CardTip, Modal, Ticket, Times, piles, sortDeck, tipFor } from './bits'
+import { Carry, Install, Portable } from './Carry'
 import { Icon } from './icons'
-import { bump, flush, freshSave, game, go, open, set, useGame } from './store.ts'
+import { bump, freshSave, game, go, open, replace, set, useGame } from './store.ts'
 
 const channelName = { master: 'Celková', music: 'Hudba', city: 'Město', fx: 'Efekty', ui: 'Ovládání' } as const
 
@@ -23,6 +24,8 @@ export function Panels() {
       return <SettingsPanel close={close} />
     case 'help':
       return <Help close={close} />
+    case 'carry':
+      return <Carry close={close} />
     case 'deck':
     case 'mods':
       return run ? <Luggage run={run} first={g.panel} close={close} /> : null
@@ -71,21 +74,14 @@ export function Panels() {
     case 'reset':
       return (
         <Modal title="Smazat celý postup?" onClose={close}>
-          <p>Zmizí světla, postavy, deník i&nbsp;rozjetá jízda. Vrátit to nejde.</p>
+          <p>Zmizí světla, postavy, deník i&nbsp;rozjetá jízda. Kdyby to byl omyl, poslední hra se dá vrátit v&nbsp;nastavení pod Přenést postup.</p>
           <div className="row end-row">
             <button className="btn" onClick={close}>
               Nechat
             </button>
             <button
               className="btn danger"
-              onClick={() => {
-                const { settings } = g.save
-                g.save = freshSave()
-                g.save.settings = settings
-                bump()
-                flush()
-                go('hub')
-              }}
+              onClick={() => replace(freshSave())}
             >
               Smazat všechno
             </button>
@@ -212,6 +208,7 @@ function SettingsPanel({ close }: { close: () => void }) {
             label="Přes celou obrazovku"
           />
         )}
+        <Install />
         <hr />
         <div className="row">
           {(g.screen === 'ride' || g.screen === 'gate') && (
@@ -235,6 +232,7 @@ function SettingsPanel({ close }: { close: () => void }) {
               Ukončit jízdu
             </button>
           )}
+          {g.screen === 'hub' && <Portable />}
           {g.screen === 'hub' && (
             <button className="link dim" onClick={() => open('reset')}>
               Smazat celý postup
@@ -262,6 +260,9 @@ function Help({ close }: { close: () => void }) {
           <p>Hraješ na tahy. V&nbsp;každém máš takty na programy a&nbsp;jeden skok zdarma, další stojí takt. Pak pustíš tah a&nbsp;pohne se ICE.</p>
           <p>Nad každým ICE vidíš, co udělá. U&nbsp;sousedních uzlů vidíš, kolik stopy by tě tam stál konec tahu. Ta čísla vždycky platí.</p>
           <p>Splň cíl a&nbsp;odpoj se. Bojovat se vším nemusíš.</p>
+          <p>
+            Dokud krok neukáže nic nového, dá se <b>vzít zpět</b>. V&nbsp;prázdné síti dojdeš kamkoli jedním kliknutím a&nbsp;<b>Posbírat</b> vezme všechno, na co máš takty.
+          </p>
           <p>
             Když to nejde, dá se <b>utéct</b>. Stojí to {TUNE.flee}&nbsp;% stopy za každý stupeň poplachu a&nbsp;z&nbsp;konečné se utéct nedá.
           </p>
@@ -326,7 +327,8 @@ function Help({ close }: { close: () => void }) {
               ['1 až 0', 'Program v ruce'],
               ['Tab, šipky, Enter', 'Výběr cíle'],
               ['E', 'Pustit tah'],
-              ['S', 'Stáhnout'],
+              ['S', 'Stáhnout, v prázdné síti posbírat'],
+              ['Z', 'Vzít zpět'],
               ['Q', 'Odpojit se'],
               ['H', 'Zastavit hodiny'],
               ['Esc', 'Zrušit výběr, nastavení'],

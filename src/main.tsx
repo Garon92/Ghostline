@@ -7,9 +7,11 @@ import '@fontsource/barlow-condensed/700.css'
 import './view/style.css'
 import { App } from './view/App'
 import { Broken } from './view/Broken'
+import { takeAlong } from './view/offline.ts'
 import { typeset } from './view/typo.ts'
 
 typeset()
+takeAlong()
 createRoot(document.getElementById('root')!).render(
   <Broken>
     <App />

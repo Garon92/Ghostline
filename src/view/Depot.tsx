@@ -28,7 +28,11 @@ export function Depot({ run }: { run: Run }) {
   const over = p.made === '-' || (paid && !!p.paid)
   const poor = paid && run.min < COST.lis
   const shut = over || poor
-  const pool = piles(sortDeck(deck.filter((c) => c !== a && c !== b)))
+  // Every pile keeps its place, also the one which has just gone under the ram.
+  const pool = piles(sortDeck(deck)).map(({ c }) => {
+    const left = deck.filter((x) => x.k === c.k && x.up === c.up && x !== a && x !== b)
+    return { c: left[0] ?? c, n: left.length }
+  })
   const fits = a && !b ? new Set(matches(run, a.id)) : undefined
   const choose = (c: Card) => {
     if (busy || shut) return
@@ -149,8 +153,15 @@ export function Depot({ run }: { run: Run }) {
         <div className="tickets offer bench-deck">
           {pool.map(({ c, n }) => {
             const off = shut || !!b || (fits ? !fits.has(c.id) : CARDS[c.k].type === 'smeti' || isFused(c.k))
+            if (!n)
+              return (
+                <button key={c.k + c.up} className="pickable away" disabled={busy} data-back={c.k} aria-label={`Vyndat ${CARDS[c.k].name} z lisu`} onClick={() => setChosen(chosen.filter((x) => x !== c.id))}>
+                  <Ticket k={c.k} up={c.up} />
+                  <i>v&nbsp;lisu</i>
+                </button>
+              )
             return (
-              <button key={c.id} className={'pickable ' + (off ? 'no ' : '') + (n > 1 ? 'pile-of' : '')} data-weld={c.k} data-choose={c.id} aria-disabled={off} onClick={() => choose(c)} {...tipFor(() => (fits && a && !fits.has(c.id) ? <Note title={CARDS[c.k].name} text={misfit(a, c) ?? ''} /> : <CardTip k={c.k} up={c.up} />), 'right')}>
+              <button key={c.k + c.up} className={'pickable ' + (off ? 'no ' : '') + (n > 1 ? 'pile-of' : '')} data-weld={c.k} data-choose={c.id} aria-disabled={off} onClick={() => choose(c)} {...tipFor(() => (fits && a && !fits.has(c.id) ? <Note title={CARDS[c.k].name} text={misfit(a, c) ?? ''} /> : <CardTip k={c.k} up={c.up} />), 'right')}>
                 <Ticket k={c.k} up={c.up} />
                 <Times n={n} />
               </button>

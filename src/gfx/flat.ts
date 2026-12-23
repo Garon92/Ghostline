@@ -16,7 +16,8 @@ export interface CityView {
   light(i: number, power: number, color?: string): void
   rail(i: number, state: RailState): void
   shine(i: number, lit: number): void
-  park(i: number | null): void
+  /** The train stands at a stop. `from` is the stop from which it came, its carriages still lie on that track. */
+  park(i: number | null, from?: number | null): void
   drive(from: number, to: number, ms: number, end: () => void): void
   close?(): void
 }
@@ -272,7 +273,7 @@ export class FlatPlan implements CityView {
   }
 }
 /** Things on the nodes: the picture, its size and how far they stand aside. */
-const things: Partial<Record<NetNode['k'], [k: string, size: number, x: number]>> = { vstup: ['vstup', 0.8, -14], data: ['data', 0.62, 13], jadro: ['jadro', 0.95, 0], rele: ['rele', 0.62, 13], senzor: ['senzor', 0.62, 13], zaznam: ['zaznam', 0.6, 13], cistic: ['cistic', 0.6, 13], spac: ['spac', 0.9, 0] }
+const things: Partial<Record<NetNode['k'], [k: string, size: number, x: number]>> = { vstup: ['vstup', 0.8, -14], data: ['data', 0.62, 13], jadro: ['jadro', 0.95, 0], rele: ['rele', 0.62, 13], senzor: ['senzor', 0.62, 13], zaznam: ['zaznam', 0.6, 13], cistic: ['cistic', 0.6, 13], spac: ['spac', 0.9, 0], klic: ['klic', 0.66, 11], vychod: ['vychod', 0.9, 11] }
 /** The network of a dive. */
 export class FlatNet {
   private pins = new Map<HTMLElement, { key: string; dy: number }>()
@@ -417,12 +418,34 @@ export class FlatNet {
       g.stroke()
       if (this.look.marks.includes(n.id)) this.ray(g, s)
     }
+    // Where the messengers go next.
+    for (const x of this.look.runs) {
+      const a = this.spots[this.look.ice.find((i) => i.uid === x.uid)?.node ?? x.to]
+      const b = this.spots[x.to]
+      const far = Math.hypot(b.x - a.x, b.y - a.y)
+      if (!far) continue
+      const [dx, dy] = [(b.x - a.x) / far, (b.y - a.y) / far]
+      const tip = { x: b.x - dx * 27, y: b.y - dy * 18 }
+      g.strokeStyle = g.fillStyle = '#ffab1f'
+      g.lineWidth = 3
+      g.setLineDash([7, 5])
+      g.beginPath()
+      g.moveTo(a.x + dx * 24, a.y + dy * 15)
+      g.lineTo(tip.x - dx * 8, tip.y - dy * 8)
+      g.stroke()
+      g.setLineDash([])
+      g.beginPath()
+      g.moveTo(tip.x, tip.y)
+      g.lineTo(tip.x - dx * 12 - dy * 7, tip.y - dy * 12 + dx * 7)
+      g.lineTo(tip.x - dx * 12 + dy * 7, tip.y - dy * 12 - dx * 7)
+      g.fill()
+    }
     // Whoever stands lower is nearer and covers those behind.
     const cast: { y: number; draw: () => void }[] = []
     const add = (node: number, draw: (s: Point) => void, dy = 0) => cast.push({ y: this.spots[node].y + dy, draw: () => draw(this.spots[node]) })
     for (const n of this.look.nodes) {
       const t = things[n.k]
-      if (t && (!n.done || n.k === 'jadro' || n.k === 'vstup')) add(n.id, (s) => this.figure(g, t[0], { x: s.x + t[2], y: s.y - 3 }, t[1], n.done ? 0.5 : 1), -6)
+      if (t && (!n.done || n.k === 'jadro' || n.k === 'vstup')) add(n.id, (s) => this.figure(g, n.k === 'jadro' && this.look!.shut ? 'sejf' : t[0], { x: s.x + t[2], y: s.y - 3 }, t[1], n.done ? 0.5 : 1), -6)
       if (n.door) add(n.id, (s) => this.figure(g, 'vratka', { x: s.x - 13, y: s.y - 4 }, 0.62), -5)
       if (n.trap) add(n.id, (s) => this.figure(g, 'past', s, 0.8), -4)
       if (n.miner) add(n.id, (s) => this.figure(g, 'tezba', { x: s.x - 14, y: s.y + 5 }, 0.55), 5)

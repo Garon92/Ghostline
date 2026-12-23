@@ -52,15 +52,19 @@ export function begun({ who = 'zero', seed = 'look', hard = 0, gift = 2 } = {}) 
   return r
 }
 /** A ride which has just arrived at the first station of that kind. */
-export function at(kind, { act = 1, mods = [], money, stopa, want = () => true, ...o } = {}) {
-  const r = begun(o)
-  if (act > 1) {
-    Object.assign(r, { act: act - 1, stage: 'odmena', reward: { boss: true, money: 0, mods: [], scripts: [] } })
-    R.depart(r)
+export function at(kind, { act = 1, mods = [], money, stopa, want = () => true, seed = 'look', ...o } = {}) {
+  let r, s
+  // Not every map has what a scene asks for, the next one may.
+  for (let n = 0; !s; n++) {
+    r = begun({ ...o, seed: n || seed })
+    if (act > 1) {
+      Object.assign(r, { act: act - 1, stage: 'odmena', reward: { boss: true, money: 0, mods: [], scripts: [] } })
+      R.depart(r)
+    }
+    s = r.map.find((x) => x.k === kind && want(x))
   }
   r.mods.push(...mods)
   if (money) r.money = money
-  const s = r.map.find((x) => x.k === kind && want(x))
   const before = r.map.find((x) => x.next.includes(s.id))
   if (before) r.at = before.id
   if (stopa) r.stopa = stopa
@@ -116,12 +120,41 @@ function woken(r) {
   core.jump(d, out)
   return r
 }
+/** Everybody is gone and the network is full of things. */
+function cleared(r) {
+  const d = r.dive
+  Object.assign(d, { ice: [], poplach: 4, turn: 5 })
+  d.nodes.forEach((n) => (n.seen = true))
+  return r
+}
 export const holding = (r, k) => ((r.dive.hand[0] = { ...r.dive.hand[0], k }), r)
+/** The hacker lies on the ground and there is a bit of everything to take. */
+function spoils(r) {
+  r.dive.ice = r.dive.ice.filter((i) => !i.hacker)
+  r.scriptPity = 100
+  r.dive.bet = { k: 'ticho', n: 90, pay: 'kc25' }
+  return won(r)
+}
 export function won(r) {
   r.dive.result = 'splneno'
   R.surface(r)
   return r
 }
+/** A whole ride behind: the first columns of a real map with a trace which goes up and down. */
+function ridden(r, stops) {
+  let act = 1
+  r.tale = stops.map(([k, stopa, goal, who], i) => {
+    const x = { act, k, d: r.map.filter((s) => s.k !== 'boss')[(i * 5) % 20].d, goal, who, stopa }
+    if (k === 'boss') act++
+    return x
+  })
+  Object.assign(r, { act: r.tale.at(-1).act, stats: { ...r.stats, stations: stops.length, dives: stops.filter((x) => x[2] || x[0] === 'boss').length, kills: 31, earned: 412, programs: 148 } })
+  return r
+}
+const NIGHT = [
+  ['server', 6, 'jadro'], ['server', 11, 'klice'], ['vysilani', 11], ['depo', 11], ['server', 24, 'posel'], ['elita', 18, 'jadro', 'Razor'], ['utociste', 0], ['boss', 22, 'boss', 'panther'],
+  ['server', 14, 'vymaz'], ['trh', 14], ['server', 37, 'prenos'], ['nalez', 37],
+]
 const choosing = (act) => Object.assign(at('utociste'), { picks: [{ act, n: 1 }] })
 const resume = (p) => p.click('[data-go=resume]')
 /** Lifts the first program of a kind which can run. */
@@ -139,10 +172,22 @@ const small = (n) => (p) => p.locator('.hub-small .link').nth(n).click()
 
 /** Name, the saved game and the way to the screen. `need` has to be there at the end. */
 export const scenes = {
-  'uvod-prvni': { state: () => save(), need: '[data-go=gate]' },
+  'uvod-prvni': { state: () => save(), need: '[data-go=board]' },
   uvod: { state: () => save({ meta: veteran() }), need: '[data-go=daily]' },
   postavy: { state: () => save({ meta: crowd() }), go: (p) => p.click('[data-go=gate]'), need: '.escort' },
   turniket: { state: () => save({ run: begun({ gift: -1 }) }), go: resume, need: '[data-gift="2"]' },
+  // The very first ride: one dive is over and only now she comes through the carriage with her gifts.
+  'turniket-vlak': {
+    state: () => {
+      const r = begun({ gift: -1, seed: 7 })
+      R.plunge(r)
+      won(r)
+      R.depart(r)
+      return save({ run: r })
+    },
+    go: resume,
+    need: '.aboard [data-gift="2"]',
+  },
   mapa: { state: () => save({ run: begun() }), go: resume, need: '[data-stop]' },
   // Everything that helps to decide is on the card: the bet, the local rule and what is taken from a beaten hacker.
   'mapa-hacker': {
@@ -162,6 +207,21 @@ export const scenes = {
       else await p.locator(foe).first().hover()
     },
     need: '.stop-info .kapsa',
+  },
+  // The track by which the train came does not lead straight and its carriages lie on it.
+  'mapa-pul': {
+    state: () => {
+      const r = begun({ seed: 11 })
+      for (let i = 0; i < 4; i++) {
+        const from = r.map[r.at]
+        const [to] = R.ways(r).sort((a, b) => Math.abs(r.map[b].lane - (from?.lane ?? 1)) - Math.abs(r.map[a].lane - (from?.lane ?? 1)))
+        R.travel(r, to)
+        Object.assign(r, { stage: 'mapa', dive: undefined, letter: undefined, shop: undefined, finds: undefined, rested: undefined, press: undefined })
+      }
+      return save({ run: r })
+    },
+    go: resume,
+    need: '[data-stop]',
   },
   // Half way, with enough minutes to change to a track which does not lead from here.
   prestup: {
@@ -192,6 +252,10 @@ export const scenes = {
   hacker: { state: () => save({ run: at('elita', { who: 'koi', act: 2 }) }), go: resume, need: '[data-go=end]' },
   posila: { state: () => save({ run: late(at('server', { who: 'koi', seed: 'm2' })) }), go: resume, need: '.tag.soon' },
   pasazer: { state: () => save({ run: woken(at('server', { want: (s) => s.goal === 'pasazer', seed: 'm2' })) }), go: resume, need: '.tag.guest' },
+  // Two keys and a cage around the core, a messenger on his way, a network where nobody is left.
+  klice: { state: () => save({ run: at('server', { want: (s) => s.goal === 'klice' }) }), go: resume, need: '.tag.shut' },
+  posel: { state: () => save({ run: at('server', { want: (s) => s.goal === 'posel' }) }), go: resume, need: '[data-ice=posel]' },
+  prazdna: { state: () => save({ run: cleared(at('server', { act: 2, want: (s) => s.goal === 'jadro' })) }), go: resume, need: '[data-go=collect]' },
   konecna: { state: () => save({ run: at('boss', { who: 'panther', act: 3 }) }), go: resume, need: '[data-go=end]' },
   'mapa-plna': { state: () => save({ run: loaded(begun({ who: 'koi', seed: 'm2' })) }), go: resume, need: '[data-stop]' },
   'ponor-plny': { state: () => save({ run: loaded(at('boss', { who: 'echo', act: 3, mods: Object.keys(MODS).filter((k) => !MODS[k].who).slice(0, 15) })) }), go: resume, need: '[data-go=end]' },
@@ -214,7 +278,20 @@ export const scenes = {
   'program-linka': { state: () => save({ run: holding(masked(at('elita', { who: 'zero', act: 2 }), true), 'strih') }), go: lift((c) => c.k === 'strih'), need: '.bridge' },
   'program-trik': { state: () => save({ run: at('elita', { who: 'koi', act: 2 }) }), go: lift((c) => !CARDS[c.k].target), need: '.dive' },
   skript: { state: () => save({ run: Object.assign(at('server'), { scripts: ['pancir', 'vyboj'] }) }), go: async (p) => { await resume(p); await press(p, '[data-slot="0"]') }, need: '.dive.aiming' },
-  odmena: { state: () => save({ run: won(at('elita')) }), go: resume, need: '[data-go=depart]' },
+  // A jump which can be taken back, first in the middle of a dive and then with every other button up.
+  zpet: { state: () => save({ run: at('server', { seed: 'm2' }) }), go: async (p) => { await resume(p); await press(p, '.spot.near') }, need: '[data-go=back]' },
+  'zpet-cil': {
+    state: () => {
+      const r = Object.assign(at('elita', { who: 'koi', act: 2 }), { scripts: ['pancir', 'vyboj', 'kour'], min: 8 })
+      Object.assign(r.dive, { poplach: 5, gone: r.dive.draw.splice(0, 2) }).goal.done = r.dive.goal.need
+      return save({ run: r })
+    },
+    go: async (p) => { await resume(p); await press(p, '.spot.near') },
+    need: '[data-go=back]',
+  },
+  odmena: { state: () => save({ run: won(at('server')) }), go: resume, need: '[data-go=depart]' },
+  // A fallen hacker leaves modules, a workshop, a script and better programs, all of it at once.
+  'odmena-hacker': { state: () => save({ run: spoils(at('elita', { act: 2, stopa: 9 })) }), go: resume, need: '[data-take=up]' },
   // Somebody has just been brought out, the clock left two minutes and the bet was won.
   nastup: {
     state: () => {
@@ -269,11 +346,32 @@ export const scenes = {
   },
   konec: {
     state: () => {
-      const r = at('server', { stopa: 100 })
+      const r = ridden(at('server', { stopa: 100 }), [...NIGHT, ['server', 100, 'vymaz']])
       r.dive.result = 'odhalen'
       r.dive.killer = 'Nyx'
       R.surface(r)
-      return save({ meta: veteran(), run: r })
+      return save({ meta: Object.assign(crowd(), { memories: 1 }), run: r })
+    },
+    go: resume,
+    need: '[data-go=again]',
+  },
+  // The first ride of all: Koi gets off, two stamps, nothing to light yet.
+  'konec-prvni': {
+    state: () => {
+      const r = ridden(at('server', { stopa: 100 }), NIGHT.slice(0, 4).concat([['server', 100, 'posel']]))
+      r.dive.result = 'odhalen'
+      r.dive.killer = 'Hlídka'
+      r.memories = 1
+      R.surface(r)
+      return save({ meta: { seen: ['smycka', 'pasaz', 'jasan'] }, run: r })
+    },
+    go: resume,
+    need: '[data-go=again]',
+  },
+  'konec-vyhra': {
+    state: () => {
+      const r = ridden(at('server'), [...NIGHT, ['server', 44, 'jadro'], ['elita', 41, 'klice', 'Mamba'], ['utociste', 21], ['boss', 43, 'boss', 'nyx'], ['server', 26, 'posel'], ['trh', 26], ['elita', 49, 'prenos', 'Orion'], ['depo', 49], ['server', 66, 'jadro'], ['server', 71, 'klice'], ['utociste', 46], ['boss', 78, 'boss', 'vypravci']])
+      return save({ meta: crowd(), run: Object.assign(r, { act: 3, dive: undefined, won: true, stage: 'konec', memories: 14, aboard: ['dominik'], hard: 3, stopa: 78 }) })
     },
     go: resume,
     need: '[data-go=again]',
@@ -306,5 +404,13 @@ export const scenes = {
   razitka: { state: () => save({ meta: veteran() }), go: book('razitka'), need: '.book' },
   jizdy: { state: () => save({ meta: veteran() }), go: book('jizdy'), need: '.book' },
   nastaveni: { state: () => save({ meta: veteran() }), go: small(0), need: '.modal .slider' },
+  prenos: {
+    state: () => save({ meta: veteran() }),
+    go: async (p) => {
+      await small(0)(p)
+      await press(p, '[data-go=carry]')
+    },
+    need: '.modal .paste',
+  },
   napoveda: { state: () => save({ meta: veteran() }), go: small(1), need: '.modal .help' },
 }

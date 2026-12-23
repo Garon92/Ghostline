@@ -16,6 +16,11 @@ const VALUE = {
   cistic: [5, 6, 7],
 }
 
+/** How many parts the core has, by line. A locked one is smaller, the keys take their time. */
+export const PARTS = { jadro: [4, 5, 6], klice: [3, 3, 4] } as const
+/** Keys to a locked core. */
+export const KEYS = 2
+
 /**
  * A network is a set of layers between the entry and the core. Links never cross, every
  * node leads onward and there are always at least two ways through.
@@ -45,7 +50,7 @@ export function network(r: Rng, act: number, size: number, goal: GoalKind): Net 
       ),
     )
   }
-  rows.push([add(last, 1, 0, goal === 'pasazer' ? 'spac' : 'jadro')])
+  rows.push([add(last, 1, 0, goal === 'pasazer' ? 'spac' : goal === 'posel' ? 'vychod' : 'jadro')])
   for (let l = 0; l < last; l++) {
     const a = rows[l]
     const b = rows[l + 1]
@@ -106,6 +111,14 @@ export function network(r: Rng, act: number, size: number, goal: GoalKind): Net 
     }
     while (left-- > 0) turn('zaznam', (n) => n.layer > 1)
   }
+  if (goal === 'klice') {
+    // One key on each side of the network, so the straight way through is never enough.
+    const side = next(r) < 0.5 ? 1 : -1
+    const deep = Math.round(last * 0.5)
+    turn('klic', (n) => n.y * side > 0.2 && n.layer >= deep)
+    turn('klic', (n) => n.y * side < -0.2 && n.layer <= deep)
+    while (nodes.filter((n) => n.k === 'klic').length < KEYS) turn('klic')
+  }
   turn('stin')
   if (size > 3 && next(r) < 0.55) turn('stin')
   turn('senzor', (n) => n.layer > 1)
@@ -114,6 +127,7 @@ export function network(r: Rng, act: number, size: number, goal: GoalKind): Net 
   if (next(r) < 0.45) turn('cistic', (n) => n.layer > 1)
   if (goal !== 'vymaz' && next(r) < 0.35) turn('zaznam', (n) => n.layer > 1)
   for (const n of nodes) stock(r, n, act)
+  if (goal === 'klice') nodes[rows[last][0]].need = PARTS.klice[act - 1]
   return { nodes, links }
 }
 function stock(r: Rng, n: NetNode, act: number) {
@@ -126,8 +140,8 @@ function stock(r: Rng, n: NetNode, act: number) {
   } else if (n.k === 'zaznam') {
     n.need = 1
     n.value = 1
-  } else if (n.k === 'jadro') n.need = 4
-  else if (n.k === 'spac') n.need = 1
+  } else if (n.k === 'jadro') n.need = PARTS.jadro[act - 1]
+  else if (n.k === 'spac' || n.k === 'klic') n.need = 1
 }
 
 /** Arenas are drawn by hand: every end station has its own way of moving around. */
@@ -285,6 +299,10 @@ const A = {
     ['ohar', 'ulomek'],
     ['parazit', 'ulomek', 'ulomek'],
     ['ohar', 'sirena'],
+    ['ostrel', 'ulomek'],
+    ['zrcadlo', 'ulomek'],
+    ['pavouk', 'sirena'],
+    ['hlidka', 'sirena'],
   ],
   1: [
     ['hlidka', 'ohar'],
@@ -304,6 +322,9 @@ const A = {
     ['ostrel', 'pavouk', 'ohar'],
     ['hlidka', 'zrcadlo', 'sirena'],
     ['ostrel', 'ostrel', 'ohar'],
+    ['kat', 'ohar'],
+    ['kat', 'sirena', 'ulomek'],
+    ['mnozitel', 'hlidka'],
   ],
 }
 const B = {

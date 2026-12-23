@@ -2,9 +2,9 @@
 import './powers.ts'
 import './rules.ts'
 import './fuse.ts'
-import { minutes, newDive, stake } from './dive.ts'
+import { minutes, newDive, spare, stake } from './dive.ts'
 import type { Setup } from './dive.ts'
-import { arena, depth, encounter, guards, network, place } from './net.ts'
+import { KEYS, PARTS, arena, depth, encounter, guards, network, place } from './net.ts'
 import { CARDS, MODS, RULES, TUNE } from './registry.ts'
 import { between, fork, next, pick, roll, sample, shuffle, weighted } from './rng.ts'
 import type { Rng } from './rng.ts'
@@ -64,8 +64,9 @@ export interface Reward {
   guest?: string
   /** The tools of a fallen hacker: one program can be upgraded. */
   up?: boolean
-  /** How much of the trace the fallen hacker has covered. */
+  /** How much of the trace the fallen hacker has covered, and what the rest of the help was sold for. */
   swept?: number
+  sold?: number
 }
 export interface Shop {
   cards: { c: Card; price: number; sale?: boolean; sold?: boolean }[]
@@ -90,6 +91,18 @@ export interface Letterbox {
 }
 export type Got = { k: 'karta' | 'modul' | 'skript' | 'smazano' | 'vylepseno'; id: string; up?: number }
 
+/** One stop of the whole ride, for the ticket at the end of it. */
+export interface Past {
+  act: number
+  k: Station['k']
+  d: string
+  goal?: GoalKind
+  /** Who guarded it. */
+  who?: string
+  /** The trace when the train left. */
+  stopa: number
+}
+
 export interface Run {
   v: 1
   seed: number
@@ -100,6 +113,8 @@ export interface Run {
   map: Station[]
   at: number
   path: number[]
+  /** Every stop so far. Rides started in older versions do not have it. */
+  tale?: Past[]
   stage: Stage
   stopa: number
   money: number
@@ -169,6 +184,8 @@ export interface Run {
   won?: boolean
   killer?: string
   finale?: boolean
+  /** Somebody who has never been here. The night opens with a dive and only then somebody asks for a ticket. */
+  first?: boolean
   /** How the player arrived behind the last lamp. Riding on can never spoil it. */
   home?: { stopa: number; money: number; deck: number }
 }
@@ -311,6 +328,20 @@ const prizes = (act: number): [string, number][] => [
   ['x1', 12],
   ['del1', 8],
 ]
+const goals: [GoalKind, number][] = [
+  ['jadro', 28],
+  ['klice', 20],
+  ['vymaz', 18],
+  ['prenos', 15],
+  ['posel', 19],
+]
+/** A hacker always stands beside something worth guarding. */
+const duels: [GoalKind, number][] = [
+  ['jadro', 46],
+  ['klice', 20],
+  ['vymaz', 17],
+  ['prenos', 17],
+]
 /** Names which have a role of their own in the story. */
 export const cast = ['Koi', 'Panther', 'Echo', 'Regent', 'Nyx', 'Rook']
 function fill(run: Run, r: Rng, list: Station[]) {
@@ -338,6 +369,7 @@ function fill(run: Run, r: Rng, list: Station[]) {
     ),
   )
   const styles = new Set<string>()
+  const doors = shuffle(r, ['jadro', 'klice', 'vymaz', act === 1 ? 'prenos' : 'posel'] as GoalKind[])
   for (const s of list) {
     s.site = roll(r, 16)
     if (s.k === 'boss') {
@@ -354,13 +386,14 @@ function fill(run: Run, r: Rng, list: Station[]) {
     }
     s.d = s.k === 'vysilani' && calls.length ? calls.pop()! : draw(s.col)
     if (s.k === 'server')
-      s.goal = s.col === 1 ? 'jadro' : weighted(r, [['jadro', 58], ['vymaz', 24], ['prenos', 18]] as [GoalKind, number][])
+      // Every way into the line asks for something else. Only the very first one ever is always the simplest.
+      s.goal = s.col > 1 ? weighted(r, goals) : run.first && run.act === 1 ? 'jadro' : doors.pop()
     if (s.k === 'elita') {
       const h = team.find((x) => !styles.has(x.style)) ?? team[0]
       team.splice(team.indexOf(h), 1)
       styles.add(h.style)
       s.hacker = h.name
-      s.goal = 'jadro'
+      s.goal = weighted(r, duels)
     }
   }
   // One person per line waits to be brought out. The first line shows them early.
@@ -407,6 +440,8 @@ export interface Start {
   saved?: string[]
   tokens?: string[]
   known?: string[]
+  /** The very first ride of this player. */
+  first?: boolean
 }
 export function newRun(o: Start): Run {
   const hard = o.hard ?? 0
@@ -442,6 +477,7 @@ export function newRun(o: Start): Run {
     welded: [],
     known: o.known ?? [],
     contacts: o.contacts ?? [],
+    first: o.first,
     recent: [],
     removals: 0,
     pity: 0,
@@ -587,7 +623,9 @@ function pay(run: Run, n: number) {
   run.money = Math.max(0, run.money + n)
   if (n > 0) run.stats.earned += n
 }
+/** What has nothing to wash off is sold, so a clean player never gets an empty hand. */
 export function trace(run: Run, n: number) {
+  if (n < 0) pay(run, spare(run.stopa, -n))
   run.stopa = Math.min(99, Math.max(0, run.stopa + n))
 }
 
@@ -641,8 +679,8 @@ export function effect(run: Run, code: string, r: Rng) {
   skim(run)
 }
 const plural = (n: number, a: string, b: string, c: string) => (n === 1 ? a : n > 1 && n < 5 ? b : c)
-/** The same code in words. Nothing about a choice is hidden. */
-export function describe(code: string): string {
+/** The same code in words. Nothing about a choice is hidden. With the trace known also what a part of it would be sold for. */
+export function describe(code: string, stopa?: number): string {
   const out: string[] = []
   const tokens = code.split(' ')
   const ups = tokens.filter((t) => t === 'up1').length
@@ -652,7 +690,7 @@ export function describe(code: string): string {
     let m: RegExpExecArray | null
     if ((m = /^mem(\d+)$/.exec(t))) out.push(`+${m[1]} ${plural(Number(m[1]), 'vzpomínka', 'vzpomínky', 'vzpomínek')}`)
     else if ((m = /^min(\d+)$/.exec(t))) out.push(`+${m[1]} ${plural(Number(m[1]), 'minuta', 'minuty', 'minut')}`)
-    else if ((m = /^s([+-])(\d+)$/.exec(t))) out.push(`${m[1] === '-' ? '−' : '+'}${m[2]} % stopy`)
+    else if ((m = /^s([+-])(\d+)$/.exec(t))) out.push(`${m[1] === '-' ? '−' : '+'}${m[2]} % stopy${m[1] === '-' && stopa !== undefined && spare(stopa, Number(m[2])) ? ` (za přebytek ${spare(stopa, Number(m[2]))} $)` : ''}`)
     else if ((m = /^kc(-?)(\d+)$/.exec(t))) out.push(`${m[1] ? '−' : '+'}${m[2]} $`)
     else if (t === 'up1') out.push(ups > 1 ? `vylepši ${ups} programy` : 'vylepši program')
     else if (t === 'del1') out.push(dels > 1 ? `smaž ${dels} programy` : 'smaž program')
@@ -718,6 +756,7 @@ export function travel(run: Run, id: number): string | null {
   run.got = []
   run.stats.stations++
   const s = run.map[id]
+  ;(run.tale ??= []).push({ act: run.act, k: s.k, d: s.d, goal: s.goal, who: s.hacker ?? s.boss, stopa: run.stopa })
   if (!run.stats.districts.includes(s.d)) run.stats.districts.push(s.d)
   const r = here(run, 'stanice')
   switch (s.k) {
@@ -757,10 +796,9 @@ export function travel(run: Run, id: number): string | null {
   return null
 }
 
-export function tier(s: Station, act: number) {
-  if (s.col === 1) return act === 1 ? 0 : 1
-  return s.col <= 3 ? 1 : 2
-}
+export const tier = (s: Station) => (s.col === 1 ? 0 : s.col <= 3 ? 1 : 2)
+/** Every stop of a line is a bit harder than the one before it, and the first one after a change lets the player breathe. */
+export const grow = (col: number) => 0.88 + 0.06 * (col - 1)
 /** Builds the dive for the current station. */
 export function dive(run: Run): Dive {
   const s = run.map[run.at]
@@ -784,33 +822,41 @@ export function dive(run: Run): Dive {
     const a = arena(r, s.boss!, act)
     d = newDive({ ...base, ...a, boss: s.boss, goal: { k: 'boss', need: 1, done: 0 }, ice: [{ k: s.boss!, node: a.boss }] })
   } else {
-    const t = tier(s, act)
+    const t = tier(s)
     const goal = s.goal ?? 'jadro'
+    // The first network anybody ever sees: two guards, no local rule and no bet. The way to the core is enough to learn.
+    const lesson = !!run.first && !!run.gifts
     // The way back counts too, so a sleeper never lies as deep as a core.
-    const net = network(r, act, goal === 'pasazer' ? Math.min(4, depth(r, act, t)) : depth(r, act, t), goal)
+    const net = network(r, act, goal === 'pasazer' ? Math.min(act > 1 ? 4 : 3, depth(r, act, t)) : depth(r, act, t), goal)
     let ice: Setup['ice']
     if (s.k === 'elita') {
       const h = hackers.find((x) => x.name === s.hacker)!
       ice = place(r, net, run.hard >= 4 ? [...guards(r, act), guards(r, act)[0]] : guards(r, act))
-      const core = net.nodes.find((n) => n.k === 'jadro')!
+      const core = net.nodes.reduce((a, b) => (b.layer > a.layer ? b : a))
       const used = new Set(ice.map((i) => i.node))
       const spot = net.links
         .flatMap((l) => (l.a === core.id ? [l.b] : l.b === core.id ? [l.a] : []))
         .find((n) => !used.has(n))
       ice.unshift({ k: eliteByStyle[h.style], node: spot ?? core.id, hacker: h.name })
     } else {
-      const team = encounter(r, act, t, run.recent)
+      const team = lesson ? ['hlidka', 'ulomek'] : encounter(r, act, t, run.recent)
       run.recent = [team.join('+'), ...run.recent].slice(0, 4)
       ice = place(r, net, team)
+    }
+    if (goal === 'posel') {
+      // He has a small lead and never starts in a dead end.
+      const ways = net.nodes.filter((n) => n.layer === 1 && n.k !== 'data' && !ice.some((i) => i.node === n.id))
+      ice.unshift({ k: 'posel', node: pick(r, ways).id })
     }
     const rule = districts.find((x) => x.id === s.d)!.rule
     d = newDive({
       ...base,
       ...net,
-      rule,
-      goal: { k: goal, need: goal === 'jadro' ? 4 : goal === 'pasazer' ? 2 : 3, done: 0 },
+      rule: lesson ? undefined : rule,
+      grow: grow(s.col),
+      goal: { k: goal, need: goal === 'jadro' ? PARTS.jadro[act - 1] : goal === 'klice' ? KEYS + PARTS.klice[act - 1] : goal === 'pasazer' || goal === 'posel' ? 2 : 3, done: 0 },
       guest: s.guest,
-      bet: s.bet,
+      bet: lesson ? undefined : s.bet,
       ice,
     })
   }
@@ -839,6 +885,7 @@ export function surface(run: Run) {
   run.dive = undefined
   if (d.result === 'odhalen') {
     run.stopa = 100
+    noted(run)
     run.killer = d.killer
     run.stage = 'konec'
     return
@@ -848,7 +895,8 @@ export function surface(run: Run) {
   if (!won) trace(run, stake(d))
   if (d.result === 'utek') {
     run.stats.escapes++
-    run.stage = 'mapa'
+    noted(run)
+    run.stage = onTrack(run)
     return
   }
   const r = here(run, 'odmena')
@@ -905,6 +953,7 @@ export function surface(run: Run) {
       reward.one = !run.mods.includes('klicnam')
       reward.up = upgradable(run).length > 0
       reward.swept = Math.min(run.stopa, SWEEP)
+      reward.sold = spare(run.stopa, SWEEP)
       trace(run, -SWEEP)
     }
     if (next(r) * 100 < 34 + run.scriptPity) {
@@ -972,8 +1021,13 @@ export function drop(run: Run, at: number) {
   run.scripts.splice(at, 1)
 }
 /** Leaves the station. After an end station the ride continues on the next line. */
+const noted = (run: Run) => {
+  const last = run.tale?.at(-1)
+  if (last) last.stopa = run.stopa
+}
 export function depart(run: Run) {
   if (run.picks.length) return
+  noted(run)
   if (run.reward) takeMoney(run)
   // Whoever takes nothing saves the time others spend by choosing.
   if (run.reward?.cards && !run.reward.boss) {
@@ -993,7 +1047,7 @@ export function depart(run: Run) {
     }
     onto(run)
   }
-  run.stage = 'mapa'
+  run.stage = onTrack(run)
 }
 /** What is left of the trace after a change. Nobody on the next line knows the whole story. */
 export const eased = (run: Run) => Math.round(run.stopa * (run.hard >= 10 ? 0.5 : 0.25))
@@ -1202,6 +1256,15 @@ export function find(run: Run, k: string | null) {
   if (k && run.finds.includes(k)) giveMod(run, k)
   else pay(run, 35)
   run.finds = []
+}
+/** What follows a stop. On the very first ride the conductor comes through the train only after it. */
+const onTrack = (run: Run): Stage => (run.first && run.gifts ? 'dar' : 'mapa')
+/** The very first ride begins in the middle: a network comes before the conductor, her gifts and the map. */
+export function plunge(run: Run) {
+  if (!run.first || run.stage !== 'dar' || run.at >= 0) return
+  run.stage = 'mapa'
+  const [to] = ways(run).sort((a, b) => run.map[b].next.length - run.map[a].next.length || a - b)
+  travel(run, to)
 }
 export function gift(run: Run, i: number) {
   if (run.stage !== 'dar' || !run.gifts?.[i]) return

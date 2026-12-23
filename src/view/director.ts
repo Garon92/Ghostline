@@ -57,7 +57,9 @@ const names: Record<string, string> = {
   ozvena: 'Ozvěna',
   vzhuru: 'Vzhůru!',
 }
-const lootTone: Record<string, string> = { data: '#ffc95c', zaznam: '#8cc8ff', cistic: '#7fe07a', jadro: '#ffffff' }
+const lootTone: Record<string, string> = { data: '#ffc95c', zaznam: '#8cc8ff', cistic: '#7fe07a', jadro: '#ffffff', klic: '#ffc95c' }
+/** Before a hacker goes there is a moment for the last words. Only the picture knows about it. */
+type Beat = Ev | { e: 'fall'; uid: number }
 
 export class Director {
   shown: Shown
@@ -72,9 +74,13 @@ export class Director {
   flashes: Record<string, number> = {}
   scene?: NetScene
   hit?: (power: number, color?: string) => void
-  private queue: { evs: Ev[]; after: Shown; end: boolean }[] = []
+  /** What somebody beaten has to say. */
+  last?: (i: Ice) => string | undefined
+  private queue: { evs: Beat[]; after: Shown; end: boolean }[] = []
   private hurry = false
   private gone = false
+  /** Which playback is the current one. Going back leaves the old one behind. */
+  private reel = 0
   private ids = 0
   private tell: () => void
   private speed: () => number
@@ -84,11 +90,21 @@ export class Director {
     this.tell = tell
     this.speed = speed
   }
-  /** Everything on screen jumps to the state of the engine. */
-  reset(d: Dive) {
+  /** The engine went a move back. Whatever is still playing is over and the screen goes back with it. */
+  rewind(d: Dive) {
+    const { scene, shown } = this
+    this.reel++
     this.queue = []
+    this.pops = []
+    this.flights = []
+    this.speech = undefined
+    this.acting = 0
+    this.busy = this.enemy = this.hurry = false
+    scene?.settle()
+    if (shown.pos !== d.pos) scene?.hop(d.pos, 'krok', 150)
     this.shown = copy(d)
-    this.busy = this.enemy = false
+    this.hit?.(0.14, '#8fd8ff')
+    cue('rewind')
     this.tell()
   }
   stop() {
@@ -97,8 +113,9 @@ export class Director {
   skip() {
     this.hurry = true
   }
-  push(evs: Ev[], d: Dive, end = false) {
+  push(list: Ev[], d: Dive, end = false) {
     const after = copy(d)
+    const evs = list.flatMap((e): Beat[] => (e.e === 'die' && ICE[e.k].rank === 'elita' ? [{ e: 'fall', uid: e.uid }, e] : [e]))
     if (!end) {
       // The hand and the energy answer immediately, only the network takes its time.
       this.shown.hand = after.hand
@@ -137,6 +154,7 @@ export class Director {
     return this.shown.ice.find((i) => i.uid === uid)
   }
   private async run() {
+    const { reel } = this
     this.busy = true
     while (this.queue.length && !this.gone) {
       const { evs, after } = this.queue.shift()!
@@ -145,6 +163,7 @@ export class Director {
         const ms = this.step(e, after, evs, n)
         this.tell()
         if (ms) await this.wait(ms)
+        if (reel !== this.reel) return
       }
       if (!this.queue.length) this.shown = after
       this.acting = 0
@@ -155,7 +174,7 @@ export class Director {
     this.tell()
   }
   /** Plays one event and says how long to wait before the next one. */
-  private step(e: Ev, after: Shown, all: Ev[], n: number): number {
+  private step(e: Beat, after: Shown, all: Beat[], n: number): number {
     const s = this.shown
     const scene = this.scene
     const pace = this.speed() === 2 ? 0.6 : 1
@@ -195,8 +214,26 @@ export class Director {
         cue(poison ? 'poison' : e.n ? (heavy ? 'hitBig' : 'hit') : 'armor')
         return 120
       }
+      case 'fall': {
+        const i = this.ice(e.uid)
+        if (!i) return 0
+        Object.assign(i, { hp: 0, armor: 0, st: {} })
+        const text = this.last?.(i)
+        if (text) this.speech = { uid: e.uid, text, id: ++this.ids }
+        scene?.stagger(e.uid, 1500 * pace)
+        this.hit?.(0.3, '#ffd08a')
+        cue('hitBig')
+        return 1500 * pace
+      }
+      case 'away':
+        s.ice = s.ice.filter((i) => i.uid !== e.uid)
+        scene?.away(e.uid, 380 * pace)
+        this.pop('n' + e.node, 'Posel utekl', 'hurt')
+        cue('escape')
+        return 320
       case 'die':
         s.ice = s.ice.filter((i) => i.uid !== e.uid)
+        if (this.speech?.uid === e.uid) this.speech = undefined
         scene?.die(e.uid, 420 * pace)
         cue(ICE[e.k].rank === 'boss' ? 'bossDie' : ICE[e.k].rank ? 'eliteDie' : 'die')
         return ICE[e.k].rank === 'boss' ? 900 : 170
@@ -301,9 +338,10 @@ export class Director {
         return 70
       case 'loot': {
         scene?.loot(e.node, lootTone[e.k] ?? '#ffffff')
-        if (e.k === 'data' && e.n) this.pop('n' + e.node, `+${e.n} $`, 'gold')
+        if ((e.k === 'data' || e.k === 'cistic') && e.n) this.pop('n' + e.node, `+${e.n} $`, 'gold')
         if (e.k === 'zaznam') this.pop('n' + e.node, 'Záznam', 'info')
-        cue(e.k === 'data' ? 'money' : 'memory')
+        if (e.k === 'klic') this.pop('n' + e.node, 'Klíč', 'gold')
+        cue(e.k === 'data' || (e.k === 'cistic' && e.n) ? 'money' : 'memory')
         return 150
       }
       case 'work':
@@ -350,9 +388,9 @@ export class Director {
       }
       case 'call':
         s.next = [...s.next, { k: e.k, node: e.node, t: after.turn }]
-        this.pop('n' + e.node, 'Posila za tah', 'hurt')
-        scene?.ring(e.node, '#ff3a26', 2)
-        cue('reinforce')
+        this.pop('n' + e.node, e.k === 'posel' ? 'Další posel za tah' : 'Posila za tah', e.k === 'posel' ? 'info' : 'hurt')
+        scene?.ring(e.node, e.k === 'posel' ? '#ffc95c' : '#ff3a26', 2)
+        cue(e.k === 'posel' ? 'step' : 'reinforce')
         return 260
       case 'stop':
         s.next = s.next.filter((x) => x.node !== e.node)

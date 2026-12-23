@@ -79,7 +79,7 @@ export function App() {
   }, [g.toast])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (e.key.toLowerCase() === 'm') {
         set({ sound: !game.save.settings.sound })
         say(game.save.settings.sound ? 'Zvuk zapnutý' : 'Zvuk vypnutý', false)

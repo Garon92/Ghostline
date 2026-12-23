@@ -5,24 +5,33 @@ import {
   HALT,
   HOLD,
   ICE,
+  KEYS,
   POWERS,
   RULES,
   SCRIPTS,
+  SPARE,
   TUNE,
   betState,
   calm as empty,
   choose,
   clone,
+  coins,
+  collect,
   complete,
+  count,
   endTurn,
   fee,
   forecast,
   goalText,
   guest,
   halt,
+  haul,
+  haulText,
   jump,
   jumps,
+  known,
   leave,
+  locked,
   minutes,
   nodeName,
   nodeText,
@@ -30,15 +39,20 @@ import {
   plural,
   price,
   redLine,
+  rewind,
   runScript,
   search,
   scriptTargets,
   source,
+  spare,
   stake,
   statusName,
+  stroll,
   targets,
   toll,
   trapped,
+  walkTo,
+  washed,
   why,
   work,
   workCost,
@@ -61,7 +75,7 @@ import type { Inset, Look, NetScene } from '../gfx/net.ts'
 import { districtBy, lineOf } from '../world/districts.ts'
 import { guests } from '../world/guests.ts'
 import { hackers } from '../world/hackers.ts'
-import { bosses } from '../world/story.ts'
+import { bosses, lastWords } from '../world/story.ts'
 import { usePlace } from './backdrop'
 import { AimNote, Bullet, Face, ModBadge, Modal, Rich, ScriptTip, Terms, Ticket, CardTip, byFinger, hideTip, portrait as faceOf, showTip, sortDeck, tipFor, twice } from './bits'
 import { Director } from './director.ts'
@@ -85,7 +99,14 @@ export function DiveScreen() {
   const d = run.dive!
   const speed = useRef(g.save.settings.speed)
   speed.current = g.save.settings.speed
-  const [dir] = useState(() => new Director(d, announce, () => speed.current))
+  const [dir] = useState(() => {
+    const x = new Director(d, announce, () => speed.current)
+    x.last = (i) => {
+      const h = hackers.find((y) => y.name === i.hacker)
+      return h && lastWords(run, h.style)
+    }
+    return x
+  })
   const [portrait, setPortrait] = useState(portraitNow)
   const [net, setNet] = useState<NetScene | FlatNet | null>(null)
   const [armed, setArmed] = useState<Armed>(null)
@@ -147,7 +168,14 @@ export function DiveScreen() {
     [rev, card, script],
   )
   const kind = card ? CARDS[card.k].target : script ? SCRIPTS[script].target : undefined
-  const ways = useMemo(() => jumps(d).filter((j) => j.cost <= d.takty), [rev, d])
+  /** Nobody is left here, so a single click walks anywhere. */
+  const quiet = empty(d)
+  const ways = useMemo(() => (empty(d) ? d.nodes.filter((n) => stroll(d, n.id).length).map((n) => ({ to: n.id, cost: 0, door: false })) : jumps(d).filter((j) => j.cost <= d.takty)), [rev, d])
+  /** What a walk through an empty network brings, when it is more than the node under the feet. */
+  const load = useMemo(() => {
+    const x = haul(d)
+    return x.to.length > 1 || (x.to.length && x.to[0] !== d.pos) ? x : null
+  }, [rev, d])
   const now = useMemo(() => forecast(d), [rev, d])
   const there = useMemo(() => new Map(ways.map((j) => [j.to, forecast(d, j.to)])), [ways, d])
   /** What the board would look like after the aimed program. */
@@ -183,12 +211,15 @@ export function DiveScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev, card, kind, legal, calm])
 
+  /** States of this turn which a move can be taken back to. */
+  const past = useRef<{ d: Dive; scripts: string[]; min: number }[]>([])
   const act = useCallback(
     (fn: (d: Dive) => string | null, end = false) => {
       if (dir.enemy) {
         dir.skip()
         return false
       }
+      const before = { d: clone(d), scripts: run.scripts.slice(), min: run.min }
       const evs: Ev[] = []
       d.out = evs
       const problem = fn(d)
@@ -198,13 +229,30 @@ export function DiveScreen() {
         cue('error')
         return false
       }
+      if (!end && known(before.d, d)) past.current.push(before)
+      else past.current = []
       setArmed(null)
+      // What the pointer rests on belongs to the move before. It speaks again as soon as it moves.
+      setHover('')
+      hideTip()
       dir.push(evs, d, end)
       bump()
       return true
     },
-    [d, dir],
+    [d, dir, run],
   )
+  const back = () => {
+    if (dir.enemy) return dir.skip()
+    const old = d.result ? undefined : past.current.pop()
+    if (!old) return
+    rewind(d, old.d)
+    run.scripts = old.scripts
+    run.min = old.min
+    hideTip()
+    setArmed(null)
+    dir.rewind(d)
+    bump()
+  }
   const fire = (c: Card, t: number, from?: DOMRect) => {
     const box = from ?? document.querySelector(`[data-card="${c.id}"]`)?.getBoundingClientRect()
     if (act((x) => play(x, c.id, t)) && box) dir.fly(c, box)
@@ -224,8 +272,8 @@ export function DiveScreen() {
       return null
     }, true)
   }
-  const jumpTo = (n: number) => act((x) => jump(x, n))
-  const download = () => act(work)
+  const jumpTo = (n: number) => act((x) => (empty(x) ? walkTo(x, n) : jump(x, n)))
+  const download = () => act(load ? collect : work)
   const go = () => act(leave)
   const stop = () => {
     if (run.min < HALT) return
@@ -336,9 +384,13 @@ export function DiveScreen() {
   // ---- keys
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || g.panel || asking || d.ask.length) return
-    if (e.target instanceof HTMLInputElement) return
+    if (e.altKey || g.panel || asking || e.target instanceof HTMLInputElement) return
     const k = e.key.toLowerCase()
+    if (k === 'z' && !e.shiftKey && past.current.length) {
+      e.preventDefault()
+      return back()
+    }
+    if (e.ctrlKey || e.metaKey || d.ask.length) return
     // The dive is over. A new press of a key gets on with it, a key held since the last blow does not.
     if (d.result) {
       if (!['enter', ' ', 'e', 'escape'].includes(k)) return
@@ -355,7 +407,7 @@ export function DiveScreen() {
       const c = d.hand[k === '0' ? 9 : Number(k) - 1]
       if (c) pick(c, true)
     } else if (k === 'e') finish()
-    else if (k === 's' && source(d)) download()
+    else if (k === 's' && (load || source(d))) download()
     else if (k === 'q' && complete(d)) go()
     else if (k === 'h' && canStop) stop()
     else if (k === 'escape' && armed) setArmed(null)
@@ -431,12 +483,14 @@ export function DiveScreen() {
       near: calm && !armed ? ways.map((j) => j.to) : [],
       free: !calm ? [shown.pos] : !armed ? [d.pos, ...ways.map((j) => j.to)] : kind === 'uzel' ? [d.pos, ...legal] : [],
       hold: calm && !!armed,
-      walls: [...root.current!.querySelectorAll('.dive-right .btn, .dive-right .script, .radio, .heed')].map((el) => el.getBoundingClientRect()),
+      walls: [...root.current!.querySelectorAll('.dive-right .btn, .dive-right .script, .back, .radio, .heed')].map((el) => el.getBoundingClientRect()),
       danger: [...danger],
       zone: calm && looked && !armed ? zone(d, looked) : [],
       targets: calm && armed ? legal.flatMap((t) => (kind === 'ice' ? d.ice.filter((i) => i.uid === t).map((i) => i.node) : kind === 'uzel' ? [t] : [])) : [],
       hover: hover[0] === 'n' ? Number(hover.slice(1)) : -1,
       threats: calm ? d.ice.filter((i) => now.by[i.uid] > 0).map((i) => i.uid) : [],
+      runs: calm ? d.ice.flatMap((i) => (i.intent.t === 'run' && !i.st.zmraz ? [{ uid: i.uid, to: i.intent.to }] : [])) : [],
+      shut: locked(d),
       hidden: shown.p.neviditelnost > 0,
       alarm: search(d) ? 1 : 0,
     }
@@ -550,7 +604,7 @@ export function DiveScreen() {
       {net && (
         <div className="net-ui">
           {[
-            ...d.nodes.filter((n) => things.has(n.k) && !n.done).map((n) => ({ key: 'o' + n.id, to: 'n' + n.id, node: n.id, tip: () => <NodeTip n={n} /> })),
+            ...d.nodes.filter((n) => things.has(n.k) && !n.done).map((n) => ({ key: 'o' + n.id, to: 'n' + n.id, node: n.id, tip: () => <NodeTip n={n} d={d} /> })),
             ...shown.ice.map((i) => ({ key: 'b' + i.uid, to: 'i' + i.uid, node: i.node, tip: () => <FoeTip i={d.ice.find((x) => x.uid === i.uid) ?? i} d={d} /> })),
           ]
             // Whoever stands closer covers those behind.
@@ -565,8 +619,11 @@ export function DiveScreen() {
               d={d}
               net={net}
               near={calm && !armed ? ways.find((j) => j.to === n.id) : undefined}
+              quiet={quiet}
               risk={there.get(n.id)?.n}
               caught={there.get(n.id)?.caught}
+              lost={there.get(n.id)?.guest === 0}
+              fate={now.guest}
               target={calm && kind === 'uzel' && legal.includes(n.id)}
               here={shown.pos === n.id}
               soon={shown.next.find((x) => x.node === n.id)}
@@ -602,11 +659,20 @@ export function DiveScreen() {
 
       <div className="dive-left">
         <Energy d={d} takty={shown.takty} />
-        <button className="pile" onClick={() => open('draw')} aria-label={`Zásobník, ${d.draw.length} programů`}>
-          <Icon name="Layers" />
-          <b>{d.draw.length}</b>
-          <small>zásobník</small>
-        </button>
+        <div className="tapes">
+          {calm && past.current.length > 0 && (
+            <button className={'pile back' + (ready || d.boss ? ' free' : '')} onClick={back} data-go="back" aria-label="Vzít zpět poslední krok" {...tipFor(() => <BackTip />, 'right')}>
+              <Icon name="Undo2" size={18} />
+              <small>zpět</small>
+              <kbd>Z</kbd>
+            </button>
+          )}
+          <button className="pile" onClick={() => open('draw')} aria-label={`Zásobník, ${d.draw.length} programů`}>
+            <Icon name="Layers" />
+            <b>{d.draw.length}</b>
+            <small>zásobník</small>
+          </button>
+        </div>
       </div>
       <Hand d={d} hand={shown.hand} armed={armed} rev={rev} hover={hover} target={card ? pointed(d, kind, hover, legal) : undefined} setHover={setHover} pick={pick} fire={fire} legal={legal} kind={kind} busy={dir.enemy} nearest={nearest} cancel={() => setArmed(null)} />
       {calm && armed && (card || script) && (
@@ -640,14 +706,22 @@ export function DiveScreen() {
             </div>
           )}
         </div>
-        {src && (
-          <button className="btn download" onClick={download} disabled={!calm || workCost(d) > d.takty} data-go="work">
+        {load ? (
+          <button className="btn download gather" onClick={download} disabled={!calm} data-go="collect" {...tipFor(() => <GatherTip />, 'left')}>
             <Icon name="Download" />
-            <span>
-              Stáhnout {src.k === 'jadro' ? `část ${d.goal.done + 1}/${d.goal.need}` : src.k === 'data' ? `${src.value} $` : src.k === 'cistic' ? `−${src.value} %` : 'záznam'}
-            </span>
+            <span>Posbírat</span>
+            <em className="gain">{load.cost ? count(load.cost, 'takt', 'takty', 'taktů') : 'zdarma'}</em>
+            <small>{haulText(d, load.to)}</small>
             <kbd>S</kbd>
           </button>
+        ) : (
+          src && (
+            <button className="btn download" onClick={download} disabled={!calm || workCost(d) > d.takty} data-go="work">
+              <Icon name={src.k === 'klic' ? 'KeyRound' : src.k === 'spac' ? 'HeartPulse' : 'Download'} />
+              <span>{src.k === 'jadro' ? `Stáhnout část ${d.goal.done - (d.goal.need - PARTS(d)) + 1}/${PARTS(d)}` : src.k === 'klic' ? 'Sebrat klíč' : src.k === 'spac' ? 'Probudit' : `Stáhnout ${src.k === 'data' ? `${coins(d, src)} $` : src.k === 'cistic' ? washed(d.stopa, src.value) : 'záznam'}`}</span>
+              <kbd>S</kbd>
+            </button>
+          )
         )}
         {ready && !d.boss && (
           <button className="btn unplug" onClick={go} disabled={!calm} data-go="leave">
@@ -668,7 +742,11 @@ export function DiveScreen() {
           {calm && (
             <small className={now.n > 0 ? 'bad' : 'good'}>
               {now.caught ? 'Najdou tě' : moved ? signed(now.n) : now.n ? `${signed(now.n)} stopy` : 'Bez stopy'}
-              {moved && <em className={moved.n > now.n ? 'bad' : 'good'}>→ {moved.caught ? 'najdou tě' : signed(moved.n)}</em>}
+              {moved && (
+                <em className={moved.n > now.n ? 'bad' : 'good'}>
+                  {preview ? '→' : 'skokem'} {moved.caught ? 'najdou tě' : signed(moved.n)}
+                </em>
+              )}
             </small>
           )}
           <kbd>E</kbd>
@@ -710,7 +788,7 @@ export function DiveScreen() {
           <Ticket k={f.c.k} up={f.c.up} />
         </div>
       ))}
-      {calm && d.ask[0] && <Choice d={d} onDone={(ids) => act((x) => choose(x, ids))} />}
+      {calm && d.ask[0] && <Choice d={d} onDone={(ids) => act((x) => choose(x, ids))} onBack={past.current.length ? back : undefined} />}
       {asking && (
         <Modal title="Utéct z&nbsp;ponoru?" onClose={() => setAsking(false)}>
           <p>
@@ -758,6 +836,12 @@ function goalNodes(d: Dive): number[] {
       return all('zaznam')
     case 'pasazer':
       return guest(d) ? [0] : all('spac')
+    case 'klice':
+      return all(locked(d) ? 'klic' : 'jadro')
+    case 'posel': {
+      const him = d.ice.filter((i) => i.k === 'posel').map((i) => i.node)
+      return him.length ? him : [0]
+    }
     case 'boss':
       return []
     default:
@@ -817,11 +901,13 @@ function StationClock({ d, n }: { d: Dive; n: number }) {
     </div>
   )
 }
-const goalIcon: Record<string, string> = { boss: 'Skull', prenos: 'RadioTower', pasazer: 'HeartPulse', vymaz: 'CassetteTape' }
+const goalIcon: Record<string, string> = { boss: 'Skull', prenos: 'RadioTower', pasazer: 'HeartPulse', vymaz: 'CassetteTape', klice: 'KeyRound', posel: 'Package' }
+/** Parts of the core, without the keys to it. */
+const PARTS = (d: Dive) => d.goal.need - (d.goal.k === 'klice' ? KEYS : 0)
 function GoalSign({ d }: { d: Dive }) {
   const t = goalText[d.goal.k]
   const done = complete(d)
-  const step = d.goal.k === 'pasazer' && guest(d) ? 'Zpátky ke vstupu' : t.name
+  const step = d.goal.k === 'pasazer' && guest(d) ? 'Zpátky ke vstupu' : d.goal.k === 'klice' ? (locked(d) ? 'Seber klíče' : 'Vytěž jádro') : t.name
   return (
     <div className={'goal ' + (done ? 'done' : '')} tabIndex={0} {...tipFor(() => <div className="tip-mod"><b>{t.name}</b><p>{t.text}</p></div>, 'bottom')}>
       <Icon name={done ? 'Check' : (goalIcon[d.goal.k] ?? 'Atom')} size={16} />
@@ -829,7 +915,7 @@ function GoalSign({ d }: { d: Dive }) {
       {d.goal.k !== 'boss' && !done && (
         <span className="pips">
           {Array.from({ length: d.goal.need }, (_, i) => (
-            <i key={i} className={i < d.goal.done ? 'on' : ''} />
+            <i key={i} className={(i < d.goal.done ? 'on' : '') + (d.goal.k === 'klice' && i < KEYS ? ' key' : '')} />
           ))}
         </span>
       )}
@@ -881,6 +967,12 @@ const HaltTip = ({ min, again }: { min: number; again?: boolean }) => (
     {again && <p className="more">Klepni znovu a&nbsp;zastavíš je.</p>}
   </div>
 )
+const BackTip = () => (
+  <div className="tip-mod">
+    <b>Vzít zpět</b>
+    <p>Vrátí poslední krok, jako by se nestal. Jde to až do chvíle, kdy lízneš program, rozhodne náhoda nebo pustíš tah.</p>
+  </div>
+)
 const RuleTip = ({ k }: { k: string }) => (
   <div className="tip-mod">
     <b>{RULES[k].name}</b>
@@ -925,6 +1017,8 @@ const nodeIcon: Partial<Record<NetNode['k'], string>> = {
   jadro: 'Atom',
   zaznam: 'CassetteTape',
   cistic: 'Droplet',
+  klic: 'KeyRound',
+  vychod: 'LogOut',
 }
 /** On a phone the nodes stand close together. A tap belongs to the one whose middle is the nearest, and a tap on a small
     label to its owner, unless there is another node right under the finger. */
@@ -944,8 +1038,11 @@ function Spot({
   d,
   net,
   near,
+  quiet,
   risk,
   caught,
+  lost,
+  fate,
   target,
   here,
   soon,
@@ -957,8 +1054,14 @@ function Spot({
   d: Dive
   net: NetScene | FlatNet
   near?: { cost: number; door: boolean }
+  /** Nobody is here, so there is nothing to say about a step which costs nothing. */
+  quiet: boolean
   risk?: number
   caught?: boolean
+  /** Whoever walks behind the player would not live through a turn which ends here. */
+  lost?: boolean
+  /** What the follower is left with if the turn ends now. */
+  fate?: number
   target: boolean
   here: boolean
   /** Who steps in here soon. */
@@ -969,25 +1072,27 @@ function Spot({
 }) {
   const key = 'n' + n.id
   const ref = usePin(net, key)
-  const icon = nodeIcon[n.k]
-  const label = n.done ? '' : n.k === 'data' ? `${n.value} $` : n.k === 'cistic' ? `−${n.value} %` : n.k === 'rele' ? '+1' : ''
+  const shut = n.k === 'jadro' && locked(d)
+  const icon = shut ? 'Lock' : nodeIcon[n.k]
+  const label = n.done ? '' : n.k === 'data' ? `${coins(d, n)} $` : n.k === 'cistic' ? washed(d.stopa, n.value) : n.k === 'rele' ? '+1' : ''
   return (
     <div className={'pin node-pin' + (near || target ? ' open' : '')} ref={ref}>
       <button
         className={`spot k-${n.k} ${near ? 'near' : ''} ${target ? 'target' : ''} ${here ? 'here' : ''} ${n.done ? 'done' : ''}`}
         data-key={key}
         data-node={n.id}
-        aria-label={`${nodeName[n.k]}${label ? ', ' + label : ''}${here ? ', tady jsi' : ''}${near ? `, skok ${near.cost ? 'za ' + near.cost + ' ' + plural(near.cost, 'takt', 'takty', 'taktů') : 'zdarma'}, konec tahu tady ${signed(risk!)} stopy` : ''}`}
+        aria-label={`${nodeName[n.k]}${label ? ', ' + label : ''}${here ? ', tady jsi' : ''}${near ? `, skok ${near.cost ? 'za ' + near.cost + ' ' + plural(near.cost, 'takt', 'takty', 'taktů') : 'zdarma'}, konec tahu tady ${signed(risk!)} stopy${lost ? ' a cestujícího ztratíš' : ''}` : ''}`}
         onClick={(e) => onClick(hitBy(e, key))}
-        {...merge(tipFor(() => (things.has(n.k) && !n.done ? <NodeTip n={n} /> : null), 'top', 420), {
+        {...merge(tipFor(() => (things.has(n.k) && !n.done ? <NodeTip n={n} d={d} /> : null), 'top', 420), {
           onPointerEnter: () => onHover(key),
+          onPointerMove: () => onHover(key),
           onPointerLeave: () => onHover(''),
           onFocus: () => onHover(key),
         })}
       />
       <div className="spot-tags" onClick={(e) => onClick(hitBy(e, key, 16))}>
         {icon && !n.done && (
-          <span className={'tag k-' + n.k} tabIndex={-1} {...tipFor(() => <NodeTip n={n} />, 'bottom')}>
+          <span className={'tag k-' + n.k + (shut ? ' shut' : '')} tabIndex={-1} {...tipFor(() => <NodeTip n={n} d={d} />, 'bottom')}>
             <Icon name={icon} size={13} />
             {label}
           </span>
@@ -1000,9 +1105,14 @@ function Spot({
           </span>
         )}
         {friend && (
-          <span className={'tag ' + (friend.guest ? 'guest' : 'decoy')} tabIndex={-1} {...tipFor(() => <FriendTip x={friend} d={d} />, 'bottom')}>
+          <span className={'tag ' + (friend.guest ? 'guest' : 'decoy')} tabIndex={-1} {...tipFor(() => <FriendTip x={friend} d={d} fate={fate} />, 'bottom')}>
             <Icon name={friend.guest ? 'HeartPulse' : 'Ghost'} size={13} />
             {friend.hp}
+            {friend.guest && fate !== undefined && fate < friend.hp && (
+              <em>
+                → {fate || <Icon name="HeartCrack" size={14} />}
+              </em>
+            )}
           </span>
         )}
         {!!n.trap && (
@@ -1011,10 +1121,11 @@ function Spot({
             {n.trap}
           </span>
         )}
-        {near && (
+        {near && !(quiet && !risk) && (
           <span className={'tag risk ' + (caught ? 'deadly' : risk! > 0 ? 'bad' : 'good')}>
             {near.cost > 0 && <i className="cost">{near.cost}</i>}
             {caught ? 'najdou tě' : risk ? signed(risk) : 'klid'}
+            {lost && !caught && <Icon name="HeartCrack" size={13} />}
           </span>
         )}
       </div>
@@ -1022,7 +1133,7 @@ function Spot({
   )
 }
 /** Kinds of nodes which carry a thing worth a word. */
-const things = new Set<NetNode['k']>(['data', 'jadro', 'rele', 'senzor', 'zaznam', 'cistic', 'spac', 'stin'])
+const things = new Set<NetNode['k']>(['data', 'jadro', 'rele', 'senzor', 'zaznam', 'cistic', 'spac', 'stin', 'klic', 'vychod'])
 /** The figure itself. The label above it may stand aside, the body is where everybody points first. */
 function Body({ k, to, net, target, tip, onHover, onClick }: { k: string; to: string; net: NetScene | FlatNet; target: boolean; tip: () => ReactNode; onHover: (k: string) => void; onClick: (k: string) => void }) {
   const ref = usePin(net, k)
@@ -1038,19 +1149,36 @@ function Body({ k, to, net, target, tip, onHover, onClick }: { k: string; to: st
         }}
         {...merge(tipFor(tip, 'right', 220), {
           onPointerEnter: () => onHover(to),
+          onPointerMove: () => onHover(to),
           onPointerLeave: () => onHover(''),
         })}
       />
     </div>
   )
 }
-const NodeTip = ({ n }: { n: NetNode }) => (
+const NodeTip = ({ n, d }: { n: NetNode; d: Dive }) => (
   <div className="tip-mod">
     <b>{nodeName[n.k]}</b>
-    <p>{nodeText[n.k]}</p>
+    <p>{n.k === 'jadro' && locked(d) ? 'Zamčené. Otevřou ho dva klíče, které leží jinde v\u00a0síti.' : nodeText[n.k]}</p>
+    {n.k === 'cistic' && spare(d.stopa, n.value) > 0 && <p>Co z&nbsp;tebe nemá smýt, prodáš po {SPARE}&nbsp;$ za procento.</p>}
+  </div>
+)
+const GatherTip = () => (
+  <div className="tip-mod">
+    <b>Posbírat</b>
+    <p>Síť je prázdná. Projdeš ji a&nbsp;vezmeš všechno, na co ti v&nbsp;tomhle tahu stačí takty. Nejdřív to, co potřebuje cíl.</p>
+    <p className="dim">Senzorům se vyhneš, pokud za nimi neleží cíl.</p>
   </div>
 )
 function SoonTip({ x, d }: { x: Arrival; d: Dive }) {
+  if (x.k === 'posel')
+    return (
+      <div className="tip-mod">
+        <b>Další posel</b>
+        <small>{x.t < d.turn ? 'Vyrazí na konci tohohle tahu' : 'Vyrazí na konci příštího tahu'}</small>
+        <p>Když někdo stojí na vstupu, počká, až se uvolní.</p>
+      </div>
+    )
   return (
     <div className="tip-mod">
       <b>Posila: {ICE[x.k].name}</b>
@@ -1060,7 +1188,7 @@ function SoonTip({ x, d }: { x: Arrival; d: Dive }) {
     </div>
   )
 }
-function FriendTip({ x, d }: { x: Decoy; d: Dive }) {
+function FriendTip({ x, d, fate }: { x: Decoy; d: Dive; fate?: number }) {
   const who = guests.find((g) => g.id === d.guest)
   if (x.guest)
     return (
@@ -1068,7 +1196,13 @@ function FriendTip({ x, d }: { x: Decoy; d: Dive }) {
         <b>{who?.name ?? 'Cestující'}</b>
         <small>{who?.role ?? 'Někdo beze jména'}</small>
         <p>Jde vždycky o&nbsp;uzel za tebou. Má ještě {x.hp} integrity a&nbsp;ICE po něm jde taky.</p>
-        <p>Venku bude, jakmile dojde na vstup.</p>
+        {fate === 0 ? (
+          <p className="wrong">Tenhle tah nevydrží. Síť ho uloží zpátky a&nbsp;musíš ho probudit znovu.</p>
+        ) : fate !== undefined && fate < x.hp ? (
+          <p className="wrong">Tenhle tah mu vezme {x.hp - fate}.</p>
+        ) : (
+          <p>Venku bude, jakmile dojdeš na vstup.</p>
+        )}
       </div>
     )
   return (
@@ -1186,7 +1320,7 @@ function Foe({
   return (
     <div className={`pin foe-pin ${hot ? 'hot' : ''} ${acting ? 'acting' : ''}`} ref={ref}>
       <button
-        className={`foe ${def.rank ?? ''} ${target ? 'target' : ''} ${hurts ? 'threat' : ''} ${i.asleep ? 'asleep' : ''}`}
+        className={`foe ${def.rank ?? ''} ${i.k === 'posel' ? 'parcel' : ''} ${target ? 'target' : ''} ${hurts ? 'threat' : ''} ${i.asleep ? 'asleep' : ''}`}
         data-key={key}
         data-ice={i.k}
         aria-label={`${i.hacker ?? def.name}, integrita ${i.hp} z ${i.max}. ${list.map((b) => b.text).join(' ')}`}
@@ -1196,6 +1330,7 @@ function Foe({
         }}
         {...merge(tipFor(() => <FoeTip i={real ?? i} d={d} />, 'right'), {
           onPointerEnter: () => onHover(key),
+          onPointerMove: () => onHover(key),
           onPointerLeave: () => onHover(''),
           onFocus: () => onHover(key),
         })}
@@ -1285,7 +1420,7 @@ function FoeTip({ i, d }: { i: Ice; d: Dive }) {
       {h && (
         <p className="tip-plan prize">
           <Icon name="Trophy" size={16} />
-          <span>Porazit ho nemusíš. Když padne, vynese modul, vylepšení programu a&nbsp;−{SWEEP}&nbsp;% stopy.</span>
+          <span>Porazit ho nemusíš. Když padne, vynese modul, vylepšení programu a&nbsp;{washed(d.stopa, SWEEP)}{d.stopa >= SWEEP ? ' stopy' : ''}.</span>
         </p>
       )}
       <Terms keys={st} />
@@ -1514,7 +1649,7 @@ function Hand({
   )
 }
 /** A program asks which other program to use. */
-function Choice({ d, onDone }: { d: Dive; onDone: (ids: number[]) => void }) {
+function Choice({ d, onDone, onBack }: { d: Dive; onDone: (ids: number[]) => void; onBack?: () => void }) {
   const a = d.ask[0]
   const [ids, setIds] = useState<number[]>([])
   useEffect(() => setIds([]), [a])
@@ -1539,6 +1674,12 @@ function Choice({ d, onDone }: { d: Dive; onDone: (ids: number[]) => void }) {
           ))}
         </div>
         <div className="row end-row">
+          {onBack && (
+            <button className="btn quiet" onClick={onBack} data-go="unplay">
+              <Icon name="Undo2" size={18} />
+              Vzít zpět
+            </button>
+          )}
           {a.skip && (
             <button className="btn" onClick={() => onDone([])} data-go="skip">
               Nic nevybrat

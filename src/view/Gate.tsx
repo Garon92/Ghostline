@@ -182,9 +182,22 @@ export function Turnstile({ run }: { run: Run }) {
   const p = people[run.who]
   useGlass({ art: 'neon', x: 0.68, y: 0.52, zoom: 1.7, mist: 0.66, light: 0.6, tint: p.color })
   const newcomer = !meta.rides
+  // On the very first ride the train is already moving and she comes through the carriage.
+  const aboard = run.at >= 0
   return (
-    <section className="turnstile" style={{ '--line': '#35d6c3', '--who': p.color } as React.CSSProperties}>
-      <div className="pano" style={{ backgroundImage: 'url(./art/neon.webp)' }} aria-hidden />
+    <section className={'turnstile' + (aboard ? ' aboard' : '')} style={{ '--line': '#35d6c3', '--who': p.color, '--t': '2s' } as React.CSSProperties}>
+      {aboard ? (
+        <div className="carriage" aria-hidden>
+          <div className="film-out">
+            <i className="tunnel" />
+            <i className="lamps" />
+          </div>
+          <img className="film-in" src="./art/set/vnitrek.webp" alt="" />
+          <i className="film-dark" />
+        </div>
+      ) : (
+        <div className="pano" style={{ backgroundImage: 'url(./art/neon.webp)' }} aria-hidden />
+      )}
       <div className="talk">
         <span className="talk-face" style={faceStyle('nomads', 4, 1)} />
         <div className="talk-text">
@@ -196,7 +209,7 @@ export function Turnstile({ run }: { run: Run }) {
           </div>
         </div>
       </div>
-      <img className="gate-thing" src="./art/set/turniket.webp" alt="" draggable={false} />
+      {!aboard && <img className="gate-thing" src="./art/set/turniket.webp" alt="" draggable={false} />}
       <div className="gifts">
         <h3>Ze ztrát a&nbsp;nálezů si vyber jednu věc</h3>
         <div className="gift-row">
@@ -211,7 +224,7 @@ export function Turnstile({ run }: { run: Run }) {
                 hideTip()
                 cue('gift')
                 gift(run, i)
-                play({ k: 'arrive', act: 1 })
+                if (!aboard) play({ k: 'arrive', act: 1 })
                 bump()
               }}
             >

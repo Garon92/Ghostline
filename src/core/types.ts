@@ -18,7 +18,7 @@ export interface Card {
   eth?: boolean
 }
 
-export type NodeKind = 'vstup' | 'uzel' | 'data' | 'rele' | 'stin' | 'senzor' | 'jadro' | 'zaznam' | 'cistic' | 'spac'
+export type NodeKind = 'vstup' | 'uzel' | 'data' | 'rele' | 'stin' | 'senzor' | 'jadro' | 'zaznam' | 'cistic' | 'spac' | 'klic' | 'vychod'
 export interface NetNode {
   id: number
   x: number
@@ -65,6 +65,8 @@ export type Intent =
   | { t: 'grab'; node: number; steps: number }
   | { t: 'dark'; nodes: number[]; dmg: number }
   | { t: 'train'; rows: number[]; dmg: number }
+  /** One step towards the way out. */
+  | { t: 'run'; to: number }
   | { t: 'none' }
 
 export interface Ice {
@@ -110,7 +112,7 @@ export interface Bet {
   hit?: boolean
 }
 
-export type GoalKind = 'jadro' | 'vymaz' | 'prenos' | 'pasazer' | 'boss'
+export type GoalKind = 'jadro' | 'klice' | 'vymaz' | 'prenos' | 'pasazer' | 'posel' | 'boss'
 export interface Goal {
   k: GoalKind
   need: number
@@ -164,6 +166,8 @@ export type Ev =
   | { e: 'say'; uid: number; text: string }
   | { e: 'call'; node: number; k: string }
   | { e: 'stop'; node: number }
+  /** A messenger has slipped out. */
+  | { e: 'away'; uid: number; node: number }
   | { e: 'halt' }
   | { e: 'guest'; k: 'vzhuru' | 'jde' | 'zasah' | 'ztracen' | 'doma'; node: number }
   | { e: 'end'; result: Result }
@@ -248,6 +252,8 @@ export interface Dive {
   hard: number
   /** Lines ridden past the last lamp. ICE grows with each of them. */
   loop: number
+  /** ICE also grows from stop to stop of one line. Saves from older versions do not know it. */
+  grow?: number
   /** The turn in which the clock was stopped. It works once in a dive. */
   halted?: number
   /** Who found the player. */

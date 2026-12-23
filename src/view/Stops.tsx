@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { BETS, CARDS, MODS, SCRIPTS, companion, count, type Card } from '../core/index.ts'
+import { BETS, CARDS, MODS, SCRIPTS, companion, count, spare, type Card } from '../core/index.ts'
 import {
   COST,
   able,
@@ -34,11 +34,11 @@ import { districtBy, factions, lineOf } from '../world/districts.ts'
 import { guestBy, strangers } from '../world/guests.ts'
 import { hackers } from '../world/hackers.ts'
 import { letterBy } from '../world/letters.ts'
-import { bosses, falls } from '../world/story.ts'
+import { bosses, lastWords } from '../world/story.ts'
 import { usePlace } from './backdrop'
 import { Again, CardTip, Face, ScriptTip, Ticket, Times, gainTip, piles, scriptText, sortDeck, termTip, tipFor, twice, useLift } from './bits'
 import { changing } from './Film'
-import { LawMeter, Note, RideBar } from './Hud'
+import { LawHint, LawMeter, Note, RideBar } from './Hud'
 import { Icon } from './icons'
 import { kinds } from './RideMap'
 import { bump, game, play, say } from './store.ts'
@@ -93,6 +93,7 @@ export function Frame({
   plus,
   kind,
   busy,
+  rich,
 }: {
   run: Run
   title: ReactNode
@@ -104,6 +105,8 @@ export function Frame({
   plus?: number
   kind: string
   busy?: boolean
+  /** So much lies on the platform that its picture has to make room. */
+  rich?: boolean
 }) {
   const line = lineOf(run.act)
   const s = station(run)
@@ -111,7 +114,7 @@ export function Frame({
   const art = view.art || line.art
   useGlass({ tint: line.color, open: 1, ...view, art }, [kind, art])
   return (
-    <section className={'stop-screen ' + kind} style={{ '--line': line.color } as React.CSSProperties}>
+    <section className={'stop-screen ' + kind + (rich ? ' rich' : '')} style={{ '--line': line.color } as React.CSSProperties}>
       <div className="pano" style={{ backgroundImage: `url(./art/${art}.webp)`, backgroundPosition: `${view.x! * 100}% ${view.y! * 100}%`, backgroundSize: `auto ${view.zoom! * 100}%` }} aria-hidden />
       <RideBar run={run} plus={plus} />
       <div className="stop-main">
@@ -221,6 +224,47 @@ export function CardRow({ cards, onPick, disabled, price }: { cards: Card[]; onP
 
 // ---------------------------------------------------------------- reward
 
+/** Names what waits under the edge of the window and brings it up. */
+function Below({ still }: { still: boolean }) {
+  const [parts, setParts] = useState<string[]>([])
+  useEffect(() => {
+    const under = new Map<HTMLElement, boolean>()
+    const eye = new IntersectionObserver(
+      (list) => {
+        for (const x of list) under.set(x.target as HTMLElement, x.intersectionRatio < 0.5 && x.boundingClientRect.top > innerHeight / 2)
+        setParts([...under].filter(([el, is]) => is && el.isConnected).map(([el]) => el.dataset.part!))
+      },
+      { rootMargin: '0px 0px -96px 0px', threshold: [0, 0.5, 1] },
+    )
+    // Things disappear as they are taken, so the list is always made from those which are left.
+    const look = () => {
+      for (const el of under.keys()) if (!el.isConnected) under.delete(el)
+      for (const el of document.querySelectorAll<HTMLElement>('.stop-screen [data-part]')) if (!under.has(el)) under.set(el, false), eye.observe(el)
+      setParts([...under].filter(([, is]) => is).map(([el]) => el.dataset.part!))
+    }
+    look()
+    const watch = new MutationObserver(look)
+    watch.observe(document.querySelector('.stop-main')!, { childList: true, subtree: true })
+    return () => {
+      eye.disconnect()
+      watch.disconnect()
+    }
+  }, [])
+  if (!parts.length) return null
+  return (
+    <button
+      className="below"
+      data-go="below"
+      onClick={() => {
+        cue('press')
+        document.querySelector(`.stop-screen [data-part="${parts[0]}"]`)?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' })
+      }}
+    >
+      <Icon name="ArrowRight" size={16} />
+      <span>Dole ještě {parts.join(', ').replace(/, ([^,]*)$/, ' a\u00a0$1')}</span>
+    </button>
+  )
+}
 export function Reward({ run }: { run: Run }) {
   const w = run.reward!
   // Beyond the last station there is no stop, only what the terminal has left.
@@ -242,9 +286,11 @@ export function Reward({ run }: { run: Run }) {
   const bossLine = boss ? bosses[boss].fall : undefined
   const guest = w.guest ? guestBy(w.guest) : undefined
   const last = w.boss && run.act >= 3
-  const open = !!w.cards || w.mods.length > 0
+  const spoils = w.mods.length > 0 || !!w.up
+  const open = !!w.cards || spoils
   // The spoils of an end station are worth a word before they are left behind.
-  const leave = w.boss ? `${open ? 'Nechat odměnu být a\u00a0přestoupit' : 'Přestoupit'} na linku ${lineOf(run.act + 1).code}` : w.cards ? 'Nechat programy být, +1\u00a0min' : w.mods.length ? 'Nechat to být' : 'Zpátky na trať'
+  const leave = w.boss ? `${open ? 'Nechat odměnu být a\u00a0přestoupit' : 'Přestoupit'} na linku ${lineOf(run.act + 1).code}` : w.cards ? `Nechat ${spoils ? 'zbytek' : 'programy'} být, +1\u00a0min` : spoils ? 'Nechat zbytek být' : 'Zpátky na trať'
+  const [rich] = useState(spoils)
   return (
     <Frame
       run={run}
@@ -255,7 +301,62 @@ export function Reward({ run }: { run: Run }) {
         last ? (
           <Go run={run} label="Vstoupit do posledního vozu" />
         ) : (
-          <Go run={run} label={leave} quiet={open} />
+          <>
+            <Below still={game.save.settings.still} />
+            <Go run={run} label={leave} quiet={open} />
+          </>
+        )
+      }
+      rich={rich}
+      side={
+        (spoils || w.scripts.length > 0) && (
+          <div className="spoils">
+            {w.mods.length > 0 && (
+              <div className="block" data-part="modul">
+                <h2>{w.one ? 'Vyber si jeden modul' : 'Modul'}</h2>
+                <div className="modules">
+                  {w.mods.map((k) => (
+                    <ModuleCard
+                      key={k}
+                      k={k}
+                      label="Vzít"
+                      onTake={() => {
+                        takeMod(run, k)
+                        act(null, 'module')
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+            {w.up && (
+              <div className="block" data-part="dílna">
+                <h2>Dílna</h2>
+                <div className="modules">
+                  <button className="module service" data-take="up" onClick={(e) => twice(e) || (takeUp(run), act(null, 'press'))}>
+                    <span className="module-icon">
+                      <Icon name="Wrench" size={24} stroke={1.5} />
+                    </span>
+                    <span className="module-body">
+                      <b>Vylepšit program</b>
+                      <span>Vyber jeden a&nbsp;natrvalo ho zesil.</span>
+                    </span>
+                    <span className="price take">Vybrat</span>
+                  </button>
+                </div>
+              </div>
+            )}
+            {w.scripts.length > 0 && (
+              <div className="block" data-part="skript">
+                <h2>Skript</h2>
+                <div className="modules">
+                  {w.scripts.map((k) => (
+                    <ScriptCard key={k} k={k} label="Vzít" onTake={() => act(takeScript(run, k), 'script')} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         )
       }
     >
@@ -273,7 +374,7 @@ export function Reward({ run }: { run: Run }) {
         {(h || bossLine) && (
           <div className="fallen">
             <Face who={boss === 'vypravci' ? 'vypravci' : undefined} name={h?.name ?? (boss ? { panther: 'Panther', regent: 'Regent', nyx: 'Nyx', rook: 'Rook' }[boss] : '')} size={76} />
-            <q>{h ? falls[h.style][(run.seed + run.at) % 3] : bossLine![run.seed % bossLine!.length]}</q>
+            <q>{h ? lastWords(run, h.style) : bossLine![run.seed % bossLine!.length]}</q>
           </div>
         )}
         {first.money > 0 && (
@@ -291,6 +392,11 @@ export function Reward({ run }: { run: Run }) {
             <Icon name="Footprints" size={20} />−{w.swept}&nbsp;% stopy
           </span>
         )}
+        {!!w.sold && (
+          <span className="sum gold" tabIndex={0} {...tipFor(() => <Note title="Čistá stopa" text="Nebylo co zametat. Čistou identitu ale vždycky někdo koupí." />, 'bottom')}>
+            <Icon name="Footprints" size={20} />+{w.sold}&nbsp;$ za čistou stopu
+          </span>
+        )}
         {!!w.minutes && (
           <span className="sum min" tabIndex={0} {...tipFor(() => <Note title="Ušetřené minuty" text="Čím dřív se odpojíš, tím víc minut ti zbude. Zaplatíš jimi přestup mimo trať, jiné zboží nebo druhý zásah v&nbsp;depu." />, 'bottom')}>
             <Icon name="Clock3" size={20} />+{w.minutes} min
@@ -306,53 +412,8 @@ export function Reward({ run }: { run: Run }) {
         </p>
       )}
       <Gains got={run.got} />
-      {w.mods.length > 0 && (
-        <div className="block">
-          <h2>{w.one ? 'Vyber si jeden modul' : 'Modul'}</h2>
-          <div className={'modules ' + (w.mods.length > 2 ? 'three' : '')}>
-            {w.mods.map((k) => (
-              <ModuleCard
-                key={k}
-                k={k}
-                label="Vzít"
-                onTake={() => {
-                  takeMod(run, k)
-                  act(null, 'module')
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-      {w.up && (
-        <div className="block">
-          <h2>Dílna</h2>
-          <div className="modules">
-            <button className="module service" data-take="up" onClick={(e) => twice(e) || (takeUp(run), act(null, 'press'))}>
-              <span className="module-icon">
-                <Icon name="Wrench" size={24} stroke={1.5} />
-              </span>
-              <span className="module-body">
-                <b>Vylepšit program</b>
-                <span>Vyber jeden a&nbsp;natrvalo ho zesil.</span>
-              </span>
-              <span className="price take">Vybrat</span>
-            </button>
-          </div>
-        </div>
-      )}
-      {w.scripts.length > 0 && (
-        <div className="block">
-          <h2>Skript</h2>
-          <div className="modules">
-            {w.scripts.map((k) => (
-              <ScriptCard key={k} k={k} label="Vzít" onTake={() => act(takeScript(run, k), 'script')} />
-            ))}
-          </div>
-        </div>
-      )}
       {w.cards ? (
-        <div className="block">
+        <div className="block" data-part="program">
           <div className="block-head">
             <h2>Vezmi si jeden program</h2>
             <button className="mini" data-go="reroll" disabled={run.min < COST.vymena} onClick={(e) => twice(e) || act(reroll(run), 'print')} {...tipFor(() => <Note title="Vytisknout jiné" text="Automat vydá nové programy místo těchhle. Stojí to 1&nbsp;minutu." />, 'top')}>
@@ -506,14 +567,18 @@ export function Shelter({ run }: { run: Run }) {
           <Icon name={slept ? 'Check' : 'BedDouble'} size={38} stroke={1.3} />
           <span>
             <b>Vyspat se {!slept && fee}</b>
-            {rested ? (
+            {!rested ? (
+              <span>S baterií v&nbsp;kapse tu neusneš.</span>
+            ) : run.stopa || slept ? (
               <span>
                 Stopa klesne o <b className="good">{rested} %</b>
               </span>
             ) : (
-              <span>S baterií v&nbsp;kapse tu neusneš.</span>
+              <span>
+                Není co zaspat, klid navíc prodáš za <b className="good">{spare(0, rested)}&nbsp;$</b>
+              </span>
             )}
-            <small>{slept ? 'Hotovo' : run.stopa <= rested ? 'Stopa klesne na nulu.' : `Zůstane ti ${run.stopa - rested} %.`}</small>
+            <small>{slept ? 'Hotovo' : !rested ? '' : run.stopa > rested ? `Zůstane ti ${run.stopa - rested} %.` : run.stopa ? `Stopa klesne na nulu${run.stopa < rested ? ` a\u00a0za klid navíc dostaneš ${spare(run.stopa, rested)}\u00a0$` : ''}.` : 'Stopu máš čistou.'}</small>
           </span>
         </button>
         <button className={'bed ' + (better ? 'done' : '')} disabled={better || late || !ups} data-rest="vylepsit" onClick={() => act(rest(run, 'vylepsit'))}>
@@ -635,14 +700,17 @@ export function Call({ run }: { run: Run }) {
                     <Icon name={f.icon} size={18} />
                     {f.name}
                   </span>
-                  <b>{o}</b>
-                  <span className="answer-gain">{describe(codes[i])}</span>
+                  <span className="answer-text">
+                    <b>{o}</b>
+                    <LawHint run={run} side={i} />
+                  </span>
+                  <span className="answer-gain">{describe(codes[i], run.stopa)}</span>
                 </button>
               )
             })}
           </div>
         )}
-        <LawMeter run={run} />
+        {b.step === 2 && <LawMeter run={run} />}
       </div>
     </Frame>
   )

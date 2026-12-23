@@ -78,7 +78,7 @@ const floorShader = {
       vec3 Nn = normalize(vec3(n.x, 1.0, n.y));
       vec3 V = normalize(vP - cameraPosition);
       vec3 R = reflect(V, Nn);
-      float fres = mix(0.16, 1.0, pow(1.0 - max(dot(-V, Nn), 0.0), 3.0));
+      float fres = mix(0.16, 1.0, pow(clamp(1.0 - dot(-V, Nn), 0.0, 1.0), 3.0));
       // The way of the glance after it bounces off the water ends on the painted city.
       vec3 sky = vec3(0.0);
       if (R.z < -0.02) {

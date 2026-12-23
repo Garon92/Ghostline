@@ -201,6 +201,7 @@ export function begin(meta: Meta, who: Who, hard: number, seed: number, daily?: 
     saved: daily ? [] : Object.keys(meta.people),
     tokens: daily ? [] : keepsOf(meta),
     known: daily ? [] : meta.recipes,
+    first: !daily && !meta.rides,
   })
   return run
 }

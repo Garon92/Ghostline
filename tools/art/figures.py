@@ -2,7 +2,7 @@
 and the measures of every figure go to src/gfx/figures.ts.
 Run from the root of the project: python3 tools/art/figures.py <folder with the traced pictures>
 """
-import json, math, os, sys
+import math, os, re, sys
 from PIL import Image, ImageChops, ImageFilter
 
 # Height of the frame in the world and how high above its lower edge the feet stand (see eye, at and lens in figures.mjs).
@@ -35,6 +35,9 @@ for f in sorted(os.listdir(src)):
     tall, foot = special.get(k, frame())
     top = a.point(lambda v: 255 if v > 40 else 0).getbbox()[1]
     rows.append((k, tall, foot, round((1 - top / im.height - foot) * tall, 2)))
+# Whatever was not traced this time keeps its measures.
+old = re.findall(r'^  (\w+): \[([\d.]+), ([\d.]+), ([\d.]+)\],$', open('src/gfx/figures.ts').read(), re.M)
+rows = sorted({**{k: (k, float(a), float(b), float(c)) for k, a, b, c in old}, **{r[0]: r for r in rows}}.values())
 with open('src/gfx/figures.ts', 'w') as t:
     t.write('// Written by tools/art/figures.py: height of the picture in the world, where in it the feet stand, height of the head.\n')
     t.write('export const figures: Record<string, [frame: number, foot: number, top: number]> = {\n')

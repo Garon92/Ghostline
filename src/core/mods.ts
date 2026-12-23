@@ -496,13 +496,13 @@ const mods: Record<string, ModDef> = {
   },
   kompas: {
     name: 'Rozbitý kompas',
-    text: 'Každý ponor začínáš s vrátky na vstupu i na uzlu nejblíž jádru.',
+    text: 'Každý ponor začínáš s vrátky na vstupu i na uzlu těsně před koncem sítě.',
     lore: 'Neukazuje sever. Ukazuje domů.',
     rare: 3,
     icon: 'Compass',
     start: (d) => {
-      const core = d.nodes.find((n) => n.k === 'jadro')
-      if (!core) return
+      if (d.boss) return
+      const core = d.nodes.reduce((a, b) => (b.layer > a.layer ? b : a))
       const map = reach(d, core.id)
       const spot = d.nodes
         .filter((n) => free(d, n.id) && map[n.id] >= 1 && map[n.id] <= 2)

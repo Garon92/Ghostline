@@ -34,6 +34,10 @@ export interface Look {
   hover: number
   /** ICE which would hurt the player if the turn ended now. */
   threats: number[]
+  /** Messengers and the node each of them steps to next. */
+  runs: { uid: number; to: number }[]
+  /** The core still waits for its keys. */
+  shut: boolean
   hidden: boolean
   /** 1 once the network searches for the player. */
   alarm: number
@@ -65,6 +69,8 @@ const tints: Record<string, string> = {
   cistic: '#7fe07a',
   jadro: '#eaf6ff',
   spac: '#ffd27a',
+  klic: '#ffc95c',
+  vychod: '#ff7a3a',
 }
 /** Things on the nodes: their size and where they stand, seen from the middle of the island. */
 const things: Partial<Record<NetNode['k'], [k: string, size: number, x: number, z: number]>> = {
@@ -76,6 +82,8 @@ const things: Partial<Record<NetNode['k'], [k: string, size: number, x: number, 
   zaznam: ['zaznam', 0.6, 0.42, -0.36],
   cistic: ['cistic', 0.6, 0.42, -0.36],
   spac: ['spac', 0.92, 0, -0.08],
+  klic: ['klic', 0.72, 0.3, -0.3],
+  vychod: ['vychod', 1, 0.3, -0.4],
 }
 
 const slab = {
@@ -95,7 +103,7 @@ const slab = {
       vec3 R = reflect(V, N);
       if (R.z < -0.02) {
         float far = (-wall.x - vP.z) / R.z;
-        float fres = 0.05 + 0.5 * pow(1.0 - max(dot(-V, N), 0.0), 4.0);
+        float fres = 0.05 + 0.5 * pow(clamp(1.0 - dot(-V, N), 0.0, 1.0), 4.0);
         c += cityAt(vP.xy + R.xy * far, 0.92) * fres * mix(0.4, 1.5, top);
       }
       // Grooves worn by many feet, like on the edge of a platform.
@@ -170,7 +178,7 @@ const beacon = `
     float x = abs(vU.x - 0.5) * 2.0;
     float core = exp(-x * x * 26.0) * 0.8 + exp(-x * x * 4.0) * 0.22;
     float dust = 0.82 + 0.18 * sin(vU.y * 34.0 - time * 2.2 + sin(vU.x * 9.0));
-    gl_FragColor = vec4(tint * core * dust * pow(1.0 - vU.y, 1.5) * smoothstep(0.0, 0.03, vU.y) * power, 1.0);
+    gl_FragColor = vec4(tint * core * dust * pow(max(0.0, 1.0 - vU.y), 1.5) * smoothstep(0.0, 0.03, vU.y) * power, 1.0);
   }`
 interface Spot {
   at: THREE.Vector3
@@ -179,6 +187,8 @@ interface Spot {
   tint: THREE.Color
   group: THREE.Group
   prop?: Actor
+  /** The cage around a locked core. */
+  shell?: Actor
   live?: (t: number) => void
   door?: Actor
   miner?: Actor
@@ -211,6 +221,8 @@ export class NetScene implements Place {
   private ribbons: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; key: string }[] = []
   private bodies = new Map<number, Somebody>()
   private friends = new Map<number, Somebody>()
+  /** Those who are over and only finish their last movement. */
+  private leaving = new Set<Somebody>()
   private ahead = new Map<string, { a: Actor; node: number }>()
   private faces = new Map<number, Portrait>()
   private me: Actor
@@ -260,7 +272,7 @@ export class NetScene implements Place {
     const key = new THREE.DirectionalLight(this.stage.mist, 2.4)
     key.position.set(-4, 7, -9)
     this.scene.add(key)
-    d.nodes.forEach((n, i) => this.spots.push(this.island(n, spots[i])))
+    d.nodes.forEach((n, i) => this.spots.push(this.island(n, spots[i], d.goal.k === 'klice')))
 
     // ---- player
     this.me = walker(o.who)
@@ -290,7 +302,7 @@ export class NetScene implements Place {
 
   // ---------------------------------------------------------------- building
 
-  private island(n: NetNode, at: THREE.Vector3): Spot {
+  private island(n: NetNode, at: THREE.Vector3, keys: boolean): Spot {
     const tint = new THREE.Color(tints[n.k] ?? '#8fa3ad')
     const group = new THREE.Group()
     group.position.copy(at)
@@ -335,6 +347,11 @@ export class NetScene implements Place {
       // Things stand aside so that somebody can share the island with them.
       a.root.position.copy(at).add(new THREE.Vector3(this.portrait && x ? x * 1.1 : x, 0, z))
       this.scene.add(a.root)
+      if (n.k === 'jadro' && keys) {
+        spot.shell = machine('sejf', { hue: '#ffb45c', size })
+        spot.shell.root.position.copy(a.root.position)
+        this.scene.add(spot.shell.root)
+      }
     }
     if (n.k === 'stin') spot.live = this.smoke(group)
     return spot
@@ -384,15 +401,15 @@ export class NetScene implements Place {
     this.scene.add(holder)
     return { mesh, mat }
   }
-  private arc(a: THREE.Vector3, b: THREE.Vector3) {
+  private arc(a: THREE.Vector3, b: THREE.Vector3, color: string) {
     const mid = new THREE.Vector3().lerpVectors(a, b, 0.5)
     mid.y += 0.5 + a.distanceTo(b) * 0.13
     const curve = new THREE.QuadraticBezierCurve3(a.clone().setY(a.y + 0.8), mid, b.clone().setY(b.y + 0.9))
     const mat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, len: { value: curve.getLength() } },
+      uniforms: { time: { value: 0 }, len: { value: curve.getLength() }, tint: { value: new THREE.Color(color) } },
       vertexShader: beam.vertex,
-      fragmentShader: `uniform float time; uniform float len; varying vec2 vU;
-        void main(){ float d = smoothstep(0.42, 0.5, fract(vU.x * len * 1.7 - time * 1.5)); float k = 0.25 + 0.75 * smoothstep(0.45, 1.0, vU.x); gl_FragColor = vec4(vec3(1.0, 0.15, 0.08) * d * k * 1.5, d); }`,
+      fragmentShader: `uniform float time; uniform float len; uniform vec3 tint; varying vec2 vU;
+        void main(){ float d = smoothstep(0.42, 0.5, fract(vU.x * len * 1.7 - time * 1.5)); float k = 0.25 + 0.75 * smoothstep(0.45, 1.0, vU.x); gl_FragColor = vec4(tint * d * k * 1.5, d); }`,
       transparent: true,
       depthWrite: false,
       depthTest: false,
@@ -434,8 +451,18 @@ export class NetScene implements Place {
       s.slab.uniforms.lit.value = near.has(n.id) || look.pos === n.id ? 1 : 0
       if (s.prop && n.k !== 'rele' && n.k !== 'senzor' && n.k !== 'vstup') {
         if (n.k === 'jadro') s.prop.u.grey.value = n.done ? 1 : 0
-        else s.prop.root.visible = !n.done
+        else if (n.k !== 'vychod') s.prop.root.visible = !n.done
       }
+      if (s.shell && s.shell.root.visible !== look.shut) {
+        s.shell.root.visible = look.shut
+        // The cage falls apart once both keys are in.
+        if (!look.shut) {
+          this.burst(n.id, '#ffc95c', 60, 1.4)
+          this.ring(n.id, '#ffc95c', 3)
+          this.column(s.at, '#eaf6ff')
+        }
+      }
+      if (s.shell) s.prop!.root.visible = !look.shut
       this.light(s, marks.has(n.id))
       this.extra(s, 'door', !!n.door)
       this.extra(s, 'miner', !!n.miner)
@@ -485,7 +512,7 @@ export class NetScene implements Place {
       if (!f.busy && f.node !== x.node) this.step(f, x.node)
     }
     this.foresee(look.next)
-    this.threaten(look.threats)
+    this.threaten(look.threats, look.runs)
   }
   private greet(x: Look['friends'][number]): Somebody {
     // Whoever slept on the bench a moment ago still wears the same coat.
@@ -579,14 +606,15 @@ export class NetScene implements Place {
     b.a.root.add(m)
     b.ice = m
   }
-  private threaten(uids: number[]) {
+  /** Red arrows lead from whoever would hurt the player, golden ones show where a messenger goes. */
+  private threaten(uids: number[], runs: Look['runs'] = []) {
     const mine = this.meAt
-    const want = uids.flatMap((uid) => {
-      const b = this.bodies.get(uid)
-      return b && !b.busy ? [{ uid, from: this.spots[b.node].at }] : []
+    const want = [...uids.map((uid) => ({ uid, to: mine, color: '#ff2614' })), ...runs.map(({ uid, to }) => ({ uid, to: this.spots[to].at, color: '#ffab1f' }))].flatMap((x) => {
+      const b = this.bodies.get(x.uid)
+      return b && !b.busy ? [{ ...x, from: this.spots[b.node].at }] : []
     })
-    const key = (uid: number, n: THREE.Vector3) => `${uid}:${n.x.toFixed(1)},${n.z.toFixed(1)}>${mine.x.toFixed(1)},${mine.z.toFixed(1)}`
-    const keys = new Set(want.map((x) => key(x.uid, x.from)))
+    const key = (uid: number, n: THREE.Vector3, to: THREE.Vector3) => `${uid}:${n.x.toFixed(1)},${n.z.toFixed(1)}>${to.x.toFixed(1)},${to.z.toFixed(1)}`
+    const keys = new Set(want.map((x) => key(x.uid, x.from, x.to)))
     this.arcs = this.arcs.filter((a) => {
       if (keys.has(a.key)) return true
       a.mesh.removeFromParent()
@@ -595,8 +623,8 @@ export class NetScene implements Place {
     })
     if (this.meBusy) return
     for (const x of want) {
-      const k = key(x.uid, x.from)
-      if (!this.arcs.some((a) => a.key === k)) this.arcs.push({ ...this.arc(x.from, mine), key: k })
+      const k = key(x.uid, x.from, x.to)
+      if (!this.arcs.some((a) => a.key === k)) this.arcs.push({ ...this.arc(x.from, x.to, x.color), key: k })
     }
   }
   private extra(s: Spot, what: 'door' | 'miner' | 'trap' | 'flood', on: boolean) {
@@ -636,6 +664,13 @@ export class NetScene implements Place {
       return
     }
     this.tweens.push({ t: 0, d: d / 1000, run, end })
+  }
+  /** Everything under way arrives at once. */
+  settle() {
+    for (const w of this.tweens.splice(0)) {
+      w.run(1)
+      w.end?.()
+    }
   }
   hop(to: number, how: 'skok' | 'vratka' | 'krok', ms: number) {
     const { root } = this.me
@@ -730,11 +765,53 @@ export class NetScene implements Place {
     b.a.root.removeFromParent()
     scrap(b.a.root)
   }
-  /** Pieces fly apart and the light goes out. */
-  die(uid: number, ms: number) {
+  /** Takes somebody out of the game. The picture stays until the last movement is over. */
+  private part(uid: number) {
     const b = this.bodies.get(uid)
     if (!b) return
+    this.bodies.delete(uid)
+    this.leaving.add(b)
     b.busy = true
+    return b
+  }
+  private gone(b: Somebody) {
+    this.leaving.delete(b)
+    b.a.root.removeFromParent()
+    scrap(b.a.root)
+  }
+  /** A beaten hacker flickers for a while, the connection does not hold any more. */
+  stagger(uid: number, ms: number) {
+    const b = this.bodies.get(uid)
+    if (!b) return
+    this.burst(b.node, '#' + b.a.hue.getHexString(), 44, 1.3)
+    this.ring(b.node, '#ffd08a', 2.6)
+    this.shake(0.3)
+    this.go(ms, (k) => {
+      b.a.u.flash.value = Math.max(0, 0.6 - k * 3)
+      b.a.u.alpha.value = this.still ? 1 - k * 0.3 : Math.sin(k * 61) + Math.sin(k * 23) > 1.15 - k * 0.8 ? 0.3 : 1
+    })
+  }
+  /** A messenger has reached the way out and the tunnel takes him. */
+  away(uid: number, ms: number) {
+    const b = this.part(uid)
+    if (!b) return
+    const from = b.a.root.position.clone()
+    const to = (this.spots[b.node].prop?.root ?? b.a.root).position.clone()
+    this.ring(b.node, '#ff5a3d', 2.4)
+    this.go(
+      ms,
+      (k) => {
+        b.a.root.position.lerpVectors(from, to, ease(k))
+        b.a.root.scale.setScalar(1 - k * 0.45)
+        b.a.u.alpha.value = 1 - k * k
+      },
+      () => this.gone(b),
+    )
+  }
+  /** Pieces fly apart and the light goes out. */
+  die(uid: number, ms: number) {
+    const b = this.part(uid)
+    if (!b) return
     const c = '#' + b.a.hue.getHexString()
     const lord = b.a.top > 3
     this.burst(b.node, c, lord ? 140 : 50, 1.6)
@@ -751,7 +828,7 @@ export class NetScene implements Place {
         b.a.u.flash.value = 0.9 * (1 - k)
         b.a.u.alpha.value = 1 - k * k
       },
-      () => this.bury(this.bodies, uid),
+      () => this.gone(b),
     )
   }
   walk(uid: number, path: number[], ms: number) {
@@ -1152,13 +1229,14 @@ export class NetScene implements Place {
       stage.light(b.a.root.position, 0.7, 1.1, b.a.hue)
       ;(b.glow.material as THREE.MeshBasicMaterial).opacity = b.a.u.grey.value ? 0.14 : 0.42
     }
+    for (const b of this.leaving) pose(b.a, this.camera, t)
     for (const x of this.ahead.values()) {
       pose(x.a, this.camera, t)
       x.a.u.alpha.value = 0.7 + 0.3 * Math.sin(t * 5)
     }
     for (const s of this.spots) {
       s.live?.(t)
-      for (const a of [s.prop, s.door, s.miner, s.trap]) if (a) pose(a, this.camera, t)
+      for (const a of [s.prop, s.shell, s.door, s.miner, s.trap]) if (a) pose(a, this.camera, t)
       const u = s.mat.uniforms
       u.time.value = t
       s.jolt = Math.max(0, s.jolt - dt * 2.4)

@@ -159,7 +159,9 @@ export class CityScene implements Place {
   private have: number[]
   private mats: THREE.ShaderMaterial[] = []
   private train = new THREE.Group()
-  private trip?: { path: THREE.Vector3[]; t: number; d: number; end: () => void }
+  private trip?: { t: number; d: number; from: number; end: () => void }
+  /** The rails under the train and how far each point of them is from the beginning. */
+  private way: { p: THREE.Vector3[]; s: number[] } = { p: [], s: [] }
   private w = 1
   private h = 1
   private inset = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -383,20 +385,19 @@ export class CityScene implements Place {
   private locomotive(color: string) {
     const g = this.train
     g.scale.setScalar(1.75)
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const car = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.46), new THREE.MeshBasicMaterial({ color: '#0a1216' }))
       const lit = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.07, 0.42), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe9b0').multiplyScalar(1.05), toneMapped: false }))
       lit.position.y = 0.02
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.216, 0.035, 0.44), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.4), toneMapped: false }))
       band.position.y = -0.055
       car.add(lit, band)
-      car.position.set(0, 0.14, -i * 0.5)
-      car.name = 'car' + i
+      car.userData.back = i * 0.5
       g.add(car)
     }
     const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: '#fff2cc', depthWrite: false, blending: THREE.AdditiveBlending }))
     lamp.scale.setScalar(0.7)
-    lamp.position.set(0, 0.14, 0.3)
+    lamp.userData.back = -0.3
     g.add(lamp)
     g.visible = false
     return g
@@ -432,20 +433,57 @@ export class CityScene implements Place {
     for (let i = 0; i < this.owner.length; i++) this.info.setY(i, this.glow(i))
     this.info.needsUpdate = true
   }
-  park(i: number | null) {
-    this.train.visible = i !== null
-    if (i === null) return
-    const p = this.at[i]
-    this.train.position.copy(p)
-    this.train.rotation.y = this.o.portrait ? Math.PI : Math.PI / 2
-  }
-  /** The train leaves for another stop. */
-  drive(from: number, to: number, ms: number, end: () => void) {
+  /** Points of the track between two stops. Without a track the train goes straight. */
+  private between(from: number, to: number) {
     const r = this.rails.find((x) => (x.rail.a === from && x.rail.b === to) || (x.rail.a === to && x.rail.b === from))
     const path = r ? r.path.getSpacedPoints(60) : [this.at[from], this.at[to]].map((p) => p.clone())
     if (r && r.rail.a !== from) path.reverse()
+    return path
+  }
+  private survey(p: THREE.Vector3[]) {
+    const s = [0]
+    for (let i = 1; i < p.length; i++) s.push(s[i - 1] + p[i].distanceTo(p[i - 1]))
+    this.way = { p, s }
+    return s.at(-1)!
+  }
+  /** Lays every carriage on the rails, the first one `x` from their beginning. */
+  private roll(x: number) {
+    const { p, s } = this.way
+    const k = this.train.scale.x
+    const at = (d: number, out: THREE.Vector3) => {
+      const c = Math.max(0, d)
+      let i = 1
+      while (i < s.length - 1 && s[i] < c) i++
+      out.lerpVectors(p[i - 1], p[i], (c - s[i - 1]) / (s[i] - s[i - 1] || 1))
+      // Behind the first point the track goes on straight.
+      if (d < 0) out.addScaledVector(this.seen.subVectors(p[1], p[0]).normalize(), d)
+      return out
+    }
+    for (const c of this.train.children) {
+      const back = c.userData.back as number
+      const head = at(x - (back - 0.2) * k, new THREE.Vector3())
+      const tail = at(x - (back + 0.2) * k, new THREE.Vector3())
+      c.position.copy(head).add(tail).multiplyScalar(0.5 / k)
+      c.position.y += 0.14
+      c.rotation.y = Math.atan2(head.x - tail.x, head.z - tail.z)
+    }
+  }
+  /** The map asks for this with every change on the screen, so a train which is on its way must not listen. */
+  park(i: number | null, from: number | null = null) {
+    if (this.trip) return
+    this.train.visible = i !== null
+    if (i === null) return
+    const p = this.at[i]
+    const side = this.o.portrait ? new THREE.Vector3(0, 0, 4) : new THREE.Vector3(-4, 0, 0)
+    this.roll(this.survey(from === null ? [p.clone().add(side), p.clone()] : this.between(from, i)))
+  }
+  /** The train leaves for another stop. The last carriages are still on the track by which it came. */
+  drive(from: number, to: number, ms: number, end: () => void) {
+    const before = this.way.p.at(-1)?.distanceToSquared(this.at[from]) ? [] : this.way.p.slice(0, -1)
+    const start = before.length ? this.way.s.at(-1)! : 0
+    this.survey([...before, ...this.between(from, to)])
     this.train.visible = true
-    this.trip = { path, t: 0, d: ms / 1000, end }
+    this.trip = { t: 0, d: ms / 1000, from: start, end }
   }
   pin(el: HTMLElement, i: number, dy = 0) {
     return this.pins.add(el, () => this.at[i] ?? null, dy, { role: 'stop' })
@@ -523,13 +561,7 @@ export class CityScene implements Place {
     if (trip) {
       trip.t += dt
       const k = ease(Math.min(1, trip.t / trip.d))
-      const n = trip.path.length - 1
-      const x = k * n
-      const i = Math.min(n - 1, Math.floor(x))
-      this.train.position.lerpVectors(trip.path[i], trip.path[i + 1], x - i)
-      const a = trip.path[Math.max(0, i - 1)]
-      const b = trip.path[Math.min(n, i + 2)]
-      if (a.distanceToSquared(b) > 1e-6) this.train.rotation.y = Math.atan2(b.x - a.x, b.z - a.z)
+      this.roll(trip.from + k * (this.way.s.at(-1)! - trip.from))
       if (trip.t >= trip.d) {
         this.trip = undefined
         trip.end()

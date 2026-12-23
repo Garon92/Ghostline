@@ -622,7 +622,7 @@ export function Modal({
             onClose()
           }
           if (e.key !== 'Tab') return
-          const list = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input,[tabindex="0"]')]
+          const list = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not([hidden]),textarea,[tabindex="0"]')]
           if (!list.length) return
           const at = list.indexOf(document.activeElement as HTMLElement)
           if (e.shiftKey ? at <= 0 : at === list.length - 1) {

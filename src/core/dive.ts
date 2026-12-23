@@ -1,3 +1,4 @@
+import { KEYS } from './net.ts'
 import { CARDS, ICE, MODS, POWERS, RULES, TUNE } from './registry.ts'
 import { rng, roll, shuffle } from './rng.ts'
 import type {
@@ -132,6 +133,9 @@ export function gain(d: Dive, n: number) {
   d.takty += n
   emit(d, { e: 'takty', n })
 }
+/** There is always somebody who buys a clean identity: dollars for every percent which has nothing to wash off. */
+export const SPARE = 2
+export const spare = (stopa: number, n: number) => Math.max(0, n - stopa) * SPARE
 export function cool(d: Dive, n: number) {
   const before = d.stopa
   d.stopa = Math.max(0, d.stopa - n)
@@ -278,6 +282,12 @@ function call(d: Dive, i: number) {
   // On a closed line somebody small comes along.
   if (d.hard >= 8) announce(d, d.act < 3 ? 'ulomek' : 'ohar')
 }
+/** The next messenger sets out through the way in. */
+function dispatch(d: Dive) {
+  if (d.next.some((x) => x.k === 'posel') || d.ice.some((i) => i.k === 'posel')) return
+  d.next.push({ k: 'posel', node: 0, t: d.turn })
+  emit(d, { e: 'call', node: 0, k: 'posel' })
+}
 function announce(d: Dive, k: string) {
   const map = reach(d, d.pos)
   const far = (n: NetNode) => (map[n.id] < 0 ? 9 : Math.abs(map[n.id] - 2))
@@ -296,8 +306,10 @@ function arrive(d: Dive) {
   for (const x of d.next.slice()) {
     if (d.result) return
     if (x.t >= d.turn) continue
-    d.next.splice(d.next.indexOf(x), 1)
     const y = decoyAt(d, x.node)
+    // A messenger has time. Somebody in the doorway only makes him wait.
+    if (x.k === 'posel' && (d.pos === x.node || y || iceAt(d, x.node))) continue
+    d.next.splice(d.next.indexOf(x), 1)
     if (d.pos === x.node || y) {
       emit(d, { e: 'stop', node: x.node })
       const prop = d.mods.includes('v_vydreva2') ? 2 : d.mods.includes('v_vydreva') ? 1 : 0
@@ -313,7 +325,7 @@ function arrive(d: Dive) {
 
 // ---------------------------------------------------------------- people
 
-export const GUEST_HP = [16, 24, 34]
+export const GUEST_HP = [24, 30, 38]
 export const guest = (d: Dive) => d.decoys.find((x) => x.guest)
 /** The sleeper gets up and from now on keeps one node behind the player. */
 function wake(d: Dive, n: NetNode) {
@@ -370,7 +382,7 @@ export function spawn(d: Dive, k: string, at: number, extra = false): Ice {
   const def = ICE[k]
   const extraHp =
     def.rank === 'boss' ? (d.hard >= 6 ? 1.1 : 1) : !def.rank && d.hard >= 7 ? 1.08 : 1
-  const hp = Math.round(def.hp[d.act - 1] * extraHp * (1 + d.loop * 0.3) * (def.rank === 'boss' ? TUNE.bossHp : TUNE.hp)[d.act - 1] * (def.rank === 'elita' ? TUNE.hackerHp : 1))
+  const hp = Math.round(def.hp[d.act - 1] * extraHp * (d.grow ?? 1) * (1 + d.loop * 0.3) * (def.rank === 'boss' ? TUNE.bossHp : TUNE.hp)[d.act - 1] * (def.rank === 'elita' ? TUNE.hackerHp : 1))
   const i: Ice = {
     uid: ++d.uid,
     k,
@@ -440,6 +452,10 @@ function kill(d: Dive, i: Ice) {
   }
   ICE[i.k].die?.(d, i)
   each(d, 'kill', (h, n) => h.kill!(d, n, i))
+  if (d.goal.k === 'posel' && i.k === 'posel' && !complete(d)) {
+    progress(d, d.nodes[i.node])
+    if (!complete(d)) dispatch(d)
+  }
   if (d.goal.k === 'boss' && ICE[i.k].rank === 'boss') {
     d.goal.done = d.goal.need
     emit(d, { e: 'goal', done: d.goal.done, need: d.goal.need })
@@ -733,6 +749,19 @@ function perform(d: Dive, i: Ice, it: Intent) {
       }
       break
     }
+    case 'run': {
+      if (!free(d, it.to) || decoyAt(d, it.to) || linkBetween(d, i.node, it.to) < 0 || d.links[linkBetween(d, i.node, it.to)].cut) break
+      const from = i.node
+      i.node = it.to
+      emit(d, { e: 'move', uid: i.uid, path: [from, it.to] })
+      snap(d, i)
+      if (!d.ice.includes(i) || d.nodes[i.node].k !== 'vychod') break
+      d.ice.splice(d.ice.indexOf(i), 1)
+      emit(d, { e: 'away', uid: i.uid, node: i.node })
+      raise(d, 2)
+      dispatch(d)
+      break
+    }
     case 'charge':
     case 'none':
       break
@@ -902,6 +931,8 @@ export interface Setup {
   hard?: number
   /** Lines ridden past the last lamp. */
   loop?: number
+  /** How much ICE has grown along the line. */
+  grow?: number
   boss?: string
   goal: Goal
   guest?: string
@@ -967,6 +998,7 @@ export function newDive(s: Setup): Dive {
     boss: s.boss ?? '',
     hard: s.hard ?? 0,
     loop: s.loop ?? 0,
+    grow: s.grow ?? 1,
     out: null,
   }
   d.nodes[0].seen = true
@@ -1118,22 +1150,93 @@ function progress(d: Dive, n: NetNode) {
   if (d.goal.k === 'prenos' && d.goal.done < d.goal.need) call(d, d.goal.done - 1)
   if (d.goal.done >= d.goal.need && n.k === 'jadro') n.done = true
 }
+/** The core waits for its keys. */
+export const locked = (d: Dive) => d.goal.k === 'klice' && d.goal.done < KEYS
+/** There is something to download from this node, and nobody stands on it. */
+export const ready = (d: Dive, n: NetNode) =>
+  !n.done && n.need > 0 && !iceAt(d, n.id) && !(n.k === 'jadro' && (locked(d) || (d.goal.k !== 'jadro' && d.goal.k !== 'klice')))
 /** Where the player can download from: here, or next door with a magnet. */
 export function source(d: Dive): NetNode | null {
   const here = d.nodes[d.pos]
-  const ready = (n: NetNode) =>
-    !n.done &&
-    n.need > 0 &&
-    !iceAt(d, n.id) &&
-    !(n.k === 'jadro' && d.goal.k !== 'jadro')
-  if (ready(here)) return here
+  if (ready(d, here)) return here
   if (d.mods.includes('magnet'))
     for (const m of around(d, d.pos, true)) {
       const n = d.nodes[m]
-      if (ready(n) && n.k !== 'jadro') return n
+      if (ready(d, n) && n.k !== 'jadro') return n
     }
   return null
 }
+
+// ---------------------------------------------------------------- an empty network
+
+/** Free steps to another node while nobody is watching, around the sensors where that is possible. */
+export function stroll(d: Dive, to: number): number[] {
+  if (!calm(d) || d.result || d.ask.length) return []
+  const far = d.nodes.map(() => Infinity)
+  const back: number[] = []
+  far[d.pos] = 0
+  const open = new Set(d.nodes.map((n) => n.id))
+  while (open.size) {
+    const n = [...open].reduce((a, b) => (far[b] < far[a] ? b : a))
+    open.delete(n)
+    if (n === to || far[n] === Infinity) break
+    for (const m of around(d, n, true)) {
+      const v = far[n] + 1 + (d.nodes[m].k === 'senzor' && !d.p.neviditelnost ? 50 : 0)
+      if (v < far[m]) [far[m], back[m]] = [v, n]
+    }
+  }
+  if (far[to] === Infinity || to === d.pos) return []
+  const path = [to]
+  while (back[path[0]] !== d.pos) path.unshift(back[path[0]])
+  return path
+}
+export function walkTo(d: Dive, to: number): string | null {
+  const path = stroll(d, to)
+  if (!path.length) return 'Tam se teď dojít nedá.'
+  for (const n of path) {
+    const problem = jump(d, n)
+    if (problem) return problem
+    // Something on the way may have changed everything.
+    if (!calm(d) || d.result) break
+  }
+  return null
+}
+/** What can be picked up in an empty network with the takts of this turn, the goal first. */
+export function haul(d: Dive): { to: number[]; cost: number } {
+  const out = { to: [] as number[], cost: 0 }
+  if (!calm(d) || d.result || d.ask.length) return out
+  const x = clone(d)
+  while (x.takty >= workCost(x)) {
+    // Only what the goal needs is worth waking a sensor for.
+    const far = (n: NetNode) => {
+      if (n.id === x.pos) return serves(x, n) ? 0 : 40
+      const path = stroll(x, n.id)
+      const loud = path.some((m) => x.nodes[m].k === 'senzor' && !x.p.neviditelnost)
+      return !path.length || (loud && !serves(x, n)) ? Infinity : path.length + (serves(x, n) ? 0 : 40)
+    }
+    const list = x.nodes.filter((n) => ready(x, n) && far(n) < Infinity)
+    if (!list.length) break
+    const n = list.reduce((a, b) => (far(b) < far(a) ? b : a))
+    const before = x.takty
+    if ((n.id !== x.pos && walkTo(x, n.id)) || work(x)) break
+    out.to.push(n.id)
+    out.cost += before - x.takty
+    if (!calm(x)) break
+  }
+  return out
+}
+/** It brings the goal of the dive closer. */
+const serves = (d: Dive, n: NetNode) => !complete(d) && (n.k === 'jadro' || n.k === 'klic' || n.k === 'spac' || (n.k === 'zaznam' && d.goal.k === 'vymaz'))
+export function collect(d: Dive): string | null {
+  const { to } = haul(d)
+  if (!to.length) return 'Není co sebrat.'
+  for (const n of to) {
+    const problem = (n === d.pos ? null : walkTo(d, n)) ?? work(d)
+    if (problem) return problem
+  }
+  return null
+}
+
 export function workCost(d: Dive) {
   return d.mods.includes('klic404') && !d.mem.klic404 ? 0 : 1
 }
@@ -1151,23 +1254,28 @@ export function work(d: Dive): string | null {
   extract(d, n)
   return null
 }
+/** What a data store pays out. */
+export const coins = (d: Dive, n: NetNode) => Math.round(n.value * (d.mods.includes('mince') ? 1.5 : 1))
 /** One unit of download work. */
 export function extract(d: Dive, n: NetNode) {
   n.need--
   d.now.stazeno++
   emit(d, { e: 'work', node: n.id, left: n.need })
-  if (n.k === 'jadro') progress(d, n)
+  if (n.k === 'jadro' || n.k === 'klic') progress(d, n)
   if (n.need > 0) return
   n.done = true
   if (n.k === 'spac') wake(d, n)
   else if (n.k === 'data') {
-    const v = Math.round(n.value * (d.mods.includes('mince') ? 1.5 : 1))
+    const v = coins(d, n)
     d.loot.money += v
     emit(d, { e: 'loot', node: n.id, k: n.k, n: v })
   } else if (n.k === 'cistic') {
+    const sold = spare(d.stopa, n.value)
+    d.loot.money += sold
     cool(d, n.value)
-    emit(d, { e: 'loot', node: n.id, k: n.k, n: n.value })
-  } else if (n.k === 'zaznam') {
+    emit(d, { e: 'loot', node: n.id, k: n.k, n: sold })
+  } else if (n.k === 'klic') emit(d, { e: 'loot', node: n.id, k: n.k, n: 1 })
+  else if (n.k === 'zaznam') {
     if (d.goal.k === 'vymaz') progress(d, n)
     else d.loot.memories += n.value
     emit(d, { e: 'loot', node: n.id, k: n.k, n: n.value })
@@ -1275,6 +1383,8 @@ export interface Forecast {
   /** A module would step in instead of the end. */
   saved: boolean
   by: Record<number, number>
+  /** What the one who walks behind the player is left with. Zero means that they are lost. */
+  guest?: number
 }
 /** The exact outcome of ending the turn, optionally from another node. Intents are
  * fixed in advance, so the promise shown to the player always holds. */
@@ -1282,7 +1392,8 @@ export function forecast(d: Dive, at = d.pos): Forecast {
   const c = clone(d)
   const before = c.stopa
   c.ask = []
-  if (at !== d.pos && jump(c, at)) c.pos = at
+  if (at !== d.pos && (calm(c) ? walkTo(c, at) : jump(c, at))) c.pos = at
+  const follower = guest(c)
   c.tally = {}
   closing(c)
   if (!c.result) {
@@ -1291,6 +1402,7 @@ export function forecast(d: Dive, at = d.pos): Forecast {
   }
   if (!c.result) arrive(c)
   return {
+    guest: follower && (guest(c)?.hp ?? 0),
     n: c.stopa - before,
     caught: c.result === 'odhalen',
     saved: !d.mem.matrika && !!c.mem.matrika,

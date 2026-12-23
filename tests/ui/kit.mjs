@@ -20,9 +20,10 @@ export async function launch(scenes = false) {
   const browser = await engines[engine].launch(engine === 'chromium' ? { channel: process.env.BROWSER_CHANNEL || undefined, args } : { executablePath: process.env.BROWSER_PATH || undefined })
   return {
     browser,
-    /** A clean window with its own storage. Anything the page complains about ends up in `errors`. */
-    async window({ size = [1440, 860], state, query = '', touch = false, moving = false } = {}) {
-      const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch, ...(engine !== 'firefox' && { isMobile: touch }), reducedMotion: moving ? 'no-preference' : 'reduce' })
+    /** A clean window with its own storage. Anything the page complains about ends up in `errors`. Only the test of offline
+        play lets the game settle on the device, everywhere else every request has to reach the server. */
+    async window({ size = [1440, 860], state, query = '', touch = false, moving = false, at = base, settle = false } = {}) {
+      const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: touch, ...(engine !== 'firefox' && { isMobile: touch }), reducedMotion: moving ? 'no-preference' : 'reduce', serviceWorkers: settle ? 'allow' : 'block' })
       context.setDefaultTimeout(patience)
       const page = await context.newPage()
       const errors = []
@@ -32,7 +33,7 @@ export async function launch(scenes = false) {
       // A page on its way out cancels the code it was still loading, and some browsers call that an error.
       page.on('framenavigated', () => errors.splice(0, errors.length, ...errors.filter((e) => !/import/i.test(e))))
       if (state) await page.addInitScript(([key, text]) => void (localStorage.getItem(key) ?? localStorage.setItem(key, text)), [KEY, JSON.stringify(state)])
-      await page.goto(base + query, { waitUntil: 'domcontentloaded' })
+      await page.goto(at + query, { waitUntil: 'domcontentloaded' })
       await page.locator('.app').waitFor()
       return { context, page, errors }
     },

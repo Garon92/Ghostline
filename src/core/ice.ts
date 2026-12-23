@@ -5,7 +5,7 @@ import type { Dive, Ice, IceDef, Intent } from './types.ts'
 
 type Three = [number, number, number]
 const by = (d: Dive, a: Three) => a[d.act - 1]
-const hurts = (d: Dive, a: Three) => Math.round(by(d, a) * (d.boss ? TUNE.bossDmg : TUNE.dmg)[d.act - 1])
+const hurts = (d: Dive, a: Three) => Math.round(by(d, a) * (d.boss ? TUNE.bossDmg : TUNE.dmg)[d.act - 1] * (d.grow ?? 1))
 /** Fixed cycles keep every opponent learnable. */
 function beat(i: Ice, n: number) {
   const k = i.mem.n ?? 0
@@ -32,6 +32,17 @@ function gate(d: Dive): number {
     .filter((n) => map[n] >= 0 && map[n] < map[d.pos])
     .sort((a, b) => map[a] - map[b] || a - b)[0]
   return next === undefined ? -1 : linkBetween(d, d.pos, next)
+}
+/** The next node on the way out, around the player where that is no longer. −1 while the way is blocked. */
+export function route(d: Dive, i: Ice): number {
+  const exit = d.nodes.find((n) => n.k === 'vychod')
+  if (!exit) return -1
+  const map = reach(d, exit.id)
+  const near = around(d, d.pos)
+  const spots = around(d, i.node)
+    .filter((n) => map[n] >= 0 && map[n] < map[i.node] && free(d, n) && !decoyAt(d, n))
+    .sort((a, b) => map[a] - map[b] || Number(near.includes(a)) - Number(near.includes(b)) || a - b)
+  return spots[0] ?? -1
 }
 /** A free node beside the player, preferably on the far side. */
 function beside(d: Dive, i: Ice): number {
@@ -89,7 +100,7 @@ const ice: Record<string, IceDef> = {
     plan: (d, i) =>
       beat(i, 2) < 1
         ? wait('Napřahuje se')
-        : { t: 'mark', nodes: zoneAround(d, d.pos), dmg: hurts(d, [27, 45, 70]) },
+        : { t: 'mark', nodes: zoneAround(d, d.pos), dmg: hurts(d, [21, 43, 68]) },
   },
   pavouk: {
     name: 'Pavouk',
@@ -112,6 +123,16 @@ const ice: Record<string, IceDef> = {
       beat(i, 2) === 0 && d.ice.filter((x) => x.k === 'ulomek').length < 3
         ? { t: 'spawn', kind: 'ulomek', n: 1 }
         : hit(d, 1, [6, 10, 18]),
+  },
+  posel: {
+    name: 'Posel',
+    desc: 'O tebe se nestará. Každý tah popojde o uzel k východu. Když mu zastoupíš cestu, čeká. Když doběhne, poplach stoupne o 2 a vstupem přijde další.',
+    hp: [22, 38, 62],
+    icon: 'Package',
+    plan: (d, i) => {
+      const to = route(d, i)
+      return to < 0 ? wait('Čeká, až se uvolní cesta') : { t: 'run', to }
+    },
   },
   ulomek: {
     name: 'Úlomek',
@@ -201,7 +222,8 @@ const ice: Record<string, IceDef> = {
     plan: (d, i) => {
       const map = reach(d, i.node, false, true)
       const goal = d.nodes
-        .filter((n) => (n.k === 'data' || n.k === 'zaznam') && !n.done && n.need > 0 && map[n.id] >= 0)
+        // What the player has come for stays where it is.
+        .filter((n) => (n.k === 'data' || (n.k === 'zaznam' && d.goal.k !== 'vymaz')) && !n.done && n.need > 0 && map[n.id] >= 0)
         .filter((n) => free(d, n.id) || n.id === i.node)
         .sort((a, b) => map[a.id] - map[b.id])[0]
       if (goal && beat(i, 2) === 1) return { t: 'grab', node: goal.id, steps: 3 }

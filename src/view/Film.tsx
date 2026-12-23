@@ -60,7 +60,9 @@ export function changing(run: Run, move: () => void): Film | undefined {
   return { k: 'change', act: run.act, from: act, foe, trace: [stopa, run.stopa], luggage }
 }
 export function FilmLayer({ film }: { film: Film }) {
-  const fast = game.save.settings.speed === 2 ? 0.72 : 1
+  const first = film.k === 'arrive' && !!film.first
+  // The first arrival of all takes its time, there are two sentences to read.
+  const fast = first ? 1.9 : game.save.settings.speed === 2 ? 0.72 : 1
   useEffect(() => {
     cue(film.k === 'arrive' ? 'arrive' : film.k === 'boss' ? 'gong' : film.k === 'change' ? 'change' : 'ride')
     const t = setTimeout(cut, LONG[film.k] * fast * 1000)
@@ -80,6 +82,12 @@ export function FilmLayer({ film }: { film: Film }) {
   return (
     <div className={'film ' + film.k} style={{ '--line': line.color, '--t': fast + 's' } as React.CSSProperties} onClick={(e) => !twice(e) && cut()} role="img" aria-label={titleOf(film)}>
       {film.k === 'arrive' && <Arrival />}
+      {first && (
+        <div className="film-first">
+          <p>Je 3:00. Už devět let je 3:00.</p>
+          <p>Vlak, který není na žádné mapě, dnes zastavil kvůli tobě.</p>
+        </div>
+      )}
       {film.k === 'ride' && <Ride film={film} art={line.art} />}
       {film.k === 'boss' && <Boss k={film.key} art={line.art} />}
       {film.k === 'change' && <Change film={film} pace={fast} />}

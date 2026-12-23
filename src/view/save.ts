@@ -20,6 +20,8 @@ export interface Save {
   settings: Settings
 }
 export const KEY = 'ghostline.v6'
+/** The game which had to make room for another one. */
+export const BEFORE = KEY + '.predtim'
 const freshSettings = (): Settings => ({
   sound: true,
   mix: { ...standard },

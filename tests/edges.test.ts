@@ -16,11 +16,13 @@ import {
   iceBy,
   jump,
   jumps,
+  known,
   leave,
   misfit,
   newDive,
   play,
   reach,
+  rewind,
   skim,
   source,
   spawn,
@@ -101,6 +103,33 @@ test('A question always has an answer, also when several programs ask at once', 
   stuck.ask = [{ act: 'kopie', from: 'used', n: 1 } as Dive['ask'][0]]
   skim(stuck)
   assert.equal(stuck.ask.length, 0)
+})
+test('A move taken back never happened, and nothing which the pile has shown can be taken back', () => {
+  const plainly = (d: Dive) => JSON.parse(JSON.stringify({ ...d, out: null, tally: undefined }))
+  let [back, shown] = [0, 0]
+  for (let i = 1; i <= 120; i++) {
+    const r = rng(i * 131)
+    const who = WHO[i % 4]
+    const deck = Array.from({ length: 14 }, (_, id) => card(id + 1, pick(r, own(who)), roll(r, 2)))
+    const d = board(i, { who, deck, mods: i % 3 ? [] : ['kazetak', 'magnet', 'pokoj31'] })
+    let before: Dive | undefined
+    fumble(d, r, 60, () => {
+      if (before && known(before, d)) {
+        back++
+        const again = clone(d)
+        rewind(again, before)
+        assert.deepEqual(plainly(again), plainly(before))
+        assert.deepEqual(forecast(again), forecast(before))
+        // Going back must not tie the two states together.
+        if (again.ice[0]) again.ice[0].hp = -7
+        assert.ok(!before.ice.some((x) => x.hp === -7))
+      } else if (before) shown++
+      // The hand grows only by programs which nobody had to look for.
+      if (before && known(before, d)) assert.ok(d.hand.every((c) => !before!.draw.some((x) => x.id === c.id)))
+      before = clone(d)
+    })
+  }
+  assert.ok(back > 800 && shown > 300, `${back} moves back, ${shown} for good`)
 })
 test('Both halves of every weld have something to do', { timeout: 60_000 }, () => {
   const calls: string[] = []
