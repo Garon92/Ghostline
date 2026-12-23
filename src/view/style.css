@@ -6461,7 +6461,7 @@ input[type='range']::-moz-range-thumb {
   }
   /* In a dive everything finds a place of its own: who and when, how much, and what for. */
   .dive-top:not(.ride-top) {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
   .press,
   .dive-top:not(.ride-top) .dive-side {
@@ -7291,6 +7291,9 @@ input[type='range']::-moz-range-thumb {
   .dive-side .ask {
     display: none;
   }
+  .dive-top:not(.ride-top) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
 }
 
 /* ------------------------------------------------ a phone held sideways */
@@ -7366,6 +7369,19 @@ input[type='range']::-moz-range-thumb {
   .dive-top .gauge {
     grid-area: auto;
     height: 40px;
+  }
+  /* Both lines have to fit above the modules. */
+  .sign {
+    height: 40px;
+    padding-block: 3px;
+  }
+  .sign b {
+    font-size: 17px;
+    line-height: 1.05;
+  }
+  .sign small {
+    font-size: 11px;
+    line-height: 1.15;
   }
   .dive-top:not(.ride-top) {
     grid-template-columns: auto minmax(200px, 1fr) auto;

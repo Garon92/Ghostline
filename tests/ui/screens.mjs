@@ -150,7 +150,7 @@ for (const [w, h] of sizes) {
 const widths = [360, 375, 390, 430, 431, 520, 568, 667, 720, 761, 844, 900, 961, 1024, 1081, 1100, 1180, 1261, 1300, 1440, 1600]
 const signs = districts.map((d) => [d.name, core.RULES[d.rule]?.name ?? ''])
 for (const name of ['hacker', 'mapa-plna'])
-  if (!process.env.SIZES && (!only || only.includes('lista')))
+  if (only ? only.includes('lista') : !process.env.SIZES)
     await check(`The bar on top at every width, ${name}`, async () => {
       const { page, errors, context } = await window({ size: [1440, 800], state: scenes[name].state(), query: '?gfx=0' })
       await scenes[name].go(page)
