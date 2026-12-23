@@ -517,7 +517,7 @@ export function DiveScreen() {
       const end = box.querySelector('.btn.end')!.getBoundingClientRect()
       const corner = low ? { left: end.left, top: end.top - 50 } : undefined
       const inset: Inset = portrait
-        ? { top: Math.max(top + 58, belt + 40) + (d.boss ? 88 : big * 44) + radio * (innerWidth <= 760 ? 104 : 150), bottom: bottom + (innerHeight < 700 ? 44 : 58), left: 8, right: 8, roof: Math.max(roof, belt + 2), floor }
+        ? { top: Math.max(top + 58, belt + 40) + (d.boss ? 88 : big * 44) + radio * (innerWidth <= 760 ? 104 : 150), bottom: bottom + (innerHeight < 700 ? 52 : 58), left: 8, right: 8, roof: Math.max(roof, belt + 2), floor }
         : { roof, floor, corner, top: top + (low ? 46 : 56) + big * 18, bottom: bottom + (low ? 20 : 26), left: (wide ? 40 : 20) + radio * (wide ? 300 : low ? 250 : 0), right: wide ? 90 : 50 }
       net.setInset(inset)
     }

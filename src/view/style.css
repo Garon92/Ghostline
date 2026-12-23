@@ -7729,6 +7729,10 @@ input[type='range']::-moz-range-thumb {
 }
 /* A phone with the bars of a browser: the rows of the map are close together. */
 @media (max-width: 760px) and (max-height: 700px) and (min-height: 481px) {
+  /* The rows of a network lie close together here. */
+  .portrait .spot {
+    height: 56px;
+  }
   /* The nodes stand close together here, so what they carry is small and near. */
   .spot-tags {
     top: 13px;
@@ -7950,6 +7954,14 @@ input[type='range']::-moz-range-thumb {
   }
   .dive-top:not(.ride-top) {
     grid-template-columns: auto minmax(200px, 1fr) auto;
+  }
+  /* A core on the last line has six parts. */
+  .pips {
+    gap: 2px;
+  }
+  .pips i {
+    width: 8px;
+    height: 8px;
   }
   .press,
   .dive-top:not(.ride-top) .dive-side {
@@ -8382,6 +8394,9 @@ input[type='range']::-moz-range-thumb {
   /* Words need the place more than the face. */
   .stop-card:has(.stop-info) .stop-who {
     display: none;
+  }
+  .dive-top:not(.ride-top) {
+    grid-template-columns: auto minmax(184px, 1fr) auto;
   }
   .dive-right .btn {
     font-size: 16px;

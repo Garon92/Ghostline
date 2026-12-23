@@ -117,7 +117,8 @@ const restless = (page) =>
       }
       const r = el.getBoundingClientRect()
       const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-      if (!el.contains(top)) out.add(`${name(el)} in focus gets covered by ${top?.className}`)
+      // The node nearest to the finger counts, so their edges may lie over each other.
+      if (!el.contains(top) && !(el.matches('.spot') && top?.matches('.spot'))) out.add(`${name(el)} in focus gets covered by ${top?.className}`)
     }
     document.activeElement?.blur()
     return [...out]
@@ -149,6 +150,8 @@ for (const [w, h] of sizes) {
 // The bar on top has a different arrangement for several widths, so it is tried with every district between them.
 const widths = [360, 375, 390, 430, 431, 520, 568, 667, 720, 761, 844, 900, 961, 1024, 1081, 1100, 1180, 1261, 1300, 1440, 1600]
 const signs = districts.map((d) => [d.name, core.RULES[d.rule]?.name ?? ''])
+/** What the goal says and how many marks stand beside it, on the last line there are the most of them. */
+const goals = [['Vytěž jádro', 6], ['Seber klíče', 6], ...['vymaz', 'prenos', 'pasazer', 'posel'].map((k) => [core.goalText[k].name, k === 'vymaz' || k === 'prenos' ? 3 : 2]), ['Zpátky ke vstupu', 2]]
 for (const name of ['hacker', 'mapa-plna'])
   if (only ? only.includes('lista') : !process.env.SIZES)
     await check(`The bar on top at every width, ${name}`, async () => {
@@ -158,24 +161,36 @@ for (const name of ['hacker', 'mapa-plna'])
       const out = []
       for (const size of widths.flatMap((w) => (w > 560 && w < 950 ? [[w, 0.5 * w], [w, 900]] : [[w, 800]]))) {
         await page.setViewportSize({ width: size[0], height: Math.round(size[1]) })
-        await page.waitForTimeout(80)
-        const problems = await page.evaluate((signs) => {
+        const look = () => page.evaluate(([signs, goals]) => {
           const out = new Set()
           const parts = [...document.querySelectorAll('.sign, .dive-top .gauge, .dive-side > *, .belt .rack > *, .belt .script')].filter((el) => el.offsetWidth)
           const [title, rule] = ['.sign b', '.sign .rule'].map((q) => document.querySelector(q))
-          for (const [district, law] of rule ? signs : [[title.textContent]]) {
+          const [step, pips] = ['.goal > span:not(.pips)', '.goal .pips'].map((q) => document.querySelector(q))
+          const words = signs.toSorted((a, b) => b[0].length - a[0].length)
+          for (const [district, law, goal, n] of rule ? [...signs, ...(pips ? goals.flatMap((g) => words.slice(0, 6).map((s) => [...s, ...g])) : [])] : [[title.textContent]]) {
             title.textContent = district
             if (rule) rule.lastChild.textContent = law
+            if (goal) {
+              step.textContent = goal
+              pips.replaceChildren(...Array.from({ length: n }, () => document.createElement('i')))
+            }
             if (title.scrollWidth > title.clientWidth + 1) out.add(`"${district}" is cut`)
             const boxes = parts.map((el) => [el, el.getBoundingClientRect()])
             for (const [i, [el, a]] of boxes.entries()) {
-              if (a.left < -1 || a.right > innerWidth + 1) out.add(`${el.className} leaves the window with "${district}"`)
+              if (a.left < -1 || a.right > innerWidth + 1) out.add(`${el.className} leaves the window by ${Math.round(a.right - innerWidth)} px with "${district}"${goal ? ` and "${goal}"` : ''}`)
               for (const [other, b] of boxes.slice(i + 1))
-                if (!(el.closest('.rack') && other.closest('.rack')) && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.add(`${el.className} meets ${other.className} with "${district}"`)
+                if (!(el.closest('.rack') && other.closest('.rack')) && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.add(`${el.className} meets ${other.className} with "${district}"${goal ? ` and "${goal}"` : ''}`)
             }
           }
           return [...out]
-        }, signs)
+        }, [signs, goals])
+        // Everything finds its new place within a few frames, a busy machine needs more time for them.
+        await page.waitForTimeout(80)
+        let problems = await look()
+        if (problems.length) {
+          await page.waitForTimeout(400)
+          problems = await look()
+        }
         if (problems.length) out.push(`${size.join('×')}: ${problems.slice(0, 3).join(', ')}${problems.length > 3 ? ` and ${problems.length - 3} more` : ''}`)
       }
       assert.deepEqual(out, [])

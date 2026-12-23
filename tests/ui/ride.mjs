@@ -13,6 +13,7 @@ const who = process.env.WHO ?? 'zero'
 const size = (process.env.SIZE ?? '1440x860').split('x').map(Number)
 const { browser, window } = await launch(Boolean(process.env.GFX))
 const began = Date.now()
+let backs = 0
 const plain = (d) => JSON.parse(JSON.stringify({ ...d, out: null }))
 /** Names of the places where two states differ, for a readable failure. */
 function differences(a, b, path = '') {
@@ -44,6 +45,7 @@ async function choose(page, dive) {
 async function play(page, first) {
   let compared = 0
   let state = first
+  let taken = ''
   for (let guard = 0; guard < 260; guard++) {
     if (Date.now() - began > budget) return compared
     const { run } = state
@@ -112,6 +114,22 @@ async function play(page, first) {
         throw new Error(`the page and the engine disagree after ${move?.tag ?? 'the end of a turn'} ${said}\n  ${wrong.slice(0, 6).join('\n  ')}`)
       }
       compared++
+      // Every now and then a move is taken back, in the middle of its animation, and then made once more.
+      const mark = `${d.turn}:${d.takty}:${d.hand.length}:${d.pos}`
+      if (move && compared % 4 === 1 && mark !== taken && !copy.result && core.known(d, copy)) {
+        taken = mark
+        await page.keyboard.press('z')
+        let left = []
+        for (const end = Date.now() + 6000; ; ) {
+          state = await read(page)
+          left = differences(plain(state.run.dive), plain(d))
+          if (!left.length && state.run.scripts.join() !== run.scripts.join()) left = ['scripts ' + state.run.scripts]
+          if (!left.length || Date.now() > end) break
+        }
+        if (left.length) throw new Error(`taking back ${move.tag} leaves something behind\n  ${left.slice(0, 6).join('\n  ')}`)
+        backs++
+        continue
+      }
       // The digits sit on falling leaves, each on its own. What they settle on has to be the truth.
       const { stopa, result } = state.run.dive
       if (!result)
@@ -159,7 +177,7 @@ for (const seed of seeds)
           break
         }
         case 'ponor':
-          console.log(`  line ${run.act}, ${run.dive.boss || run.map[run.at].k}: ${await play(page, state)} moves agreed`)
+          console.log(`  line ${run.act}, ${run.dive.boss || run.map[run.at].k}: ${await play(page, state)} moves agreed, ${backs} taken back so far`)
           break
         case 'odmena': {
           if (run.reward.scripts.length && run.scripts.length < R.slots(run)) await press(page, '.stop-screen [data-script]')
