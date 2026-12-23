@@ -1,6 +1,21 @@
 # Ilustrace Ghostline
 
-Ilustrace vznikly pro hru Ghostline pomocí vestavěného nástroje ImageGen. Soubory ve formátu WebP používají původní rozlišení. Níže jsou přesná zadání pro generování.
+Hra má dva druhy obrázků. Panoramata města a portréty vznikly pomocí vestavěného nástroje ImageGen, jejich přesná zadání jsou níže a soubory WebP mají původní rozlišení. Všechny věci ve hře, tedy obrázky programů, ICE, postavy v síti, vlak a zařízení zastávek, kreslí vlastní program.
+
+## Programy, ICE a věci na zastávkách
+
+Každá věc je krátká scéna poskládaná z matematických tvarů a materiálů v [tools/art](../tools/art). Sledování paprsků ji nasvítí v Chromu na grafické kartě. Barvu světel u programů určuje jejich druh a postava, které patří, takže se útoky, triky a procesy poznají i bez čtení.
+
+| Příkaz | Co nakreslí |
+| --- | --- |
+| `node --experimental-strip-types tools/art/draw.mjs programs` | 119 obrázků programů do `public/art/p` |
+| `node --experimental-strip-types tools/art/draw.mjs figures` | ICE, jádro, data a cestující do `tools/art/out/figures` |
+| `python3 tools/art/figures.py tools/art/out/figures` | Dočistí okraje, uloží do `public/art/net` a zapíše rozměry do `src/gfx/figures.ts` |
+| `node --experimental-strip-types tools/art/draw.mjs sets` | Vlak, lis, stánek a další věci do `tools/art/out/sets` |
+| `python3 tools/art/sets.py tools/art/out/sets` | Dočistí okraje a uloží do `public/art/set` |
+| `python3 tools/art/walker.py` | Vyřízne postavy v kápi z panoramat do `public/art/walker.webp` |
+
+Za příkaz `draw.mjs` jde přidat jména oddělená svislítkem, třeba `programs 'ping|kryt'`. `SPP=24` nakreslí rychlý náhled a `OUT=složka` ho uloží stranou.
 
 ## [Dolní město](../public/art/neon.webp)
 

@@ -3,17 +3,39 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#050809" />
+    <meta name="theme-color" content="#05080c" />
     <meta
       name="description"
-      content="Ghostline je česká hackerská strategie pro jednoho hráče. Prozkoumej 512 serverů, obchoduj s daty a uzavírej dohody se 100 hackery ve volné hře."
+      content="Ghostline je linka metra, která není na žádné mapě. Taktická karetní hra o hackování, tmavém městě a hodinách, které se zastavily ve 3:00."
     />
     <link rel="icon" type="image/svg+xml" href="./ghost.svg" />
-    <link rel="preload" as="image" href="./art/neon.webp" />
-    <title>Ghostline — Hackerská strategie</title>
+    <title>Ghostline</title>
+    <style>
+      body {
+        margin: 0;
+        background: #05080c;
+      }
+      .boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        color: #35d6c3;
+        font: 600 28px/1 ui-monospace, monospace;
+        letter-spacing: 0.12em;
+        opacity: 0;
+        animation: boot 0.6s 0.5s forwards;
+      }
+      @keyframes boot {
+        to {
+          opacity: 0.7;
+        }
+      }
+    </style>
   </head>
-  <body style="margin: 0; background: #050809">
-    <div id="root"></div>
+  <body>
+    <div id="root"><p class="boot">03:00</p></div>
+    <noscript><p style="color: #e8f1f2; padding: 24px; font-family: sans-serif">Ghostline potřebuje zapnutý JavaScript.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

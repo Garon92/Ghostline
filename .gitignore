@@ -5,3 +5,4 @@ dist/
 .vite/
 .playwright/
 .env*
+tools/art/out/

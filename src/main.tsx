@@ -1,12 +1,17 @@
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
+import '@fontsource/barlow-condensed/500.css'
 import '@fontsource/barlow-condensed/600.css'
-import './style.css'
-import './console.css'
-import { App } from './App'
-import './station.css'
-import './live.css'
-import './audio.css'
+import '@fontsource/barlow-condensed/700.css'
+import './view/style.css'
+import { App } from './view/App'
+import { Broken } from './view/Broken'
+import { typeset } from './view/typo.ts'
 
-createRoot(document.getElementById('root')!).render(<App />)
+typeset()
+createRoot(document.getElementById('root')!).render(
+  <Broken>
+    <App />
+  </Broken>,
+)

@@ -1,25 +1,22 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+
 export default defineConfig({
+  // Relative paths: the published game lives in a subfolder.
   base: './',
   plugins: [react()],
   build: {
+    // three.js alone is bigger than the default limit. It loads on demand, after the first screen.
+    chunkSizeWarningLimit: 900,
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
-            {
-              name: 'illustrations',
-              test: /[\\/]src[\\/](Nightscape|PlatformArt|EquipmentArt|Glyph|NetworkMap)\.tsx$/,
-            },
-            { name: 'districts', test: /[\\/]src[\\/](catalog|letters|echoes|memories)\.ts$/ },
-            {
-              name: 'soundscape',
-              test: /[\\/]src[\\/](synth|score|fx|ambience|carrier|sound|soundEvents)\.ts$/,
-            },
-            { name: 'glyphs', test: /node_modules[\\/]lucide-react[\\/]/ },
-            { name: 'simulation', test: /[\\/]src[\\/](game|serverFilters|batch|dispatch)\.ts$/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
+            { name: 'three', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'sound', test: /[\\/]src[\\/]audio[\\/]/ },
+            { name: 'rules', test: /[\\/]src[\\/](core|world)[\\/]/ },
           ],
         },
       },
