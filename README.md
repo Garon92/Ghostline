@@ -1,12 +1,12 @@
 # Ghostline
 
-[**Hrát na GitHub Pages**](https://garon92.github.io/Ghostline/)
+[**Hrát v prohlížeči**](https://garon.cz/ghostline/)
 
 Jsou tři hodiny ráno. V Dolním městě jsou tři hodiny ráno už devět let. Podzemím jezdí linka, která není na žádné mapě, a lidé v ní nevědí, že nikdy nedojeli. Na konečné sedí Výpravčí a drží hodiny.
 
 Ghostline je česká taktická karetní hra pro jednoho hráče. Nastoupíš, vybereš si trať třemi linkami a na zastávkách se noříš do cizích sítí. Každá jízda má jinou trať, jiné soupeře i jiný balíček. Koho z paměti města vyvedeš, ten na tebe čeká na nástupišti.
 
-[![Ponor do sítě: hacker Vega, dva kusy ICE a jádro na druhé straně](docs/preview.webp)](https://garon92.github.io/Ghostline/)
+[![Ponor do sítě: hacker Vega, dva kusy ICE a jádro na druhé straně](docs/preview.webp)](https://garon.cz/ghostline/)
 
 ## Jak se hraje
 
